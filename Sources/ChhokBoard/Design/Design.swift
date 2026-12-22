@@ -75,6 +75,14 @@ extension Color {
     static let accentHover = TonePair(0xa92e3d, 0xa92e3d).color()
     static let accentInk = TonePair(0xb32f3f, 0xf08a95).color()
     static let late = TonePair(0xa34a07, 0xe5a45c).color()
+    static let stick = TonePair(0xc47d63, 0xc47d63).color()
+    static let stickEdge = TonePair(0x171717, 0x171717).color()
+
+    private static let tags = [0xd9705f, 0x4b8fb8, 0x4f9a78, 0xc4853f].map { TonePair($0, $0).color() }
+
+    static func tag(_ name: String) -> Color {
+        tags[TagHash.index(of: name, count: tags.count)]
+    }
 }
 
 extension Font {

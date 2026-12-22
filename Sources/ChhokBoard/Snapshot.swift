@@ -20,6 +20,8 @@ enum Snapshot {
         do {
             let window = try await window()
             await model.start()
+            let shown = TaskKey(project: "chhok-board", id: "w3f6")
+            if name == "board", model.tasks[shown] != nil { model.openTask = shown }
             for appearance in [Appearance.light, .dark] {
                 AppPaths.defaults.set(appearance.rawValue, forKey: Appearance.key)
                 let data = try await settledImage(of: window)
@@ -48,22 +50,29 @@ enum Snapshot {
 
     private static func settledImage(of window: NSWindow) async throws -> Data {
         try await Task.sleep(for: .seconds(1))
-        var last: Data?
+        var last: NSBitmapImageRep?
         for _ in 0..<20 {
             let next = image(of: window)
-            if let next, next == last { return next }
+            if let next, let last, !Thumbnails.isLoading, isSame(next, last),
+               let data = next.representation(using: .png, properties: [:]) { return data }
             last = next
             try await Task.sleep(for: .milliseconds(300))
         }
         throw Failure(description: last == nil ? "macOS gives no image of the window" : "the window does not stop to change")
     }
 
-    private static func image(of window: NSWindow) -> Data? {
+    private static func isSame(_ first: NSBitmapImageRep, _ second: NSBitmapImageRep) -> Bool {
+        let count = first.bytesPerPlane
+        guard count == second.bytesPerPlane, let old = first.bitmapData, let new = second.bitmapData else { return false }
+        return (0..<count).allSatisfy { abs(Int(old[$0]) - Int(new[$0])) <= 2 }
+    }
+
+    private static func image(of window: NSWindow) -> NSBitmapImageRep? {
         guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
         let create = unsafeBitCast(symbol, to: WindowImage.self)
         let onlyThisWindow: UInt32 = 1 << 3
         let withoutShadowAtBestResolution: UInt32 = 1 << 0 | 1 << 3
         guard let image = create(.null, onlyThisWindow, UInt32(window.windowNumber), withoutShadowAtBestResolution) else { return nil }
-        return NSBitmapImageRep(cgImage: image.takeRetainedValue()).representation(using: .png, properties: [:])
+        return NSBitmapImageRep(cgImage: image.takeRetainedValue())
     }
 }

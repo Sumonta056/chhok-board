@@ -1,0 +1,205 @@
+import ChhokBoardKit
+import SwiftUI
+
+struct CardView: View {
+    private let key: TaskKey
+    private let task: BoardTask
+    private let selected: Bool
+
+    @Environment(BoardModel.self) private var model
+    @Environment(\.locale) private var locale
+    @State private var isHovered = false
+
+    init(key: TaskKey, task: BoardTask, selected: Bool) {
+        self.key = key
+        self.task = task
+        self.selected = selected
+    }
+
+    var body: some View {
+        Button {
+            model.openTask = key
+        } label: {
+            content
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(Space.md + 1)
+                .background {
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(Color.card)
+                        .shadow(color: .black.opacity(0.06), radius: 1, y: 1)
+                }
+                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(border) }
+                .overlay(alignment: .topTrailing) {
+                    if selected { PointerStick().offset(x: 3, y: -7) }
+                }
+        }
+        .buttonStyle(BareButtonStyle())
+        .focusRing(radius: 12)
+        .onHover { isHovered = $0 }
+        .quickMotion(isHovered)
+        .accessibilityLabel(task.title)
+        .accessibilityValue(spokenDetails)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let image = attachments.first(where: \.isImage) {
+                CardImage(url: image.url)
+            }
+            Text(task.title)
+                .text(14, line: 20, .semibold)
+                .foregroundStyle(isClosed ? Color.second : .ink)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            if !task.tags.isEmpty { tags.padding(.top, Space.sm) }
+            if hasDetails { details.padding(.top, Space.md) }
+            if model.hasUnknownStatus(key) {
+                CardDetail("Unknown status: \(task.status)") { CardSymbol("questionmark.circle") }
+                    .foregroundStyle(Color.accentInk)
+                    .padding(.top, Space.sm)
+            }
+        }
+    }
+
+    private var tags: some View {
+        FlowLayout {
+            ForEach(Array(task.tags.enumerated()), id: \.offset) { _, tag in
+                CardDetail(tag) {
+                    Circle().fill(Color.tag(tag)).frame(width: 8, height: 8)
+                }
+            }
+        }
+        .foregroundStyle(Color.second)
+    }
+
+    private var details: some View {
+        FlowLayout {
+            if task.priority != .none {
+                CardDetail(task.priority.rawValue.capitalized) { PriorityBars(priority: task.priority) }
+            }
+            if let dueText {
+                CardDetail(dueText) { CardSymbol("calendar") }
+                    .foregroundStyle(isLate ? Color.late : .muted)
+            }
+            if !task.checklist.isEmpty {
+                CardDetail("\(doneCount)/\(task.checklist.count)") { CardSymbol("checkmark") }
+            }
+            if !attachments.isEmpty {
+                CardDetail("\(attachments.count)") { CardSymbol("paperclip") }
+            }
+        }
+        .foregroundStyle(Color.muted)
+    }
+
+    private var attachments: [Attachment] { model.attachments[key] ?? [] }
+    private var isClosed: Bool { model.isClosed(key) }
+    private var isLate: Bool { task.isLate(today: AppPaths.today, closed: isClosed) }
+    private var doneCount: Int { task.checklist.count(where: \.done) }
+
+    private var hasDetails: Bool {
+        task.priority != .none || task.due != nil || !task.checklist.isEmpty || !attachments.isEmpty
+    }
+
+    private var dueText: String? {
+        task.due.map { DueText.text(for: $0.day, today: AppPaths.today, late: isLate, locale: locale) }
+    }
+
+    private var border: Color {
+        if selected { return .accentInk }
+        return isHovered ? .muted : .hairline
+    }
+
+    private var spokenDetails: String {
+        var parts = [model.hasUnknownStatus(key) ? "Unknown status: \(task.status)" : "Status \(task.status)"]
+        if task.priority != .none { parts.append("Priority \(task.priority.rawValue)") }
+        if let dueText { parts.append("Due date \(dueText)") }
+        if !task.checklist.isEmpty {
+            parts.append("\(doneCount) of \(task.checklist.count) checklist items done")
+        }
+        return parts.joined(separator: ", ")
+    }
+}
+
+private struct CardDetail<Icon: View>: View {
+    private let text: String
+    private let icon: Icon
+
+    init(_ text: String, @ViewBuilder icon: () -> Icon) {
+        self.text = text
+        self.icon = icon()
+    }
+
+    var body: some View {
+        HStack(spacing: Space.xs) {
+            icon
+            Text(text)
+                .text(12, line: 16)
+                .monospacedDigit()
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+private struct CardSymbol: View {
+    private let name: String
+
+    init(_ name: String) {
+        self.name = name
+    }
+
+    var body: some View {
+        Image(systemName: name)
+            .font(.system(size: 12, weight: .medium))
+            .frame(width: 16, height: 16)
+    }
+}
+
+private struct PriorityBars: View {
+    let priority: Priority
+
+    var body: some View {
+        ZStack {
+            ForEach(0..<4) { bar in
+                Path { path in
+                    let x = 2.5 + Double(bar) * 3.6
+                    path.move(to: CGPoint(x: x, y: 13))
+                    path.addLine(to: CGPoint(x: x, y: 10.5 - Double(bar) * 2.5))
+                }
+                .stroke(style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .opacity(bar < count ? 1 : 0.25)
+            }
+        }
+        .frame(width: 16, height: 16)
+    }
+
+    private var count: Int {
+        switch priority {
+        case .urgent: 4
+        case .high: 3
+        case .normal: 2
+        case .low: 1
+        case .none: 0
+        }
+    }
+}
+
+private struct PointerStick: View {
+    var body: some View {
+        ZStack {
+            line.stroke(Color.stickEdge, style: StrokeStyle(lineWidth: 10, lineCap: .round))
+            line.stroke(Color.stick, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+        }
+        .frame(width: 72, height: 72)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private var line: Path {
+        Path { path in
+            path.move(to: CGPoint(x: 62, y: 8))
+            path.addLine(to: CGPoint(x: 28, y: 62))
+        }
+    }
+}
