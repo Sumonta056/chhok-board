@@ -132,3 +132,6 @@ Ticket: [01-show-task-files-as-a-board](../../docs/tickets/01-show-task-files-as
 | T01-126 | auto | Block list entry in quotes that cannot be read: an unknown escape, half of a surrogate pair, or no closing quote | `badValue` with the key, and a save is refused |
 | T01-127 | auto | Checklist entry `{text: One, done: true}` on one line without quotes | `badValue` for `checklist`, so that a save cannot destroy the data |
 | T01-128 | auto | Checklist entry `[ ] Fix bug #12 now` without quotes | The full text stays, also after a tick of another item |
+| T01-129 | auto | Block list entry without quotes that starts with `[` but not with a check box, and has a note after ` #`, such as the Status `[WIP] Doing` with a color and a note | The note is not part of the value, and the color is correct |
+| T01-130 | auto | Checklist entry `text: "Fix bug #12 now"` without quotes around the entry | `badValue` for `checklist`, so that a save cannot destroy the data. `Fix login: check it` stays normal text |
+| T01-131 | auto | A value with control characters, such as U+0085 and U+001B, is written | They are written as escapes in double quotes, and the value is the same after a read |
