@@ -8,26 +8,37 @@ enum Snapshot {
         let description: String
     }
 
-    private static let size = CGSize(width: 1472, height: 916)
+    private static let scale = 2.0
+
+    private static var size: CGSize { CGSize(width: width ?? 1472, height: 916) }
 
     static var folder: URL? {
         guard AppPaths.isTest else { return nil }
         return ProcessInfo.processInfo.environment["APP_SNAPSHOT"].map { URL(filePath: $0, directoryHint: .isDirectory) }
     }
 
-    static func run(in folder: URL, of model: BoardModel) async {
+    static var width: Double? {
+        folder.flatMap { _ in ProcessInfo.processInfo.environment["APP_WIDTH"].flatMap(Double.init) }
+    }
+
+    static func run(in folder: URL, of model: BoardModel, state: WindowState) async {
         let name = ProcessInfo.processInfo.environment["APP_SCENE"] ?? "board"
         do {
             let window = try await window()
             await model.start()
-            let shown = TaskKey(project: "chhok-board", id: "w3f6")
-            if name == "board", model.tasks[shown] != nil { model.openTask = shown }
+            arrange(model, for: name)
+            state.showsNewProject = name == "new-project"
+            if name == "quick-add" {
+                state.startQuickAdd(in: model)
+                try await Task.sleep(for: .milliseconds(500))
+                model.quickAdd?.title = "Show the due date in the list"
+            }
             for appearance in [Appearance.light, .dark] {
-                AppPaths.defaults.set(appearance.rawValue, forKey: Appearance.key)
+                NSApp.appearance = appearance.value
                 let data = try await settledImage(of: window)
+                if state.showsNewProject, window.attachedSheet == nil { throw Failure(description: "no sheet") }
                 try data.write(to: folder.appending(path: "\(name)-\(appearance.rawValue).png"))
             }
-            AppPaths.defaults.removeObject(forKey: Appearance.key)
             exit(0)
         } catch {
             FileHandle.standardError.write(Data("snapshot \(name): \(error)\n".utf8))
@@ -35,10 +46,33 @@ enum Snapshot {
         }
     }
 
+    private static func arrange(_ model: BoardModel, for scene: String) {
+        switch scene {
+        case "board":
+            let shown = TaskKey(project: "chhok-board", id: "w3f6")
+            if model.tasks[shown] != nil { model.openTask = shown }
+        case "all", "all-narrow":
+            model.page = .all
+        case "filter":
+            model.filter = BoardFilter(search: "file", priority: .high, tag: "Files")
+        case "narrow-tag":
+            model.filter.tag = model.allTags.first
+        case "no-result":
+            model.page = .all
+            model.filter.search = "no such task"
+        default:
+            break
+        }
+    }
+
     private static func window() async throws -> NSWindow {
+        guard let screen = NSScreen.screens.first(where: { $0.backingScaleFactor == scale }) else {
+            throw Failure(description: "no screen has scale \(Int(scale))")
+        }
         for _ in 0..<50 {
             if let window = NSApp.windows.first(where: \.canBecomeMain) {
-                window.setFrame(CGRect(origin: window.screen?.visibleFrame.origin ?? .zero, size: size), display: true)
+                window.setFrameAutosaveName("")
+                window.setFrame(CGRect(origin: screen.visibleFrame.origin, size: size), display: true)
                 window.orderFrontRegardless()
                 guard window.frame.size == size else { throw Failure(description: "the window is \(window.frame.size)") }
                 return window
@@ -51,14 +85,14 @@ enum Snapshot {
     private static func settledImage(of window: NSWindow) async throws -> Data {
         try await Task.sleep(for: .seconds(1))
         var last: NSBitmapImageRep?
-        for _ in 0..<20 {
+        for _ in 0..<40 {
             let next = image(of: window)
             if let next, let last, !Thumbnails.isLoading, isSame(next, last),
                let data = next.representation(using: .png, properties: [:]) { return data }
             last = next
             try await Task.sleep(for: .milliseconds(300))
         }
-        throw Failure(description: last == nil ? "macOS gives no image of the window" : "the window does not stop to change")
+        throw Failure(description: last == nil ? "macOS gives no full-size image of the window" : "the window does not stop to change")
     }
 
     private static func isSame(_ first: NSBitmapImageRep, _ second: NSBitmapImageRep) -> Bool {
@@ -68,11 +102,29 @@ enum Snapshot {
     }
 
     private static func image(of window: NSWindow) -> NSBitmapImageRep? {
+        guard let sheet = window.attachedSheet else { return picture(of: window) }
+        guard let back = picture(of: window)?.cgImage, let front = picture(of: sheet)?.cgImage,
+              let context = CGContext(
+                  data: nil, width: back.width, height: back.height, bitsPerComponent: 8, bytesPerRow: 0,
+                  space: back.colorSpace ?? CGColorSpaceCreateDeviceRGB(),
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              )
+        else { return nil }
+        let corner = CGPoint(
+            x: (sheet.frame.minX - window.frame.minX) * scale, y: (sheet.frame.minY - window.frame.minY) * scale
+        )
+        context.draw(back, in: CGRect(x: 0, y: 0, width: back.width, height: back.height))
+        context.draw(front, in: CGRect(origin: corner, size: CGSize(width: front.width, height: front.height)))
+        return context.makeImage().map { NSBitmapImageRep(cgImage: $0) }
+    }
+
+    private static func picture(of window: NSWindow) -> NSBitmapImageRep? {
         guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
         let create = unsafeBitCast(symbol, to: WindowImage.self)
         let onlyThisWindow: UInt32 = 1 << 3
         let withoutShadowAtBestResolution: UInt32 = 1 << 0 | 1 << 3
         guard let image = create(.null, onlyThisWindow, UInt32(window.windowNumber), withoutShadowAtBestResolution) else { return nil }
-        return NSBitmapImageRep(cgImage: image.takeRetainedValue())
+        let bitmap = NSBitmapImageRep(cgImage: image.takeRetainedValue())
+        return bitmap.pixelsWide == Int(window.frame.width * scale) ? bitmap : nil
     }
 }

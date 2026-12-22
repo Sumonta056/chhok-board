@@ -15,7 +15,10 @@ enum AppPaths {
         environment["APP_TODAY"].flatMap { Day($0) } ?? Day(.now, calendar: .current)
     }
 
-    static let defaults = isTest
-        ? UserDefaults(suiteName: "local.chhokboard.app.test") ?? .standard
-        : .standard
+    static let defaults = isTest ? UserDefaults(suiteName: testSuite) ?? .standard : .standard
+
+    private static var testSuite: String {
+        let name = "local.chhokboard.app.test"
+        return Snapshot.folder == nil ? name : "\(name).\(UUID().uuidString)"
+    }
 }

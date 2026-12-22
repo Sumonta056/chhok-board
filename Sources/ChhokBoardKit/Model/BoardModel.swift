@@ -19,9 +19,13 @@ public final class BoardModel {
     public internal(set) var tasks: [TaskKey: BoardTask] = [:]
     public internal(set) var attachments: [TaskKey: [Attachment]] = [:]
     public internal(set) var problems: [FileProblem] = []
+    public var actionError: String?
     public internal(set) var loadError: String?
-    public var page = Page.all
+    public internal(set) var isStarted = false
+    public var page = Page.all { didSet { closeTaskOfOtherProject() } }
     public var openTask: TaskKey?
+    public var quickAdd: QuickAdd?
+    public var filter = BoardFilter()
 
     let disk: BoardDisk
 
@@ -31,6 +35,7 @@ public final class BoardModel {
 
     public func start() async {
         if await load() { page = firstPage }
+        isStarted = true
     }
 
     public func reload() async {
@@ -39,15 +44,19 @@ public final class BoardModel {
     }
 
     public func columns(of project: String) -> [Column] {
+        columns(of: project, matching: filter)
+    }
+
+    private func columns(of project: String, matching filter: BoardFilter) -> [Column] {
         guard let project = self.project(project), let first = project.statuses.first else { return [] }
-        let cards = tasks.filter { $0.key.project == project.id }.values
+        let cards = tasks.filter { $0.key.project == project.id && filter.matches($0.value) }.values
         let groups = Dictionary(grouping: cards) { (project.status(named: $0.status) ?? first).name }
         return project.statuses.map { Column(status: $0, tasks: BoardOrder.sorted(groups[$0.name] ?? [])) }
     }
 
     public func openCount(of project: String?) -> Int {
         guard let project else { return projects.reduce(0) { $0 + openCount(of: $1.id) } }
-        return columns(of: project).filter { !$0.status.closed }.reduce(0) { $0 + $1.tasks.count }
+        return columns(of: project, matching: BoardFilter()).filter { !$0.status.closed }.reduce(0) { $0 + $1.tasks.count }
     }
 
     public func hasUnknownStatus(_ key: TaskKey) -> Bool {
@@ -59,7 +68,7 @@ public final class BoardModel {
         projects.first.map { .project($0.id) } ?? .all
     }
 
-    private func project(_ id: String) -> BoardProject? {
+    func project(_ id: String) -> BoardProject? {
         projects.first { $0.id == id }
     }
 
@@ -71,6 +80,7 @@ public final class BoardModel {
             attachments = snapshot.attachments
             problems = snapshot.problems
             loadError = nil
+            updateTagFilter()
             return true
         } catch {
             loadError = error.localizedDescription

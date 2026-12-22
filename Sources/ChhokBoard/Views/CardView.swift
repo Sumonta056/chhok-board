@@ -121,7 +121,7 @@ struct CardView: View {
     }
 }
 
-private struct CardDetail<Icon: View>: View {
+struct CardDetail<Icon: View>: View {
     private let text: String
     private let icon: Icon
 
@@ -142,7 +142,7 @@ private struct CardDetail<Icon: View>: View {
     }
 }
 
-private struct CardSymbol: View {
+struct CardSymbol: View {
     private let name: String
 
     init(_ name: String) {
@@ -157,7 +157,7 @@ private struct CardSymbol: View {
     }
 }
 
-private struct PriorityBars: View {
+struct PriorityBars: View {
     let priority: Priority
 
     var body: some View {

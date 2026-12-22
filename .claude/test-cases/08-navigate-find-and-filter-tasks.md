@@ -22,3 +22,14 @@ Ticket: [08-navigate-find-and-filter-tasks](../../docs/tickets/08-navigate-find-
 | T08-16 | manual | Command-F | The focus is in the search field |
 | T08-17 | manual | Light, dark and system mode, then restart | The choice stays |
 | T08-18 | manual | 20 Projects in the sidebar | The list scrolls, and the buttons stay visible |
+| T08-19 | auto | Equal Priority and equal or no Due Date in All Projects | A fixed order: position, then ID. It is the same after a reload |
+| T08-20 | auto | Bangla search `কল` with a Task `কুল` | The Task is not found, because the vowel sign is a part of the word |
+| T08-21 | auto | The selected Tag is `Bug`, and a reload leaves only `bug` | The filter stays, and its value is the entry in the list |
+| T08-22 | auto | A reload fails while a Tag filter is on | The filter stays |
+| T08-23 | auto | Tags in mixed case, such as `apple`, `Bug` and `cat` | Sorted without case |
+| T08-24 | auto | Search text with a line break at an end, for example from a paste | The line break does not count, and the Task is found |
+| T08-25 | manual | Type a long text in the search field of a toolbar between 440 and 600 points, and change the width across 600 points | The focus and all characters stay, and the toolbar does not jump |
+| T08-26 | snapshot | A long Tag is selected, and the toolbar is 800 points wide or a little more | The Project name stays readable |
+| T08-27 | manual | VoiceOver elements of the toolbar | One element for each filter, in the order that shows |
+| T08-28 | auto | Change to a different Project while a new Task is saved | The Task is saved, but it does not become the open Task. On All Projects it does |
+| T08-29 | auto | New Task that does not match the search, the Priority or the Tag | The filter is cleared, and the card shows. A new Task that matches keeps the filter. A failed save keeps it too |

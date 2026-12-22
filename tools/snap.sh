@@ -16,9 +16,9 @@ finish() {
 trap finish EXIT
 
 shoot() {
-  local scene="$1" root="$2" step mode file
-  APP_ROOT="$root" APP_TODAY=2026-12-22 APP_SNAPSHOT="$output" APP_SCENE="$scene" \
-    "$app" -ApplePersistenceIgnoreState YES -AppleLocale en_GB &
+  local scene="$1" root="$2" expanded="${3:-false}" width="${4:-1472}" step mode file pixels
+  APP_ROOT="$root" APP_TODAY=2026-12-22 APP_SNAPSHOT="$output" APP_SCENE="$scene" APP_WIDTH="$width" \
+    "$app" -ApplePersistenceIgnoreState YES -AppleLocale en_GB -sidebarExpanded "<$expanded/>" &
   running=$!
   for ((step = 0; step < 300; step++)); do
     kill -0 "$running" 2> /dev/null || break
@@ -37,6 +37,12 @@ shoot() {
   for mode in light dark; do
     file="$output/$scene-$mode.png"
     [ -s "$file" ] || { echo "$file is missing" >&2; exit 1; }
+    pixels="$(sips -g pixelWidth -g pixelHeight "$file" | awk '/pixel/ { printf "%s ", $2 }')"
+    if [ "$pixels" != "$((width * 2)) 1832 " ]; then
+      rm "$file"
+      echo "$scene-$mode: the picture has ${pixels}pixels, not $((width * 2)) 1832" >&2
+      exit 1
+    fi
     echo "$file"
   done
 }
@@ -47,14 +53,60 @@ fixture() {
   shoot "$1" "$work/$1"
 }
 
+sidebar() {
+  local scene="$1" expanded="$2" count="$3" root="$work/$1" number
+  cp -R Tests/Fixtures/board "$root"
+  mkdir "$root/long-name"
+  printf -- '---\nname: %s\nicon: book\n---\n' "A Project with a very long name that does not fit" > "$root/long-name/project.md"
+  for ((number = 1; number <= count; number++)); do
+    mkdir "$root/project-$number"
+    printf -- '---\nname: Project %02d\nicon: leaf\n---\n' "$number" > "$root/project-$number/project.md"
+  done
+  shoot "$scene" "$root" "$expanded"
+}
+
+view() {
+  local scene="$1" width="${2:-1472}" root="$work/$1"
+  cp -R Tests/Fixtures/board "$root"
+  shoot "$scene" "$root" false "$width"
+}
+
+long() {
+  local scene="$1" width="$2" root="$work/$1"
+  mkdir -p "$root/long-name"
+  printf -- '---\nname: %s\nicon: book\nrepository: ~/Projects/%s\n---\n' "A Project with a very long name that does not fit" "a-folder-with-a-very-long-name-that-does-not-fit" > "$root/long-name/project.md"
+  shoot "$scene" "$root" false "$width"
+}
+
+tag() {
+  local scene="$1" width="$2" root="$work/$1"
+  mkdir -p "$root/website-relaunch"
+  printf -- '---\nname: Website relaunch\nicon: book\nrepository: ~/Projects/site\n---\n' > "$root/website-relaunch/project.md"
+  printf -- '---\ntitle: Collect the answers\nstatus: To Do\ntags: [customer-feedback-round-2]\n---\n' > "$root/website-relaunch/a2b3.md"
+  shoot "$scene" "$root" false "$width"
+}
+
 scene() {
   case "$1" in
     board|edge) fixture "$1" ;;
+    new-project|quick-add) cp -R Tests/Fixtures/board "$work/$1"; shoot "$1" "$work/$1" ;;
     empty) mkdir "$work/empty"; shoot empty "$work/empty" ;;
     error) touch "$work/error"; shoot error "$work/error" ;;
+    sidebar) sidebar sidebar true 0 ;;
+    projects) sidebar projects true 30 ;;
+    projects-collapsed) sidebar projects-collapsed false 30 ;;
+    all|filter|no-result) view "$1" ;;
+    narrow-tag) tag narrow-tag 872 ;;
+    narrow)
+      view narrow-800 792
+      view narrow-600 632
+      view narrow-320 392
+      view all-narrow 632
+      long narrow-long 720
+      ;;
     *) echo "no scene $1" >&2; exit 1 ;;
   esac
 }
 
-[ $# -gt 0 ] || set -- board edge empty error
+[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed all filter no-result narrow narrow-tag
 for name in "$@"; do scene "$name"; done
