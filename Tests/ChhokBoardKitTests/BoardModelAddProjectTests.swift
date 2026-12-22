@@ -148,13 +148,16 @@ import Testing
         #expect(try await started().projects == model.projects)
     }
 
-    @Test("T03-14 A name with only spaces adds no Project and keeps the page", arguments: ["", "   ", " \t\n"])
+    @Test("T03-14 A name with only spaces adds no Project and keeps the page", arguments: [
+        "", "   ", " \t\n", "\u{85}\u{2028} \u{2029}",
+    ])
     func nameWithOnlySpaces(_ name: String) async throws {
         let model = try await makeModel(board)
         let before = board.items()
         await model.addProject(named: name, icon: "board", repository: nil)
         #expect(model.projects.map(\.id) == ["home"])
         #expect(model.page == .project("home"))
+        #expect(model.actionError == nil)
         #expect(model.loadError == nil)
         #expect(board.items() == before)
     }
@@ -184,5 +187,56 @@ import Testing
         #expect(model.actionError == nil)
         #expect(model.page == .project("recipe-notes"))
         #expect(model.projects.map(\.id) == ["home", "recipe-notes", "work"])
+    }
+
+    @Test("T03-27 A name is saved in one line without spaces at the ends", arguments: [
+        ("  Recipe Notes ", "Recipe Notes"), ("\tRecipe Notes\n", "Recipe Notes"),
+        ("Recipe\nNotes", "Recipe Notes"), ("Recipe \r\n\r\n Notes", "Recipe Notes"),
+        ("Recipe\u{2028}\u{2029}\u{85}Notes", "Recipe Notes"), ("\u{85}Recipe Notes\u{2028}", "Recipe Notes"),
+        ("Recipe  Notes", "Recipe  Notes"),
+    ])
+    func nameInOneLine(_ name: String, _ expected: String) async throws {
+        let model = try await started()
+        await model.addProject(named: name, icon: "pot", repository: nil)
+        #expect(model.actionError == nil)
+        #expect(model.page == .project("recipe-notes"))
+        #expect(model.projects.map(\.name) == [expected])
+        #expect(try await started().projects.map(\.name) == [expected])
+    }
+
+    @Test("T03-28 A linked folder is saved without the slash at its end", arguments: [
+        ("\(NSHomeDirectory())/My Projects/code/", "~/My Projects/code"), ("\(NSHomeDirectory())/", "~"),
+        ("~/code/", "~/code"), ("/Volumes/Work Disk/code/", "/Volumes/Work Disk/code"), ("/", "/"),
+    ])
+    func linkedFolderWithASlashAtTheEnd(_ folder: String, _ expected: String) async throws {
+        #expect(try await savedRepository(for: folder) == expected)
+    }
+
+    @Test("T03-28 An empty text is no linked folder")
+    func emptyLinkedFolder() async throws {
+        #expect(try await savedRepository(for: "") == nil)
+        #expect(!board.read("code/project.md").contains("repository"))
+    }
+
+    @Test("T03-29 A new Project shows and is open while another folder or file cannot be read", arguments: [
+        "work", "work/project.md", "work/a1.md",
+    ])
+    func anotherItemCannotBeRead(_ locked: String) async throws {
+        board.write("work/project.md", "---\nname: Work\n---\n")
+        board.write("work/a1.md", "---\ntitle: A\n---\n")
+        let model = try await started()
+        board.setPermissions(0o000, of: locked)
+        defer { board.setPermissions(0o755, of: locked) }
+
+        await model.addProject(named: "Recipe Notes", icon: "pot", repository: nil)
+        #expect(model.actionError == nil)
+        #expect(model.loadError == nil)
+        #expect(model.page == .project("recipe-notes"))
+        #expect(model.projects.filter { $0.name == "Recipe Notes" }.map(\.id) == ["recipe-notes"])
+        #expect(board.names(in: "") == ["recipe-notes", "work"])
+
+        await model.reload()
+        #expect(model.page == .project("recipe-notes"))
+        #expect(model.problems.map(\.path) == [locked])
     }
 }
