@@ -63,6 +63,14 @@ import Testing
         #expect(!BoardFilter(search: search).matches(task("রান্না")))
     }
 
+    @Test("T08-20 A Bangla vowel sign is a part of the word", arguments: [("কল", "কুল"), ("কুল", "কল")])
+    func banglaVowelSignsCount(search: String, text: String) {
+        #expect(!BoardFilter(search: search).matches(task(text)))
+        #expect(!BoardFilter(search: search).matches(task("A", description: text)))
+        #expect(!BoardFilter(search: search).matches(task("A", tags: [text])))
+        #expect(BoardFilter(search: text).matches(task(text)))
+    }
+
     @Test("T08-03 A search with only spaces matches each Task", arguments: ["", " ", "    "])
     func searchWithOnlySpaces(search: String) {
         #expect(BoardFilter(search: search).matches(task("Milk")))
@@ -377,5 +385,70 @@ import Testing
         model.openTask = key("a1")
         model.page = .project("work")
         #expect(model.openTask == nil)
+    }
+
+    @Test("T08-19 With an equal Priority and Due Date the order is first, then the ID, also after a reload")
+    func equalTasksHaveAFixedOrder() async throws {
+        project("home", name: "Home")
+        task("home/a1")
+        task("home/b2", status: "In Progress")
+        task("home/c3", order: 3000)
+        task("home/d4", order: 2000)
+        task("home/e5", status: "In Progress", order: 2000)
+        task("home/f6", status: "In Progress", order: 1000)
+        task("home/g7", due: "2026-12-25")
+        task("home/h8", due: "2026-12-25", order: 9000)
+        task("home/i9", status: "In Progress", due: "2026-12-25", order: 8000)
+        let expected = ["i9", "h8", "g7", "f6", "d4", "e5", "c3", "a1", "b2"].map { "home/\($0)" }
+        let model = try await started()
+        #expect(rows(model) == expected)
+        await model.reload()
+        #expect(rows(model) == expected)
+    }
+
+    @Test("T08-21 The Tag filter takes the new spelling when a reload changes only the case of the Tag")
+    func tagFilterTakesTheNewSpelling() async throws {
+        project("home", name: "Home")
+        task("home/a1", tags: "Bug", order: 1000)
+        task("home/b2", tags: "Design", order: 2000)
+        let model = try await started()
+        model.filter.tag = "Bug"
+        task("home/a1", tags: "bug", order: 1000)
+        await model.reload()
+        #expect(model.filter.tag == "bug")
+        #expect(model.allTags.contains("bug"))
+        #expect(cards(model) == [["a1"], [], []])
+    }
+
+    @Test("T08-22 The filter stays when a reload fails, and also after the next correct reload")
+    func failedReloadKeepsTheFilter() async throws {
+        project("board/home", name: "Home")
+        task("board/home/a1", title: "Milk", priority: "high", tags: "Shop")
+        task("board/home/b2", title: "Milk", priority: "high", tags: "Family")
+        let model = BoardModel(disk: BoardDisk(root: board.root.appending(path: "board")))
+        await model.start()
+        let filter = BoardFilter(search: "milk", priority: .high, tag: "Shop")
+        model.filter = filter
+        try #require(cards(model) == [["a1"], [], []])
+
+        board.setPermissions(0o000, of: "board")
+        defer { board.setPermissions(0o755, of: "board") }
+        await model.reload()
+        try #require(model.loadError != nil)
+        #expect(model.filter == filter)
+
+        board.setPermissions(0o755, of: "board")
+        await model.reload()
+        try #require(model.loadError == nil)
+        #expect(model.filter == filter)
+        #expect(cards(model) == [["a1"], [], []])
+    }
+
+    @Test("T08-23 The list of Tags is sorted without case")
+    func allTagsAreSortedWithoutCase() async throws {
+        project("home", name: "Home")
+        task("home/a1", tags: "cat, Bug")
+        task("home/b2", tags: "Dog, apple")
+        #expect(try await started().allTags == ["apple", "Bug", "cat", "Dog"])
     }
 }
