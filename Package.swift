@@ -9,6 +9,11 @@ let package = Package(
     ],
     targets: [
         .target(name: "ChhokBoardKit"),
+        .executableTarget(
+            name: "ChhokBoard",
+            dependencies: ["ChhokBoardKit"],
+            swiftSettings: [.defaultIsolation(MainActor.self)]
+        ),
         .testTarget(name: "ChhokBoardKitTests", dependencies: ["ChhokBoardKit"]),
     ],
     swiftLanguageModes: [.v6]

@@ -1,0 +1,67 @@
+import AppKit
+
+enum Snapshot {
+    private typealias WindowImage = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+
+    private struct Failure: Error, CustomStringConvertible {
+        let description: String
+    }
+
+    private static let size = CGSize(width: 1472, height: 916)
+
+    static var folder: URL? {
+        guard AppPaths.isTest else { return nil }
+        return ProcessInfo.processInfo.environment["APP_SNAPSHOT"].map { URL(filePath: $0, directoryHint: .isDirectory) }
+    }
+
+    static func run(in folder: URL) async {
+        let name = ProcessInfo.processInfo.environment["APP_SCENE"] ?? "board"
+        do {
+            let window = try await window()
+            for appearance in [Appearance.light, .dark] {
+                AppPaths.defaults.set(appearance.rawValue, forKey: Appearance.key)
+                let data = try await settledImage(of: window)
+                try data.write(to: folder.appending(path: "\(name)-\(appearance.rawValue).png"))
+            }
+            AppPaths.defaults.removeObject(forKey: Appearance.key)
+            exit(0)
+        } catch {
+            FileHandle.standardError.write(Data("snapshot \(name): \(error)\n".utf8))
+            exit(1)
+        }
+    }
+
+    private static func window() async throws -> NSWindow {
+        for _ in 0..<50 {
+            if let window = NSApp.windows.first(where: \.canBecomeMain) {
+                window.setFrame(CGRect(origin: window.screen?.visibleFrame.origin ?? .zero, size: size), display: true)
+                window.orderFrontRegardless()
+                guard window.frame.size == size else { throw Failure(description: "the window is \(window.frame.size)") }
+                return window
+            }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        throw Failure(description: "no window")
+    }
+
+    private static func settledImage(of window: NSWindow) async throws -> Data {
+        try await Task.sleep(for: .seconds(1))
+        var last: Data?
+        for _ in 0..<20 {
+            let next = image(of: window)
+            if let next, next == last { return next }
+            last = next
+            try await Task.sleep(for: .milliseconds(300))
+        }
+        throw Failure(description: last == nil ? "macOS gives no image of the window" : "the window does not stop to change")
+    }
+
+    private static func image(of window: NSWindow) -> Data? {
+        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
+        let create = unsafeBitCast(symbol, to: WindowImage.self)
+        let onlyThisWindow: UInt32 = 1 << 3
+        let withoutShadowAtBestResolution: UInt32 = 1 << 0 | 1 << 3
+        guard let image = create(.null, onlyThisWindow, UInt32(window.windowNumber), withoutShadowAtBestResolution) else { return nil }
+        return NSBitmapImageRep(cgImage: image.takeRetainedValue()).representation(using: .png, properties: [:])
+    }
+}
