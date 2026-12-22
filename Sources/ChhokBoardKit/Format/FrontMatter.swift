@@ -287,7 +287,17 @@ private enum YAMLText {
     private static func isKeyWithQuotes(_ text: String) -> Bool {
         let scalars = text.unicodeScalars
         guard let colon = scalars.firstRange(of: ": ".unicodeScalars) else { return false }
-        return ["\"", "'"].contains(scalars[colon.upperBound...].first)
+        var rest = scalars[colon.upperBound...].drop(while: \.isBlank)
+        guard let quote = rest.popFirst(), quote == "\"" || quote == "'" else { return false }
+        while let scalar = rest.popFirst() {
+            if scalar == "\\", quote == "\"" {
+                rest = rest.dropFirst()
+            } else if scalar == quote {
+                guard quote == "'", rest.first == "'" else { return rest.isEmpty }
+                rest.removeFirst()
+            }
+        }
+        return true
     }
 
     static func readList(_ scalars: Scalars) -> [String]? {
