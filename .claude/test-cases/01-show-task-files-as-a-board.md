@@ -59,3 +59,7 @@ Ticket: [01-show-task-files-as-a-board](../../docs/tickets/01-show-task-files-as
 | T01-53 | auto | `title:A` without a space, and `--- ` with a space at the end | `badLine` for the first. The second is a correct header line and stays byte for byte |
 | T01-54 | auto | No closing `---`, and Description text without a colon | `unclosedHeader`, not `badLine` |
 | T01-55 | auto | File with only a header gets its first Description | One empty line is before the Description |
+| T01-56 | auto | Dates `+026-12-25`, `2026-+1-25`, `2026-12-25-`, `2026--12-25`, `২০২৬-১২-২৫` and `2026-2-5` | All are refused |
+| T01-57 | auto | Times `+9:05`, `-0:30`, `09:+5`, `09:05:`, `০৯:০৫`, `9:5` and `009:05` | All are refused |
+| T01-58 | auto | The calendar of the Mac is Buddhist, Japanese or Islamic | Day from a Date gives the Gregorian day in the time zone of that calendar |
+| T01-59 | auto | A used ID has capital letters, such as `K7M2` | The new ID is not `k7m2` |
