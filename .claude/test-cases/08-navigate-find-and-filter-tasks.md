@@ -29,3 +29,5 @@ Ticket: [08-navigate-find-and-filter-tasks](../../docs/tickets/08-navigate-find-
 | T08-23 | auto | Tags in mixed case, such as `apple`, `Bug` and `cat` | Sorted without case |
 | T08-24 | auto | Search text with a line break at an end, for example from a paste | The line break does not count, and the Task is found |
 | T08-25 | manual | Type a long text in the search field of a toolbar between 440 and 600 points, and change the width across 600 points | The focus and all characters stay, and the toolbar does not jump |
+| T08-26 | snapshot | A long Tag is selected, and the toolbar is 800 points wide or a little more | The Project name stays readable |
+| T08-27 | manual | VoiceOver elements of the toolbar | One element for each filter, in the order that shows |
