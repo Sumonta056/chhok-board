@@ -9,6 +9,7 @@ struct NewProjectSheet: View {
     @State private var icon = ProjectIcons.names[0]
     @State private var folder: String?
     @State private var isSaving = false
+    @State private var focusRequest = UUID()
     @FocusState private var isNameFocused: Bool
 
     var body: some View {
@@ -25,10 +26,7 @@ struct NewProjectSheet: View {
         .frame(width: 440)
         .background(Color.card)
         .interactiveDismissDisabled(isSaving)
-        .onAppear {
-            model.actionError = nil
-            isNameFocused = true
-        }
+        .onAppear { model.actionError = nil }
         .onDisappear { model.actionError = nil }
     }
 
@@ -36,11 +34,9 @@ struct NewProjectSheet: View {
         Grid(alignment: .leading, horizontalSpacing: Space.md, verticalSpacing: Space.md) {
             GridRow {
                 FieldLabel("Name")
-                TextField("Name", text: $name, prompt: Text("Project name").foregroundStyle(Color.muted))
-                    .textFieldStyle(.plain)
-                    .font(.ui(14))
-                    .foregroundStyle(Color.ink)
-                    .focused($isNameFocused)
+                DraftField(
+                    name: "Name", prompt: "Project name", text: $name, focusRequest: focusRequest, isFocused: $isNameFocused
+                )
                     .padding(.horizontal, Space.sm)
                     .frame(height: 32)
                     .background(Color.field, in: .rect(cornerRadius: 8))
@@ -80,6 +76,7 @@ struct NewProjectSheet: View {
             await model.addProject(named: name, icon: icon, repository: folder)
             isSaving = false
             if let error = model.actionError {
+                focusRequest = UUID()
                 AccessibilityNotification.Announcement(error).post()
             } else {
                 dismiss()
