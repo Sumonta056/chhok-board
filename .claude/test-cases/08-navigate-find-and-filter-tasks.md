@@ -22,3 +22,8 @@ Ticket: [08-navigate-find-and-filter-tasks](../../docs/tickets/08-navigate-find-
 | T08-16 | manual | Command-F | The focus is in the search field |
 | T08-17 | manual | Light, dark and system mode, then restart | The choice stays |
 | T08-18 | manual | 20 Projects in the sidebar | The list scrolls, and the buttons stay visible |
+| T08-19 | auto | Equal Priority and equal or no Due Date in All Projects | A fixed order: position, then ID. It is the same after a reload |
+| T08-20 | auto | Bangla search `কল` with a Task `কুল` | The Task is not found, because the vowel sign is a part of the word |
+| T08-21 | auto | The selected Tag is `Bug`, and a reload leaves only `bug` | The filter stays, and its value is the entry in the list |
+| T08-22 | auto | A reload fails while a Tag filter is on | The filter stays |
+| T08-23 | auto | Tags in mixed case, such as `apple`, `Bug` and `cat` | Sorted without case |
