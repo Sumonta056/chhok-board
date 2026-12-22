@@ -18,7 +18,7 @@ trap finish EXIT
 shoot() {
   local scene="$1" root="$2" step mode file
   APP_ROOT="$root" APP_TODAY=2026-12-22 APP_SNAPSHOT="$output" APP_SCENE="$scene" \
-    "$app" -ApplePersistenceIgnoreState YES &
+    "$app" -ApplePersistenceIgnoreState YES -AppleLocale en_GB &
   running=$!
   for ((step = 0; step < 300; step++)); do
     kill -0 "$running" 2> /dev/null || break
@@ -49,10 +49,12 @@ fixture() {
 
 scene() {
   case "$1" in
-    board) fixture board ;;
+    board|edge) fixture "$1" ;;
+    empty) mkdir "$work/empty"; shoot empty "$work/empty" ;;
+    error) touch "$work/error"; shoot error "$work/error" ;;
     *) echo "no scene $1" >&2; exit 1 ;;
   esac
 }
 
-[ $# -gt 0 ] || set -- board
+[ $# -gt 0 ] || set -- board edge empty error
 for name in "$@"; do scene "$name"; done

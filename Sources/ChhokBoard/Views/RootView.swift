@@ -1,0 +1,64 @@
+import ChhokBoardKit
+import SwiftUI
+
+struct RootView: View {
+    @Environment(BoardModel.self) private var model
+    @State private var isStarted = false
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Sidebar()
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(Color.page)
+        .task {
+            await model.start()
+            isStarted = true
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        if !model.projects.isEmpty {
+            Color.page
+        } else if let reason = model.loadError {
+            StartState(title: "The board cannot be opened", symbol: "exclamationmark.triangle", reason: reason) {
+                Button("Try again") { Task { await model.start() } }
+                    .buttonStyle(AccentButtonStyle())
+                    .focusRing(radius: 8)
+            }
+        } else if isStarted {
+            StartState(title: "No projects", symbol: "rectangle.split.3x1") {}
+        }
+    }
+}
+
+private struct StartState<Actions: View>: View {
+    let title: String
+    let symbol: String
+    var reason: String?
+    @ViewBuilder let actions: Actions
+
+    var body: some View {
+        ContentUnavailableView {
+            Label {
+                Text(title)
+                    .text(16, line: 20, .semibold)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Color.ink)
+            } icon: {
+                Image(systemName: symbol)
+                    .foregroundStyle(Color.muted)
+            }
+        } description: {
+            if let reason {
+                Text(reason)
+                    .text(14, line: 20)
+                    .foregroundStyle(Color.second)
+                    .textSelection(.enabled)
+            }
+        } actions: {
+            actions
+        }
+    }
+}

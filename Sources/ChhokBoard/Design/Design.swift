@@ -72,6 +72,7 @@ extension Color {
     static let second = TonePair(0x525252, 0xb0b0b5).color()
     static let muted = TonePair(0x6b6b6e, 0x929298).color()
     static let accent = TonePair(0xc23848, 0xc23848).color()
+    static let accentHover = TonePair(0xa92e3d, 0xa92e3d).color()
     static let accentInk = TonePair(0xb32f3f, 0xf08a95).color()
     static let late = TonePair(0xa34a07, 0xe5a45c).color()
 }
@@ -83,6 +84,12 @@ extension Font {
 
     static func code(_ size: Double) -> Font {
         .system(size: size, design: .monospaced)
+    }
+}
+
+extension View {
+    func text(_ size: Double, line: Double, _ weight: Font.Weight = .medium) -> some View {
+        font(.ui(size, weight)).lineHeight(.exact(points: line))
     }
 }
 

@@ -15,15 +15,15 @@ public struct Column: Identifiable, Sendable {
 @MainActor
 @Observable
 public final class BoardModel {
-    public private(set) var projects: [BoardProject] = []
-    public private(set) var tasks: [TaskKey: BoardTask] = [:]
-    public private(set) var attachments: [TaskKey: [Attachment]] = [:]
-    public private(set) var problems: [FileProblem] = []
-    public private(set) var loadError: String?
+    public internal(set) var projects: [BoardProject] = []
+    public internal(set) var tasks: [TaskKey: BoardTask] = [:]
+    public internal(set) var attachments: [TaskKey: [Attachment]] = [:]
+    public internal(set) var problems: [FileProblem] = []
+    public internal(set) var loadError: String?
     public var page = Page.all
     public var openTask: TaskKey?
 
-    private let disk: BoardDisk
+    let disk: BoardDisk
 
     public init(disk: BoardDisk) {
         self.disk = disk

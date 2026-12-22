@@ -1,4 +1,5 @@
 import AppKit
+import ChhokBoardKit
 
 enum Snapshot {
     private typealias WindowImage = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
@@ -14,10 +15,11 @@ enum Snapshot {
         return ProcessInfo.processInfo.environment["APP_SNAPSHOT"].map { URL(filePath: $0, directoryHint: .isDirectory) }
     }
 
-    static func run(in folder: URL) async {
+    static func run(in folder: URL, of model: BoardModel) async {
         let name = ProcessInfo.processInfo.environment["APP_SCENE"] ?? "board"
         do {
             let window = try await window()
+            await model.start()
             for appearance in [Appearance.light, .dark] {
                 AppPaths.defaults.set(appearance.rawValue, forKey: Appearance.key)
                 let data = try await settledImage(of: window)

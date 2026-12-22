@@ -1,3 +1,4 @@
+import ChhokBoardKit
 import SwiftUI
 
 enum Appearance: String {
@@ -21,6 +22,7 @@ struct ChhokBoardApp: App {
     var body: some Scene {
         Window("Chhok Board", id: "main") {
             WindowContent()
+                .environment(delegate.model)
                 .defaultAppStorage(AppPaths.defaults)
         }
         .windowStyle(.hiddenTitleBar)
@@ -31,12 +33,14 @@ struct ChhokBoardApp: App {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    let model = BoardModel(disk: BoardDisk(root: AppPaths.root))
+
     func applicationWillFinishLaunching(_ notification: Notification) {
         if Snapshot.folder != nil { NSApp.setActivationPolicy(.accessory) }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if let folder = Snapshot.folder { Task { await Snapshot.run(in: folder) } }
+        if let folder = Snapshot.folder { Task { await Snapshot.run(in: folder, of: model) } }
     }
 }
 
@@ -45,7 +49,7 @@ private struct WindowContent: View {
     @State private var titleBar = 0.0
 
     var body: some View {
-        Color.page
+        RootView()
             .frame(minWidth: 900, maxWidth: .infinity, minHeight: 560 - titleBar, maxHeight: .infinity)
             .ignoresSafeArea()
             .onGeometryChange(for: Double.self) { $0.safeAreaInsets.top } action: { titleBar = $0 }
