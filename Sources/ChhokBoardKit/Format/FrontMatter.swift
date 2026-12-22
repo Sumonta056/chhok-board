@@ -236,6 +236,9 @@ private enum YAMLText {
             if let escape = escapes.first(where: { $0.scalar == scalar }) {
                 quoted.append("\\")
                 quoted.append(escape.letter)
+            } else if scalar.isControl {
+                quoted.append(contentsOf: (scalar.value < 0x10 ? "\\x0" : "\\x").unicodeScalars)
+                quoted.append(contentsOf: String(scalar.value, radix: 16, uppercase: true).unicodeScalars)
             } else {
                 quoted.append(scalar)
             }
@@ -250,7 +253,7 @@ private enum YAMLText {
         if first == " " || last == " " || last == ":" { return true }
         if "-?:,[]{}#&*!|>'\"%@`".unicodeScalars.contains(first) { return true }
         if ["true", "false", "yes", "no", "null", "~"].contains(text) { return true }
-        if scalars.contains(where: { "\n\r\t".unicodeScalars.contains($0) }) { return true }
+        if scalars.contains(where: \.isControl) { return true }
         if inline, scalars.contains(where: { ",[]{}".unicodeScalars.contains($0) }) { return true }
         return zip(scalars, scalars.dropFirst()).contains { $0 == (":", " ") || $0 == (" ", "#") }
     }
@@ -270,11 +273,21 @@ private enum YAMLText {
     }
 
     static func readBlockItem(_ scalars: Scalars) -> String? {
-        switch scalars.first {
-        case "[": String(scalars)
-        case "{": nil
-        default: read(scalars)
-        }
+        if startsWithCheckBox(scalars) { return String(scalars) }
+        guard scalars.first != "{", let text = read(scalars) else { return nil }
+        let isQuoted = scalars.first == "\"" || scalars.first == "'"
+        return !isQuoted && isKeyWithQuotes(text) ? nil : text
+    }
+
+    private static func startsWithCheckBox(_ scalars: Scalars) -> Bool {
+        let boxes = ["[ ]", "[x]", "[X]"]
+        return boxes.contains(String(scalars.prefix(3))) && [nil, " "].contains(scalars.dropFirst(3).first)
+    }
+
+    private static func isKeyWithQuotes(_ text: String) -> Bool {
+        let scalars = text.unicodeScalars
+        guard let colon = scalars.firstRange(of: ": ".unicodeScalars) else { return false }
+        return ["\"", "'"].contains(scalars[colon.upperBound...].first)
     }
 
     static func readList(_ scalars: Scalars) -> [String]? {
@@ -354,6 +367,7 @@ private enum YAMLText {
 
 private extension Unicode.Scalar {
     var isBlank: Bool { self == " " || self == "\t" }
+    var isControl: Bool { properties.generalCategory == .control }
 }
 
 private extension Substring.UnicodeScalarView {
