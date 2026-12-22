@@ -19,9 +19,12 @@ public final class BoardModel {
     public internal(set) var tasks: [TaskKey: BoardTask] = [:]
     public internal(set) var attachments: [TaskKey: [Attachment]] = [:]
     public internal(set) var problems: [FileProblem] = []
+    public var actionError: String?
     public internal(set) var loadError: String?
+    public internal(set) var isStarted = false
     public var page = Page.all
     public var openTask: TaskKey?
+    public var quickAdd: QuickAdd?
 
     let disk: BoardDisk
 
@@ -31,6 +34,7 @@ public final class BoardModel {
 
     public func start() async {
         if await load() { page = firstPage }
+        isStarted = true
     }
 
     public func reload() async {
@@ -59,7 +63,7 @@ public final class BoardModel {
         projects.first.map { .project($0.id) } ?? .all
     }
 
-    private func project(_ id: String) -> BoardProject? {
+    func project(_ id: String) -> BoardProject? {
         projects.first { $0.id == id }
     }
 

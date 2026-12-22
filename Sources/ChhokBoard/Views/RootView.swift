@@ -3,19 +3,18 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(BoardModel.self) private var model
-    @State private var isStarted = false
+    @Environment(WindowState.self) private var window
 
     var body: some View {
+        @Bindable var window = window
         HStack(spacing: 0) {
             Sidebar()
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Color.page)
-        .task {
-            await model.start()
-            isStarted = true
-        }
+        .task { await model.start() }
+        .sheet(isPresented: $window.showsNewProject) { NewProjectSheet() }
     }
 
     @ViewBuilder private var content: some View {
@@ -28,8 +27,13 @@ struct RootView: View {
                     .buttonStyle(AccentButtonStyle())
                     .focusRing(radius: 8)
             }
-        } else if isStarted, model.projects.isEmpty {
-            StartState(title: "No projects", symbol: "rectangle.split.3x1") {}
+        } else if model.isStarted, model.projects.isEmpty {
+            StartState(title: "No projects", symbol: "rectangle.split.3x1") {
+                Button("New project") { window.showsNewProject = true }
+                    .buttonStyle(AccentButtonStyle())
+                    .focusRing(radius: 8)
+                    .padding(.top, Space.sm)
+            }
         }
     }
 }
