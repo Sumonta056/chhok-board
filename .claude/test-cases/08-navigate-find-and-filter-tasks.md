@@ -31,3 +31,4 @@ Ticket: [08-navigate-find-and-filter-tasks](../../docs/tickets/08-navigate-find-
 | T08-25 | manual | Type a long text in the search field of a toolbar between 440 and 600 points, and change the width across 600 points | The focus and all characters stay, and the toolbar does not jump |
 | T08-26 | snapshot | A long Tag is selected, and the toolbar is 800 points wide or a little more | The Project name stays readable |
 | T08-27 | manual | VoiceOver elements of the toolbar | One element for each filter, in the order that shows |
+| T08-28 | auto | Change to a different Project while a new Task is saved | The Task is saved, but it does not become the open Task. On All Projects it does |
