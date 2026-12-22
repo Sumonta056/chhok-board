@@ -128,3 +128,7 @@ Ticket: [01-show-task-files-as-a-board](../../docs/tickets/01-show-task-files-as
 | T01-122 | auto | Frames that are not sorted from top to bottom | The same slot as with sorted frames |
 | T01-123 | auto | Drop exactly on the middle of a card | It counts as below the middle |
 | T01-124 | auto | No frames, or only the frame of the dragged card | `nil`, so the drop goes to the end |
+| T01-125 | auto | Text in double quotes with YAML escapes, such as `\u0995`, `\u2014`, `\ud83d\ude00`, `\U0001F600`, `\xE9` and `\/`, as a value, in an inline list and in a block list | The correct text, and a save of a different field keeps the line byte for byte |
+| T01-126 | auto | Block list entry in quotes that cannot be read: an unknown escape, half of a surrogate pair, or no closing quote | `badValue` with the key, and a save is refused |
+| T01-127 | auto | Checklist entry `{text: One, done: true}` on one line without quotes | `badValue` for `checklist`, so that a save cannot destroy the data |
+| T01-128 | auto | Checklist entry `[ ] Fix bug #12 now` without quotes | The full text stays, also after a tick of another item |
