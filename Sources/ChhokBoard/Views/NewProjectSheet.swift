@@ -56,7 +56,7 @@ struct NewProjectSheet: View {
     private var buttons: some View {
         HStack(spacing: Space.sm) {
             Spacer()
-            Button("Cancel") { dismiss() }
+            Button("Cancel", action: close)
                 .buttonStyle(FieldButtonStyle())
                 .focusRing(radius: 8)
                 .keyboardShortcut(.cancelAction)
@@ -69,6 +69,11 @@ struct NewProjectSheet: View {
         }
     }
 
+    private func close() {
+        isNameFocused = false
+        dismiss()
+    }
+
     private func create() {
         guard !isSaving else { return }
         isSaving = true
@@ -79,7 +84,7 @@ struct NewProjectSheet: View {
                 focusRequest = UUID()
                 AccessibilityNotification.Announcement(error).post()
             } else {
-                dismiss()
+                close()
             }
         }
     }
