@@ -209,7 +209,8 @@ private struct Entry: Equatable, Sendable {
         var items: [String] = []
         for line in content {
             guard let item = line.listItem, line.scalars.prefix(while: \.isBlank).count == indent else { return nil }
-            items.append(YAMLText.read(item) ?? String(item))
+            guard let text = YAMLText.readBlockItem(item) else { return nil }
+            items.append(text)
         }
         return .list(items)
     }
@@ -222,6 +223,10 @@ private struct Entry: Equatable, Sendable {
 private enum YAMLText {
     private static let escapes: [(scalar: Unicode.Scalar, letter: Unicode.Scalar)] = [
         ("\"", "\""), ("\\", "\\"), ("\n", "n"), ("\r", "r"), ("\t", "t"),
+    ]
+    private static let readOnlyEscapes: [(scalar: Unicode.Scalar, letter: Unicode.Scalar)] = [
+        ("\0", "0"), ("\u{7}", "a"), ("\u{8}", "b"), ("\u{B}", "v"), ("\u{C}", "f"), ("\u{1B}", "e"), ("/", "/"),
+        (" ", " "), ("\u{85}", "N"), ("\u{A0}", "_"), ("\u{2028}", "L"), ("\u{2029}", "P"),
     ]
 
     static func write(_ text: String, inline: Bool = false) -> String {
@@ -264,6 +269,14 @@ private enum YAMLText {
         return String(rest[..<(comment ?? rest.endIndex)].trimmed)
     }
 
+    static func readBlockItem(_ scalars: Scalars) -> String? {
+        switch scalars.first {
+        case "[": String(scalars)
+        case "{": nil
+        default: read(scalars)
+        }
+    }
+
     static func readList(_ scalars: Scalars) -> [String]? {
         var rest = scalars.dropFirst().drop(while: \.isBlank)
         var items: [String] = []
@@ -300,14 +313,38 @@ private enum YAMLText {
                 rest.removeFirst()
                 text.append("'")
             } else if scalar == "\\", quote == "\"" {
-                guard let letter = rest.popFirst(),
-                      let escape = escapes.first(where: { $0.letter == letter }) else { return nil }
-                text.append(escape.scalar)
+                guard let escaped = readEscape(&rest) else { return nil }
+                text.append(escaped)
             } else {
                 text.append(scalar)
             }
         }
         return nil
+    }
+
+    private static func readEscape(_ rest: inout Scalars) -> Unicode.Scalar? {
+        guard let letter = rest.popFirst() else { return nil }
+        switch letter {
+        case "x":
+            return readHex(&rest, digits: 2).flatMap(Unicode.Scalar.init)
+        case "u":
+            guard let unit = readHex(&rest, digits: 4) else { return nil }
+            guard (0xD800..<0xDC00).contains(unit) else { return Unicode.Scalar(unit) }
+            guard rest.popFirst() == "\\", rest.popFirst() == "u",
+                  let low = readHex(&rest, digits: 4), (0xDC00..<0xE000).contains(low) else { return nil }
+            return Unicode.Scalar(0x10000 + (unit - 0xD800) << 10 + (low - 0xDC00))
+        case "U":
+            return readHex(&rest, digits: 8).flatMap(Unicode.Scalar.init)
+        default:
+            return (escapes + readOnlyEscapes).first { $0.letter == letter }?.scalar
+        }
+    }
+
+    private static func readHex(_ rest: inout Scalars, digits count: Int) -> UInt32? {
+        let digits = rest.prefix(count)
+        guard digits.count == count, digits.allSatisfy(\.properties.isASCIIHexDigit) else { return nil }
+        rest = rest.dropFirst(count)
+        return UInt32(String(digits), radix: 16)
     }
 
     private static func isEnd(_ rest: Scalars) -> Bool {
