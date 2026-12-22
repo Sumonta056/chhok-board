@@ -38,3 +38,4 @@ Ticket: [03-create-projects-and-tasks](../../docs/tickets/03-create-projects-and
 | T03-32 | auto | Command-N before the first load ends | Nothing opens, and no Project can be created by mistake from a Task title |
 | T03-33 | auto | A file with the new ID appears after the app read the list of IDs | The file stays as it is, and the Task gets a different ID |
 | T03-34 | auto | New Project after an earlier load error | All other Projects show again |
+| T03-35 | manual | Type a name in the New Project sheet, press Escape, open the sheet again, type a name, then Undo two times and Redo | No exception, and the name comes back |
