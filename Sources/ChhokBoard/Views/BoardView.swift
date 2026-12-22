@@ -5,7 +5,6 @@ struct BoardView: View {
     let project: BoardProject
 
     @Environment(BoardModel.self) private var model
-    @Environment(WindowState.self) private var window
 
     var body: some View {
         GeometryReader { area in
@@ -21,15 +20,15 @@ struct BoardView: View {
                     .padding(.vertical, Space.xl)
                     .frame(height: area.size.height)
                 }
-                .onChange(of: window.quickAdd?.focusRequest) {
-                    if let status = window.quickAdd?.status { reader.scrollTo(status) }
+                .onChange(of: model.quickAdd?.focusRequest) {
+                    if let status = model.quickAdd?.status { reader.scrollTo(status) }
                 }
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(project.name)
         .onDisappear {
-            if window.quickAdd?.project == project.id { window.closeQuickAdd() }
+            if model.quickAdd?.project == project.id { model.closeQuickAdd() }
         }
     }
 

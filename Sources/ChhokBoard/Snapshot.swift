@@ -24,7 +24,7 @@ enum Snapshot {
             if name == "quick-add" {
                 state.startQuickAdd(in: model)
                 try await Task.sleep(for: .milliseconds(500))
-                state.quickAdd?.title = "Show the due date in the list"
+                model.quickAdd?.title = "Show the due date in the list"
             }
             let shown = TaskKey(project: "chhok-board", id: "w3f6")
             if name == "board", model.tasks[shown] != nil { model.openTask = shown }

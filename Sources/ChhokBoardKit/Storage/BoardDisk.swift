@@ -3,8 +3,15 @@ import Foundation
 public actor BoardDisk {
     public let root: URL
 
+    private let newID: @Sendable (Set<String>) -> String
+
     public init(root: URL) {
+        self.init(root: root, newID: BoardTask.newID(avoiding:))
+    }
+
+    init(root: URL, newID: @escaping @Sendable (Set<String>) -> String) {
         self.root = root
+        self.newID = newID
     }
 
     public func load() throws -> BoardSnapshot {
@@ -52,7 +59,7 @@ public actor BoardDisk {
 
         var used = try usedTaskIDs(in: folder.url)
         while true {
-            var task = BoardTask(id: BoardTask.newID(avoiding: used), title: title, status: status.name)
+            var task = BoardTask(id: newID(used), title: title, status: status.name)
             task.order = order
             let url = folder.url.appending(component: "\(task.id).md")
             let text = try TaskFile.encode(task, over: nil)

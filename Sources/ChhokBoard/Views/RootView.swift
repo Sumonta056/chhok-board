@@ -4,7 +4,6 @@ import SwiftUI
 struct RootView: View {
     @Environment(BoardModel.self) private var model
     @Environment(WindowState.self) private var window
-    @State private var isStarted = false
 
     var body: some View {
         @Bindable var window = window
@@ -14,10 +13,7 @@ struct RootView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Color.page)
-        .task {
-            await model.start()
-            isStarted = true
-        }
+        .task { await model.start() }
         .sheet(isPresented: $window.showsNewProject) { NewProjectSheet() }
     }
 
@@ -31,7 +27,7 @@ struct RootView: View {
                     .buttonStyle(AccentButtonStyle())
                     .focusRing(radius: 8)
             }
-        } else if isStarted, model.projects.isEmpty {
+        } else if model.isStarted, model.projects.isEmpty {
             StartState(title: "No projects", symbol: "rectangle.split.3x1") {
                 Button("New project") { window.showsNewProject = true }
                     .buttonStyle(AccentButtonStyle())

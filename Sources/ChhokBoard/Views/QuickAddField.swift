@@ -5,7 +5,6 @@ struct QuickAddField: View {
     let draft: QuickAdd
 
     @Environment(BoardModel.self) private var model
-    @Environment(WindowState.self) private var window
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -13,8 +12,8 @@ struct QuickAddField: View {
             DraftField(
                 name: "Task title", prompt: "Task title", text: title, focusRequest: draft.focusRequest, isFocused: $isFocused
             )
-                .onSubmit { Task { await window.submitQuickAdd(to: model) } }
-                .onExitCommand { window.closeQuickAdd() }
+                .onSubmit { Task { await submit() } }
+                .onExitCommand { model.closeQuickAdd() }
                 .padding(.horizontal, Space.md + 1)
                 .frame(height: 40)
                 .background(Color.card, in: .rect(cornerRadius: 12))
@@ -23,7 +22,13 @@ struct QuickAddField: View {
         }
     }
 
+    private func submit() async {
+        await model.submitQuickAdd()
+        guard let after = model.quickAdd, after.focusRequest != draft.focusRequest, let error = after.error else { return }
+        AccessibilityNotification.Announcement(error).post()
+    }
+
     private var title: Binding<String> {
-        Binding { window.quickAdd?.title ?? "" } set: { window.quickAdd?.title = $0 }
+        Binding { model.quickAdd?.title ?? "" } set: { model.quickAdd?.title = $0 }
     }
 }

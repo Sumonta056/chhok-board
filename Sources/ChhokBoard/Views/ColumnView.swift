@@ -6,7 +6,6 @@ struct ColumnView: View {
     let project: BoardProject
 
     @Environment(BoardModel.self) private var model
-    @Environment(WindowState.self) private var window
     @State private var position = ScrollPosition()
 
     var body: some View {
@@ -48,7 +47,7 @@ struct ColumnView: View {
     }
 
     private var draft: QuickAdd? {
-        guard let draft = window.quickAdd, draft.project == project.id, draft.status == column.status.name else { return nil }
+        guard let draft = model.quickAdd, draft.project == project.id, draft.status == column.status.name else { return nil }
         return draft
     }
 
@@ -67,7 +66,7 @@ struct ColumnView: View {
                 .accessibilityLabel(column.tasks.count == 1 ? "1 task" : "\(column.tasks.count) tasks")
             Spacer(minLength: 0)
             AddTaskButton(status: column.status.name) {
-                window.startQuickAdd(to: column.status.name, in: project.id)
+                model.startQuickAdd(to: column.status.name, in: project.id)
             }
         }
         .padding(.leading, Space.sm)
