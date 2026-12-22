@@ -376,4 +376,209 @@ struct TaskChange: Sendable, CustomTestStringConvertible {
         task.order = order
         #expect(try TaskFile.encode(task, over: example) == example.replacingOccurrences(of: "order: 1000", with: "order: \(text)"))
     }
+
+    private func isBadValue(_ error: any Error, of key: String) -> Bool {
+        guard case .badValue(key, _) = error as? FormatError else { return false }
+        return true
+    }
+
+    private func exampleLines(without prefixes: [String]) -> String {
+        lines(example).filter { line in !prefixes.contains { line.hasPrefix($0) } }.joined(separator: "\n")
+    }
+
+    @Test("T01-60 A key without a value is the same as a missing key", arguments: [
+        "due:", "priority:", "order:", "remind:", "tags:", "checklist:", "due: # later",
+    ])
+    func readsAnEmptyKey(_ line: String) throws {
+        let source = "---\nid: k7m2\ntitle: A\nstatus: To Do\n\(line)\nowner: me\n---\n\nBody\n"
+        var task = try decode(source)
+        #expect(try task == decode(small))
+        #expect(try TaskFile.encode(task, over: source) == source)
+        task.title = "B"
+        #expect(try TaskFile.encode(task, over: source) == source.replacingOccurrences(of: "title: A", with: "title: B"))
+    }
+
+    @Test("T01-60 An empty reminder with a Due Date is 09:00")
+    func readsAnEmptyReminder() throws {
+        let task = try decode(header: "due: 2026-12-25\nremind:")
+        #expect(task.due == Due(day: try #require(Day("2026-12-25")), remind: .morning))
+    }
+
+    @Test("T01-60 T01-62 T01-74 An empty Status is the default, and a save writes the Status", arguments: [
+        "status:", "status: \"\"", "status: '  '",
+    ])
+    func readsAnEmptyStatus(_ line: String) throws {
+        let source = "---\nid: k7m2\ntitle: A\n\(line)\nowner: me\n---\n\nBody\n"
+        var task = try TaskFile.decode(source, id: "k7m2", defaultStatus: "Ideas")
+        #expect(task.status == "Ideas")
+        #expect(try TaskFile.encode(task, over: source) == source.replacingOccurrences(of: line, with: "status: Ideas"))
+        task.status = "Done"
+        #expect(try TaskFile.encode(task, over: source) == source.replacingOccurrences(of: line, with: "status: Done"))
+    }
+
+    @Test("T01-61 An empty title is a missing title", arguments: ["title:", "title: \"\"", "title: '  '", "title: # note"])
+    func refusesAnEmptyTitle(_ line: String) {
+        #expect(throws: FormatError.missingKey("title")) { try decode("---\nid: k7m2\n\(line)\nstatus: To Do\n---\n") }
+    }
+
+    @Test("T01-63 Tags as plain text are split on commas", arguments: [
+        ("Files", ["Files"]), ("Files, UI", ["Files", "UI"]), ("Files,UI", ["Files", "UI"]), ("[\"Files, UI\"]", ["Files, UI"]),
+    ])
+    func readsTagsAsText(_ text: String, _ expected: [String]) throws {
+        let source = small.replacingOccurrences(of: "owner: me", with: "tags: \(text)")
+        let task = try decode(source)
+        #expect(task.tags == expected)
+        #expect(try TaskFile.encode(task, over: source) == source)
+    }
+
+    @Test("T01-63 A checklist as plain text is one item")
+    func readsAChecklistAsText() throws {
+        #expect(try decode(header: "checklist: One, two").checklist == [ChecklistItem(text: "One, two", done: false)])
+    }
+
+    @Test("T01-64 A wrong reminder with a Due Date names the key and the value")
+    func refusesAWrongReminder() {
+        #expect(throws: FormatError.badValue(key: "remind", value: "25:00")) {
+            try decode(header: "due: 2026-12-25\nremind: 25:00")
+        }
+    }
+
+    @Test("T01-64 A reminder without a Due Date is ignored and stays", arguments: ["25:00", "14:30"])
+    func ignoresAReminderWithoutADueDate(_ time: String) throws {
+        let source = small.replacingOccurrences(of: "owner: me", with: "remind: \(time)")
+        var task = try decode(source)
+        #expect(task.due == nil)
+        task.title = "B"
+        #expect(try TaskFile.encode(task, over: source) == source.replacingOccurrences(of: "title: A", with: "title: B"))
+    }
+
+    @Test("T01-64 A new Due Date does not take an old reminder from the file", arguments: ["25:00", "14:30"])
+    func replacesAnOldReminder(_ time: String) throws {
+        let source = small.replacingOccurrences(of: "owner: me", with: "remind: \(time)")
+        var task = try decode(source)
+        task.due = Due(day: try #require(Day("2026-12-25")), remind: .morning)
+        #expect(try decode(TaskFile.encode(task, over: source)) == task)
+    }
+
+    @Test("T01-65 A removed Due Date takes the reminder with it")
+    func removesTheDueDate() throws {
+        var task = try decode(example)
+        task.due = nil
+        #expect(try TaskFile.encode(task, over: example) == exampleLines(without: ["due:", "remind:"]))
+    }
+
+    @Test("T01-66 A field that goes back to its default loses its key", arguments: [
+        TaskChange(key: "priority") { $0.priority = .none },
+        TaskChange(key: "tags") { $0.tags = [] },
+        TaskChange(key: "order") { $0.order = nil },
+        TaskChange(key: "checklist") { $0.checklist = [] },
+    ])
+    func removesAClearedKey(_ change: TaskChange) throws {
+        var task = try decode(example)
+        change.apply(&task)
+        let own = change.key == "checklist" ? ["checklist:", "  - "] : [change.key + ":"]
+        #expect(try TaskFile.encode(task, over: example) == exampleLines(without: own))
+    }
+
+    @Test("T01-67 An order without a decimal value is refused", arguments: ["inf", "-inf", "infinity", "1e999", "0x10"])
+    func refusesAnEndlessOrder(_ value: String) {
+        #expect(throws: FormatError.badValue(key: "order", value: value)) { try decode(header: "order: \(value)") }
+    }
+
+    @Test("T01-68 A very large or small order is the same after a save", arguments: [
+        1e20, -1e20, 1e15, 9_223_372_036_854_775_808, 1e300, 0.1, 1e-7,
+    ])
+    func keepsAnExtremeOrder(_ order: Double) throws {
+        var task = try decode(example)
+        task.order = order
+        let written = try TaskFile.encode(task, over: example)
+        #expect(try decode(written).order == order)
+        #expect(try TaskFile.encode(task, over: written) == written)
+    }
+
+    @Test("T01-68 Order 1e20 is read, and a save keeps its text")
+    func readsALargeOrder() throws {
+        let source = example.replacingOccurrences(of: "order: 1000", with: "order: 1e20")
+        let task = try decode(source)
+        #expect(task.order == 1e20)
+        #expect(try TaskFile.encode(task, over: source) == source)
+    }
+
+    @Test("T01-69 A box with a capital X is done and stays until the checklist changes")
+    func readsACapitalBox() throws {
+        let source = example.replacingOccurrences(of: "\"[x] Handle", with: "\"[X] Handle")
+        var task = try decode(source)
+        #expect(try task == decode(example))
+        task.status = "Done"
+        #expect(try TaskFile.encode(task, over: source) == source.replacingOccurrences(of: "status: To Do", with: "status: Done"))
+        task.checklist[0].done = true
+        #expect(try decode(TaskFile.encode(task, over: source)) == task)
+        #expect(try decode(header: "checklist:\n  - [X] One").checklist == [ChecklistItem(text: "One", done: true)])
+    }
+
+    @Test("T01-70 A box without text is an item with empty text", arguments: [
+        ("[ ]", false), ("[x]", true), ("\"[ ]\"", false), ("\"[x]\"", true), ("\"[ ] \"", false),
+    ])
+    func readsABoxWithoutText(_ entry: String, _ done: Bool) throws {
+        var task = try decode(header: "checklist:\n  - \(entry)")
+        #expect(task.checklist == [ChecklistItem(text: "", done: done)])
+        task.checklist.append(ChecklistItem(text: "", done: !done))
+        #expect(try decode(TaskFile.encode(task, over: small)) == task)
+    }
+
+    @Test("T01-71 A list for a key with one value names the key and the entries", arguments: [
+        "title", "status", "priority", "due", "remind", "order",
+    ], ["[a, b]", "\n  - a\n  - b"])
+    func refusesAList(_ key: String, _ list: String) {
+        let others = ["title: A", "due: 2026-12-25"].filter { !$0.hasPrefix(key) }
+        let text = "---\n" + (others + ["\(key): \(list)"]).joined(separator: "\n") + "\n---\n"
+        #expect(throws: FormatError.badValue(key: key, value: "a, b")) { try decode(text) }
+    }
+
+    @Test("T01-72 T01-73 A YAML form that the app does not know is refused and not written over", arguments: [
+        ("title", ">\n  Long\n  text"), ("title", "|\n  Long"), ("title", ">-\n  Long"), ("title", ">"),
+        ("title", "One\n  two"), ("title", "{a: b}"), ("title", "&name A"),
+        ("status", ">\n  To Do"), ("priority", "{a: b}"), ("due", "|\n  2026-12-25"),
+        ("remind", ">\n  09:00"), ("order", "&top 1000"),
+        ("tags", "{a: b}"), ("tags", "[Files"), ("tags", "Files,\n  UI"), ("tags", "\n  - name: a\n    color: b"),
+        ("checklist", "\n  - text: One\n    done: true"), ("checklist", "{a: b}"), ("checklist", "|\n  One"),
+    ])
+    func refusesUnknownForms(_ key: String, _ value: String) {
+        let others = ["title: A", "status: To Do", "due: 2026-12-25"].filter { !$0.hasPrefix(key) }
+        let text = "---\n" + (others + ["\(key): \(value)"]).joined(separator: "\n") + "\n---\n"
+        #expect { try decode(text) } throws: { isBadValue($0, of: key) }
+        let task = BoardTask(id: "k7m2", title: "New", status: "Done")
+        #expect { try TaskFile.encode(task, over: text) } throws: { isBadValue($0, of: key) }
+    }
+
+    @Test("T01-72 A title in quotes on one line can have any text", arguments: [
+        ("\"> more\"", "> more"), ("'>'", ">"), ("\"| a\"", "| a"), ("'{a: b}'", "{a: b}"), ("\"&name A\"", "&name A"),
+        ("\"[a, b]\"", "[a, b]"), ("\">\\n  Long\"", ">\n  Long"),
+    ])
+    func readsAQuotedTitle(_ text: String, _ expected: String) throws {
+        let source = small.replacingOccurrences(of: "title: A", with: "title: \(text)")
+        let task = try decode(source)
+        #expect(task.title == expected)
+        #expect(try TaskFile.encode(task, over: source) == source)
+    }
+
+    @Test("T01-73 Unknown keys can have any YAML form")
+    func keepsUnknownForms() throws {
+        let source = small.replacingOccurrences(
+            of: "owner: me", with: "owner: {a: b}\nlinks:\n  - name: a\n    url: b\nnote: >\n  Long\n  text\nref: &x 1"
+        )
+        var task = try decode(source)
+        task.title = "B"
+        #expect(try TaskFile.encode(task, over: source) == source.replacingOccurrences(of: "title: A", with: "title: B"))
+    }
+
+    @Test("T01-74 A save adds a missing Status and no ID", arguments: ["A", "B"])
+    func addsOnlyTheMissingStatus(_ title: String) throws {
+        let source = "---\ntitle: A\nowner: me # note\n---\n\nBody\n"
+        var task = try TaskFile.decode(source, id: "k7m2", defaultStatus: "Ideas")
+        task.title = title
+        let written = try TaskFile.encode(task, over: source)
+        #expect(lines(written).filter { $0.hasPrefix("status:") } == ["status: Ideas"])
+        #expect(lines(written).filter { !$0.hasPrefix("status:") } == lines(source.replacingOccurrences(of: "title: A", with: "title: \(title)")))
+    }
 }
