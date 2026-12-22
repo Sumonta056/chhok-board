@@ -7,10 +7,12 @@ struct QuickAddField: View {
     @Environment(BoardModel.self) private var model
     @Environment(WindowState.self) private var window
     @FocusState private var isFocused: Bool
+    @State private var selection: TextSelection?
+    @State private var placedRequest: UUID?
 
     var body: some View {
         VStack(spacing: Space.sm) {
-            TextField("Task title", text: title, prompt: Text("Task title").foregroundStyle(Color.muted))
+            TextField("Task title", text: title, selection: $selection, prompt: Text("Task title").foregroundStyle(Color.muted))
                 .textFieldStyle(.plain)
                 .font(.ui(14))
                 .foregroundStyle(Color.ink)
@@ -23,7 +25,17 @@ struct QuickAddField: View {
                 .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.accentInk) }
             if let error = draft.error { ErrorNote(title: "The task was not created", message: error) }
         }
-        .onChange(of: draft.focusRequest, initial: true) { isFocused = true }
+        .onChange(of: draft.focusRequest, initial: true) {
+            placeCursor()
+            isFocused = true
+        }
+        .onChange(of: isFocused) { placeCursor() }
+    }
+
+    private func placeCursor() {
+        guard isFocused, placedRequest != draft.focusRequest else { return }
+        placedRequest = draft.focusRequest
+        selection = TextSelection(insertionPoint: draft.title.endIndex)
     }
 
     private var title: Binding<String> {

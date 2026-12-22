@@ -43,6 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        FieldUndo.shared.start()
         if let folder = Snapshot.folder { Task { await Snapshot.run(in: folder, of: model, state: self.window) } }
     }
 }
