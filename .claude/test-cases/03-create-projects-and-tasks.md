@@ -35,3 +35,6 @@ Ticket: [03-create-projects-and-tasks](../../docs/tickets/03-create-projects-and
 | T03-29 | auto | New Project while another file in the Central Folder cannot be read | The new Project shows and is open, without a second Project after a new try |
 | T03-30 | manual | Undo and Redo in the quick add field and in the name field of the sheet, then Return | The saved title is the title that shows |
 | T03-31 | manual | Type one character after a failed save | The typed title is not replaced |
+| T03-32 | auto | Command-N before the first load ends | Nothing opens, and no Project can be created by mistake from a Task title |
+| T03-33 | auto | A file with the new ID appears after the app read the list of IDs | The file stays as it is, and the Task gets a different ID |
+| T03-34 | auto | New Project after an earlier load error | All other Projects show again |
