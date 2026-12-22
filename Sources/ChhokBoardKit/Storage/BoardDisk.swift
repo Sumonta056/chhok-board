@@ -38,6 +38,56 @@ public actor BoardDisk {
         }
     }
 
+    public func createTask(
+        titled title: String, status: String, order: Double?, in project: String
+    ) throws -> BoardTask {
+        let title = Self.singleLine(title)
+        guard !title.isEmpty else { throw DiskError.emptyTaskTitle }
+        guard order?.isFinite != false else { throw DiskError.orderIsNotFinite }
+        guard let folder = try DiskItem.list(root, where: { $0 == project }).first(where: { $0.type == .directory })
+        else { throw DiskError.unknownProject(project) }
+        guard let file = try DiskItem.list(folder.url, where: { $0.lowercased() == "project.md" }).projectFile
+        else { throw DiskError.missingProjectFile(project) }
+        guard let status = try ProjectFile.decode(file.text(), id: project).status(named: status)
+        else { throw DiskError.unknownStatus(status) }
+
+        var used = try usedTaskIDs(in: folder.url)
+        while true {
+            var task = BoardTask(id: BoardTask.newID(avoiding: used), title: title, status: status.name)
+            task.order = order
+            let url = folder.url.appending(component: "\(task.id).md")
+            let text = try TaskFile.encode(task, over: nil)
+            do {
+                try Data().write(to: url, options: .withoutOverwriting)
+            } catch CocoaError.fileWriteFileExists {
+                used.insert(task.id)
+                continue
+            }
+            do {
+                try Data(text.utf8).write(to: url, options: .atomic)
+                return task
+            } catch {
+                unlink(url.path)
+                throw error
+            }
+        }
+    }
+
+    private static func singleLine(_ title: String) -> String {
+        title.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+    }
+
+    private func usedTaskIDs(in folder: URL) throws -> Set<String> {
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path).map { $0.lowercased() }
+        let attachments = try DiskItem.list(folder, where: { $0.lowercased() == "attachments" })
+            .filter { $0.type == .directory }
+            .flatMap { try FileManager.default.contentsOfDirectory(atPath: $0.url.path) }
+        return Set(names.filter { $0.hasSuffix(".md") }.map { String($0.dropLast(3)) } + attachments)
+    }
+
     private func prepareRoot() throws {
         let files = FileManager.default
         var isFolder: ObjCBool = false
@@ -68,7 +118,7 @@ public actor BoardDisk {
     private func read(_ folder: DiskItem, into snapshot: inout BoardSnapshot) {
         let id = folder.name
         guard let items = snapshot.attempt(id, { try DiskItem.list(folder.url) }),
-              let file = items.first(where: { $0.isMarkdownFile && $0.key == "project.md" }),
+              let file = items.projectFile,
               let project = snapshot.attempt("\(id)/\(file.name)", { try ProjectFile.decode(file.text(), id: id) })
         else { return }
         snapshot.projects.append(project)
@@ -116,9 +166,9 @@ private struct DiskItem {
         key.hasSuffix(".md") && (type == .regular || type == .symbolicLink)
     }
 
-    static func list(_ folder: URL) throws -> [DiskItem] {
+    static func list(_ folder: URL, where isIncluded: (String) -> Bool = { _ in true }) throws -> [DiskItem] {
         try FileManager.default.contentsOfDirectory(atPath: folder.path).compactMap { name in
-            guard !name.hasPrefix(".") else { return nil }
+            guard !name.hasPrefix("."), isIncluded(name) else { return nil }
             let url = folder.appending(component: name)
             do {
                 let type = try url.resourceValues(forKeys: [.fileResourceTypeKey]).fileResourceType
@@ -136,8 +186,15 @@ private struct DiskItem {
     }
 }
 
+private extension [DiskItem] {
+    var projectFile: DiskItem? {
+        first { $0.isMarkdownFile && $0.key == "project.md" }
+    }
+}
+
 private enum DiskError: LocalizedError {
     case rootIsNotAFolder(String), rootIsABrokenLink(String), emptyProjectName, linkedFile, notUTF8
+    case emptyTaskTitle, orderIsNotFinite, unknownProject(String), missingProjectFile(String), unknownStatus(String)
 
     var errorDescription: String? {
         switch self {
@@ -146,6 +203,11 @@ private enum DiskError: LocalizedError {
         case .emptyProjectName: "The Project needs a name."
         case .linkedFile: "This file is a link. The app does not open links."
         case .notUTF8: "The text of this file is not UTF-8."
+        case .emptyTaskTitle: "The Task needs a title."
+        case .orderIsNotFinite: "The position of the Task is not a correct number."
+        case .unknownProject(let project): "The Central Folder has no Project folder “\(project)”."
+        case .missingProjectFile(let project): "The folder “\(project)” has no project.md file."
+        case .unknownStatus(let status): "The Project has no Status “\(status)”."
         }
     }
 }
