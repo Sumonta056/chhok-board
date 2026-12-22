@@ -35,7 +35,7 @@ struct NewProjectSheet: View {
             GridRow {
                 FieldLabel("Name")
                 DraftField(
-                    name: "Name", prompt: "Project name", text: $name, focusRequest: focusRequest, isFocused: $isNameFocused
+                    name: "Project name", prompt: "Project name", text: $name, focusRequest: focusRequest, isFocused: $isNameFocused
                 )
                     .padding(.horizontal, Space.sm)
                     .frame(height: 32)
