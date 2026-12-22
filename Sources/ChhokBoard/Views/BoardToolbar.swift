@@ -18,32 +18,12 @@ struct BoardToolbar: View {
             .accessibilityLabel("Toolbar")
     }
 
-    @ViewBuilder private var content: some View {
-        if width < 600 {
-            VStack(alignment: .leading, spacing: Space.sm) {
-                ToolbarTitle()
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: Space.sm) {
-                        search
-                        filters
-                        buttons
-                    }
-                    VStack(alignment: .leading, spacing: Space.sm) {
-                        HStack(spacing: Space.sm) {
-                            search
-                            buttons
-                        }
-                        HStack(spacing: Space.sm) { filters }
-                    }
-                }
-            }
-        } else {
-            HStack(spacing: Space.sm) {
-                ToolbarTitle()
-                search.frame(width: isCompact ? 104 : 184)
-                filters
-                buttons
-            }
+    private var content: some View {
+        ToolbarLayout(isNarrow: width < 600, searchWidth: isCompact ? 104 : 184, gap: Space.sm) {
+            ToolbarTitle()
+            search
+            HStack(spacing: Space.sm) { filters }
+            HStack(spacing: Space.sm) { buttons }
         }
     }
 
@@ -52,7 +32,6 @@ struct BoardToolbar: View {
     private var search: some View {
         @Bindable var model = model
         return SearchField(text: $model.filter.search)
-            .frame(minWidth: 104)
     }
 
     @ViewBuilder private var filters: some View {
@@ -90,6 +69,61 @@ struct BoardToolbar: View {
         .disabled(newTask == nil)
         .help("New task")
         .accessibilityLabel("New task")
+    }
+}
+
+private struct ToolbarLayout: Layout {
+    let isNarrow: Bool
+    let searchWidth: Double
+    let gap: Double
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? subviews.map { $0.sizeThatFits(.unspecified).width }.reduce(0, +)
+        let height = frames(in: width, of: subviews).map(\.maxY).max() ?? 0
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (subview, frame) in zip(subviews, frames(in: bounds.width, of: subviews)) {
+            subview.place(
+                at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                proposal: ProposedViewSize(frame.size)
+            )
+        }
+    }
+
+    private func frames(in width: Double, of subviews: Subviews) -> [CGRect] {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        guard sizes.count == 4 else { return [] }
+        let (title, search, filters, buttons) = (sizes[0], sizes[1], sizes[2], sizes[3])
+        let height = max(search.height, filters.height, buttons.height)
+        let buttonsX = width - buttons.width
+
+        func frame(_ x: Double, _ y: Double, _ width: Double, _ size: CGSize, in row: Double) -> CGRect {
+            CGRect(x: x, y: y + (row - size.height) / 2, width: max(0, width), height: size.height)
+        }
+
+        if !isNarrow {
+            let row = max(title.height, height)
+            let filtersX = buttonsX - gap - filters.width
+            let searchX = filtersX - gap - searchWidth
+            return [
+                frame(0, 0, searchX - gap, title, in: row),
+                frame(searchX, 0, searchWidth, search, in: row),
+                frame(filtersX, 0, filters.width, filters, in: row),
+                frame(buttonsX, 0, buttons.width, buttons, in: row),
+            ]
+        }
+
+        let top = title.height + gap
+        let filtersX = buttonsX - gap - filters.width
+        let isOneRow = filtersX - gap >= searchWidth
+        return [
+            frame(0, 0, width, title, in: title.height),
+            frame(0, top, (isOneRow ? filtersX : buttonsX) - gap, search, in: height),
+            frame(isOneRow ? filtersX : 0, isOneRow ? top : top + height + gap, filters.width, filters, in: height),
+            frame(buttonsX, top, buttons.width, buttons, in: height),
+        ]
     }
 }
 
