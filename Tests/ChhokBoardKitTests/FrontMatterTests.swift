@@ -456,10 +456,10 @@ import Testing
         #expect(bytes(matter.text) == bytes(text.replacingOccurrences(of: "Old", with: "New")))
     }
 
-    @Test("T01-128 A block list entry that starts with a bracket is plain text", arguments: [
-        "[ ] Fix bug #12 now", "[x] Fix bug #12 now", "[ ] One # two", "[ ] # two", "[a, b] # two", "[ ]", "[x", "[ ] \"One\" # two",
+    @Test("T01-128 A block list entry that starts with a check box is plain text", arguments: [
+        "[ ] Fix bug #12 now", "[x] Fix bug #12 now", "[X] Fix bug #12 now", "[ ] One # two", "[ ] # two", "[ ]", "[x]", "[ ] \"One\" # two",
     ])
-    func keepsTheTextAfterABracket(_ entry: String) throws {
+    func keepsTheTextAfterACheckBox(_ entry: String) throws {
         let matter = try FrontMatter(text: "---\nlist:\n  - \(entry)\n  - Two\ntitle: A\n---\n")
         #expect(matter["list"] == .list([entry, "Two"]))
     }
@@ -477,11 +477,41 @@ import Testing
     func readsStarsAsText(_ entry: String) throws {
         #expect(try FrontMatter(text: "---\nlist:\n  - \(entry)\n---\n")["list"] == .list([entry]))
     }
+
+    @Test("T01-129 A comment after a bracket that is not a check box is not part of the entry", arguments: [
+        ("[a, b] # two", "[a, b]"), ("[WIP] One # two", "[WIP] One"), ("[WIP] C# #12", "[WIP] C#"), ("[x # two", "[x"),
+        ("[ ]One # two", "[ ]One"), ("[xx] One # two", "[xx] One"), ("[] One # two", "[] One"), ("[WIP] One", "[WIP] One"),
+    ])
+    func readsABracketBeforeAComment(_ entry: String, _ expected: String) throws {
+        let matter = try FrontMatter(text: "---\nlist:\n  - \(entry)\n  - Two\n---\n")
+        #expect(matter["list"] == .list([expected, "Two"]))
+    }
+
+    @Test("T01-131 A control character is written as an escape and is the same after a read", arguments: controlCharacters)
+    func escapesControlCharacters(_ scalar: Unicode.Scalar) throws {
+        for value in ["\(scalar)", "a\(scalar)b", "\(scalar)12", "ক\(scalar)", "C:\\\(scalar)\"\(scalar)"] {
+            var matter = FrontMatter()
+            matter.set("title", to: .scalar(value))
+            matter.set("tags", to: .list([value, "b"]))
+            matter.set("checklist", to: .block([value, "b"]))
+            let isRaw = { (found: Unicode.Scalar) in found != "\n" && found.properties.generalCategory == .control }
+            #expect(!matter.text.unicodeScalars.contains(where: isRaw))
+            #expect(matter.text.hasPrefix("---\ntitle: \""))
+            let again = try FrontMatter(text: matter.text)
+            #expect(again["tags"] == .list([value, "b"]))
+            #expect(again["checklist"] == .list([value, "b"]))
+            guard case .scalar(let found) = again["title"] else { return #expect(Bool(false), "No text for title") }
+            #expect(bytes(found) == bytes(value))
+        }
+    }
 }
+
+let controlCharacters = (Array(0...0x1F) + Array(0x7F...0x9F)).filter { ![9, 10, 13].contains($0) }
+    .compactMap { Unicode.Scalar(UInt32($0)) }
 
 let brokenQuotes = [
     #""One \q""#, #""\'""#, #""\x4""#, #""\xG1""#, #""\x+1""#, #""\u099""#, #""\u099G""#, #""\u+995""#, #""\u-001""#,
     #""\U0001F60""#, #""\U00110000""#, #""\U0000D83D""#, #""\UFFFFFFFF""#,
-    #""\ud83d""#, #""\ud83d One""#, #""\ude00""#, #""\ude00\ud83d""#, #""\ud83d\u0995""#, #""\ud83d\ud83d""#, #""\ud83d\n""#, #""\ud83d\ude0""#,
+    #""\ud83d""#, #""\ud83d One""#, #""\ude00""#, #""\ude00\ud83d""#, #""\ud83d\u0995""#, #""\ud83d\ud83d""#, #""\ud83d\n""#, #""\ud83d\ude0""#, #""\ud83d\uffff""#,
     #""One"#, "\"", #""One\"#, #""One\""#, "'One", "'", "'One''", #""One" two"#, #""One"two"#, "\"One\"# two", "'One' two", #""One" "two""#,
 ]

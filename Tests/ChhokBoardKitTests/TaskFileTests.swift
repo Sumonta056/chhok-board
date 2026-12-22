@@ -659,6 +659,28 @@ struct TaskChange: Sendable, CustomTestStringConvertible {
         #expect(again.checklist.first?.text == "Fix bug #12 now")
     }
 
+    @Test("T01-130 A Checklist Item with a key and a value in quotes is refused and not written over", arguments: [
+        "text: \"Fix bug #12 now\"", "text: 'Fix bug #12 now'", "text: \"One\" # note", "text: \"One", "due date: \"One\"",
+    ])
+    func refusesAKeyWithQuotes(_ entry: String) {
+        expectRefusal("checklist", "\n  - \(entry)")
+        expectRefusal("checklist", "\n  - \"[ ] One\"\n  - \(entry)\n  - Two")
+    }
+
+    @Test("T01-130 A colon or a quote in a Checklist Item is plain text", arguments: [
+        ("Fix login: check it", "Fix login: check it"), ("Fix: the \"big\" bug", "Fix: the \"big\" bug"),
+        ("Fix the \"big\" bug", "Fix the \"big\" bug"), ("Fix: it: \"now\"", "Fix: it: \"now\""),
+        ("Fix:\"now\"", "Fix:\"now\""), ("Fix it # text: \"now\"", "Fix it"), ("'text: \"One\"'", "text: \"One\""),
+    ])
+    func readsAColonAsText(_ entry: String, _ expected: String) throws {
+        let source = "---\ntitle: A\nstatus: To Do\nchecklist:\n  - \(entry)\n  - Two\n---\n"
+        var task = try decode(source)
+        #expect(task.checklist.map(\.text) == [expected, "Two"])
+        #expect(try TaskFile.encode(task, over: source) == source)
+        task.checklist.append(ChecklistItem(text: "Three", done: true))
+        #expect(try decode(TaskFile.encode(task, over: source)).checklist == task.checklist)
+    }
+
     private func expectRefusal(_ key: String, _ value: String, sourceLocation: SourceLocation = #_sourceLocation) {
         let others = ["title: A", "status: To Do"].filter { !$0.hasPrefix(key) }
         let text = "---\n" + (others + ["\(key): \(value)"]).joined(separator: "\n") + "\n---\n"

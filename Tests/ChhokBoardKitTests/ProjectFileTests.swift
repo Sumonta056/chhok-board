@@ -757,4 +757,23 @@ struct ProjectChange: Sendable, CustomTestStringConvertible {
         #expect { try decode(text) } throws: { isBadStatuses($0) }
         #expect { try ProjectFile.encode(BoardProject(id: "home", name: "New"), over: text) } throws: { isBadStatuses($0) }
     }
+
+    @Test("T01-129 A Status that starts with a bracket has its color and its state before a note")
+    func readsABracketInAStatus() throws {
+        let source = file(["[WIP] Doing | amber # note", "[WIP] Done | green | closed # note"])
+        var project = try decode(source)
+        #expect(statuses(project) == ["[WIP] Doing | amber", "[WIP] Done | green | closed"])
+        #expect(try ProjectFile.encode(project, over: source) == source)
+        project.setColor(.pink, for: "[WIP] Doing")
+        #expect(statuses(try decode(ProjectFile.encode(project, over: source))) == ["[WIP] Doing | pink", "[WIP] Done | green | closed"])
+    }
+
+    @Test("T01-130 A Status with a key and a value in quotes is refused and not written over", arguments: [
+        "name: \"Later\"", "name: 'Later | red'",
+    ])
+    func refusesAKeyWithQuotesInAStatus(_ entry: String) {
+        let text = file(["To Do | blue", entry, "Done | green | closed"])
+        #expect { try decode(text) } throws: { isBadStatuses($0) }
+        #expect { try ProjectFile.encode(BoardProject(id: "home", name: "New"), over: text) } throws: { isBadStatuses($0) }
+    }
 }
