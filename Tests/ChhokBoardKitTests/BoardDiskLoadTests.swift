@@ -377,7 +377,7 @@ private func task(_ title: String) -> String {
         let second = try await disk.load()
         #expect(first.projects.count == 2)
         #expect(first.tasks.count == 4)
-        #expect(first.problems.count == 4)
+        #expect(first.problems.count == 5)
         #expect(first == second)
         let after = board.items()
         #expect(before.count > 20)
@@ -459,5 +459,288 @@ private func task(_ title: String) -> String {
         let projects = try await load().projects
         #expect(Set(projects.map(\.id)) == ids)
         #expect(Set(projects.map(\.repository)).count == 20)
+    }
+
+    @Test("T01-97 A Task file with capitals in the extension is a Task")
+    func readsCapitalsInTheExtension() async throws {
+        board.write("home/project.md", home)
+        board.write("home/UP.MD", task("Up"))
+        board.write("home/b2.Md", task("Mixed"))
+        let snapshot = try await load()
+        #expect(snapshot.tasks.mapValues(\.title) == [key("UP"): "Up", key("b2"): "Mixed"])
+        #expect(snapshot.problems == [])
+    }
+
+    @Test("T01-98 Special files with other capitals are not Tasks and not problems")
+    func specialFilesWithOtherCapitals() async throws {
+        board.write("home/Project.md", home)
+        board.write("home/agents.md", "Rules\n")
+        board.write("home/claude.md", task("Claude"))
+        board.write("work/PROJECT.MD", "---\nname: Work\n---\n")
+        board.write("work/Agents.MD", task("Agents"))
+        board.write("work/Claude.md", "Rules\n")
+        let snapshot = try await load()
+        #expect(snapshot.projects.map(\.name) == ["Home", "Work"])
+        #expect(snapshot.tasks.isEmpty)
+        #expect(snapshot.problems == [])
+    }
+
+    @Test("T01-99 A Task gets the Attachments of a folder with other capitals", arguments: [
+        ("K7", "k7"), ("k7", "K7"),
+    ])
+    func attachmentsFolderWithOtherCapitals(_ id: String, _ folder: String) async throws {
+        board.write("home/project.md", home)
+        board.write("home/\(id).md", task("One"))
+        board.write("home/attachments/\(folder)/x.png", "image")
+        let snapshot = try await load()
+        #expect(snapshot.tasks.keys.map(\.id) == [id])
+        #expect(Array(snapshot.attachments.filter { !$0.value.isEmpty }.keys) == [key(id)])
+        let image = try #require(snapshot.attachments[key(id)]?.first)
+        #expect(image.name == "x.png")
+        #expect(try Data(contentsOf: image.url) == Data("image".utf8))
+        #expect(board.read("home/\(image.link)") == "image")
+    }
+
+    @Test("T01-100 Only the last extension of a Task file goes away")
+    func keepsSpacesAndDotsInTheID() async throws {
+        board.write("home/project.md", home)
+        for id in ["my plan", "v1.2 plan", "notes.md"] {
+            board.write("home/\(id).md", task("Plan"))
+        }
+        let snapshot = try await load()
+        #expect(Set(snapshot.tasks.keys) == [key("my plan"), key("v1.2 plan"), key("notes.md")])
+        #expect(snapshot.tasks.allSatisfy { $0.key.id == $0.value.id })
+        #expect(snapshot.problems == [])
+    }
+
+    @Test("T01-101 A folder with the name of a Task file is not a Task and not a problem")
+    func folderWithTheNameOfATaskFile() async throws {
+        board.write("home/project.md", home)
+        board.write("home/a1.md", task("Good"))
+        board.write("home/x.md/b2.md", task("Inside"))
+        let snapshot = try await load()
+        #expect(snapshot.tasks.mapValues(\.title) == [key("a1"): "Good"])
+        #expect(snapshot.problems == [])
+    }
+
+    @Test("T01-102 Each linked Task file is one problem")
+    func linkedTaskIsAProblem() async throws {
+        board.write("outside/secret.md", task("Secret"))
+        board.write("board/home/project.md", home)
+        board.write("board/home/a1.md", task("Good"))
+        board.write("board/home/AGENTS.md", "Rules\n")
+        board.link("board/home/CLAUDE.md", to: "board/home/AGENTS.md")
+        board.link("board/home/.hidden.md", to: "outside/secret.md")
+        board.link("board/home/b2.md", to: "outside/secret.md")
+        board.link("board/home/c3.md", to: "outside/missing.md")
+        let snapshot = try await BoardDisk(root: board.root.appending(path: "board")).load()
+        #expect(snapshot.tasks.mapValues(\.title) == [key("a1"): "Good"])
+        #expect(snapshot.problems.map(\.path) == ["home/b2.md", "home/c3.md"])
+        #expect(snapshot.problems.allSatisfy { isReadable($0.message) })
+    }
+
+    @Test("T01-102 A linked project.md is one problem, and its folder is not a Project", arguments: [
+        "outside/project.md", "outside/missing.md",
+    ])
+    func linkedProjectFileIsAProblem(_ target: String) async throws {
+        board.write("outside/project.md", "---\nname: Outside\n---\n")
+        board.write("board/home/project.md", home)
+        board.write("board/other/a1.md", task("Good"))
+        board.write("board/other/b2.md", "No header\n")
+        board.link("board/other/project.md", to: target)
+        let snapshot = try await BoardDisk(root: board.root.appending(path: "board")).load()
+        #expect(snapshot.projects.map(\.id) == ["home"])
+        #expect(snapshot.tasks.isEmpty)
+        #expect(snapshot.problems.map(\.path) == ["other/project.md"])
+        #expect(snapshot.problems.allSatisfy { isReadable($0.message) })
+    }
+
+    @Test("T01-103 A Central Folder that is a symbolic link to a folder loads")
+    func centralFolderIsALink() async throws {
+        board.write("disk/home/project.md", home)
+        board.write("disk/home/a1.md", task("Good"))
+        board.write("disk/home/b2.md", "No header\n")
+        board.write("disk/home/attachments/a1/x.png", "image")
+        board.link("board", to: "disk")
+        let before = board.items()
+        let snapshot = try await BoardDisk(root: board.root.appending(path: "board")).load()
+        #expect(snapshot.projects.map(\.name) == ["Home"])
+        #expect(snapshot.tasks.mapValues(\.title) == [key("a1"): "Good"])
+        #expect(snapshot.problems.map(\.path) == ["home/b2.md"])
+        let image = try #require(snapshot.attachments[key("a1")]?.first)
+        #expect(try Data(contentsOf: image.url) == Data("image".utf8))
+        #expect(board.items() == before)
+    }
+
+    @Test("T01-104 A Central Folder that is a link to a missing folder gives an error, and nothing is created")
+    func centralFolderIsABrokenLink() async throws {
+        board.link("board", to: "missing")
+        let before = board.items()
+        let disk = BoardDisk(root: board.root.appending(path: "board"))
+        let error = await #expect(throws: (any Error).self) { try await disk.load() }
+        #expect(isReadable(try #require(error).localizedDescription))
+        #expect(board.items() == before)
+    }
+
+    @Test("T01-105 A Project folder without read permission is one problem", arguments: [0o000, 0o300])
+    func projectFolderCannotBeRead(_ permissions: Int) async throws {
+        board.write("home/project.md", home)
+        board.write("home/a1.md", task("Good"))
+        board.write("locked/project.md", "---\nname: Locked\n---\n")
+        board.write("locked/b2.md", task("Locked"))
+        board.write("work/project.md", "---\nname: Work\n---\n")
+        board.setPermissions(permissions, of: "locked")
+        defer { board.setPermissions(0o755, of: "locked") }
+        let snapshot = try await load()
+        #expect(snapshot.projects.map(\.id).filter { $0 != "locked" } == ["home", "work"])
+        #expect(snapshot.tasks.mapValues(\.title) == [key("a1"): "Good"])
+        #expect(snapshot.problems.map(\.path) == ["locked"])
+        #expect(snapshot.problems.allSatisfy { isReadable($0.message) })
+    }
+
+    @Test("T01-106 A Task file without read permission is one problem, and the other Tasks load")
+    func taskFileCannotBeRead() async throws {
+        board.write("home/project.md", home)
+        board.write("home/a1.md", task("First"))
+        board.write("home/b2.md", task("Locked"))
+        board.write("home/c3.md", task("Last"))
+        board.setPermissions(0o000, of: "home/b2.md")
+        defer { board.setPermissions(0o644, of: "home/b2.md") }
+        let snapshot = try await load()
+        #expect(snapshot.tasks.mapValues(\.title) == [key("a1"): "First", key("c3"): "Last"])
+        #expect(snapshot.problems.map(\.path) == ["home/b2.md"])
+        #expect(snapshot.problems.allSatisfy { isReadable($0.message) })
+    }
+
+    @Test("T01-106 Attachments without read permission are one problem, and all Tasks load")
+    func attachmentsCannotBeRead() async throws {
+        board.write("home/project.md", home)
+        board.write("home/a1.md", task("First"))
+        board.write("home/b2.md", task("Second"))
+        board.write("home/attachments/a1/x.png", "x")
+        board.write("home/attachments/b2/y.png", "y")
+        board.setPermissions(0o000, of: "home/attachments/a1")
+        defer { board.setPermissions(0o755, of: "home/attachments/a1") }
+        let snapshot = try await load()
+        #expect(snapshot.tasks.mapValues(\.title) == [key("a1"): "First", key("b2"): "Second"])
+        #expect(snapshot.attachments[key("a1")] ?? [] == [])
+        #expect(snapshot.attachments[key("b2")]?.map(\.name) == ["y.png"])
+        #expect(snapshot.problems.map(\.path) == ["home/attachments/a1"])
+        #expect(snapshot.problems.allSatisfy { isReadable($0.message) })
+    }
+
+    @Test("T01-107 Hidden files and folders are not Attachments")
+    func hiddenFilesAndFoldersAreNotAttachments() async throws {
+        board.write("home/project.md", home)
+        board.write("home/a1.md", task("Good"))
+        for path in ["x.png", ".DS_Store", ".hidden.png", "folder/y.png", ".folder/z.png"] {
+            board.write("home/attachments/a1/\(path)", "x")
+        }
+        let snapshot = try await load()
+        #expect(snapshot.attachments[key("a1")]?.map(\.name) == ["x.png"])
+        #expect(snapshot.problems == [])
+    }
+
+    @Test("T01-108 Attachments are sorted as in Finder")
+    func sortsAttachments() async throws {
+        board.write("home/project.md", home)
+        board.write("home/a1.md", task("Good"))
+        for name in ["x10.png", "b.png", "x9.png", "C.png", "a.png"] {
+            board.write("home/attachments/a1/\(name)", "x")
+        }
+        let names = try await load().attachments[key("a1")]?.map(\.name)
+        #expect(names == ["a.png", "b.png", "C.png", "x9.png", "x10.png"])
+    }
+
+    @Test("T01-109 Projects are sorted as in Finder, and equal names by folder")
+    func sortsProjectsAsInFinder() async throws {
+        for (folder, name) in [("a", "Work 10"), ("b", "Work 9"), ("c", "Banana"), ("d", "apple")] {
+            board.write("\(folder)/project.md", "---\nname: \(name)\n---\n")
+        }
+        let equal = ["h", "e", "k", "g", "j", "f", "l", "i"]
+        for folder in equal {
+            board.write("\(folder)/project.md", "---\nname: Garden\n---\n")
+        }
+        #expect(try await load().projects.map(\.id) == ["d", "c"] + equal.sorted() + ["b", "a"])
+    }
+
+    @Test("T01-110 Problems are sorted by path")
+    func sortsProblems() async throws {
+        board.write("a/project.md", "---\nname: Zebra\n---\n")
+        board.write("a/b2.md", "No header\n")
+        board.write("a/a1.md", "No header\n")
+        board.write("a/z9.md", task("Good"))
+        board.write("a/attachments/z9/x.png", "x")
+        board.write("b/project.md", "No header\n")
+        board.write("c/project.md", "---\nname: Apple\n---\n")
+        board.write("c/d4.md", "No header\n")
+        board.write("c/c3.md", "No header\n")
+        board.setPermissions(0o000, of: "a/attachments/z9")
+        defer { board.setPermissions(0o755, of: "a/attachments/z9") }
+        #expect(try await load().problems.map(\.path) == [
+            "a/a1.md", "a/attachments/z9", "a/b2.md", "b/project.md", "c/c3.md", "c/d4.md",
+        ])
+    }
+
+    @Test("T01-111 The link of an Attachment works in Markdown", arguments: [
+        ("a1", "a b (1).png", "attachments/a1/a%20b%20%281%29.png"),
+        ("a1", "100% #1.png", "attachments/a1/100%25%20%231.png"),
+        ("a1", "a%20b.png", "attachments/a1/a%2520b.png"),
+        ("a1", "ছবি.png", "attachments/a1/ছবি.png"),
+        ("a1", "ছবি (১).png", "attachments/a1/ছবি%20%28১%29.png"),
+        ("my plan (2)", "x.png", "attachments/my%20plan%20%282%29/x.png"),
+        ("কাজ", "x.png", "attachments/কাজ/x.png"),
+    ])
+    func linkIsEncoded(_ id: String, _ name: String, _ link: String) async throws {
+        board.write("home/project.md", home)
+        board.write("home/\(id).md", task("Good"))
+        board.write("home/attachments/\(id)/\(name)", "image")
+        let attachments = try #require(try await load().attachments[key(id)])
+        #expect(attachments.map(\.name) == [name])
+        #expect(attachments.map(\.link) == [link])
+        #expect(attachments.first?.link.removingPercentEncoding == "attachments/\(id)/\(name)")
+        #expect(try attachments.map { try Data(contentsOf: $0.url) } == [Data("image".utf8)])
+    }
+
+    @Test("T01-112 Loading creates all missing folders above the Central Folder")
+    func createsMissingParents() async throws {
+        let snapshot = try await BoardDisk(root: board.root.appending(path: "one/two/board")).load()
+        #expect(snapshot.projects.isEmpty)
+        #expect(snapshot.problems == [])
+        #expect(board.names(in: "one/two") == ["board"])
+    }
+
+    @Test("T01-113 A new Project before the first load creates the Central Folder")
+    func createsAProjectBeforeTheFirstLoad() async throws {
+        let disk = BoardDisk(root: board.root.appending(path: "new"))
+        let project = try await disk.createProject(named: "Home", icon: "home", repository: nil)
+        #expect(project.id == "home")
+        #expect(try await disk.load().projects == [project])
+    }
+
+    @Test("T01-114 A new Project without a name gives an error, and nothing is created", arguments: [
+        "", "   ", " \t\n",
+    ])
+    func newProjectNeedsAName(_ name: String) async throws {
+        board.write("home/project.md", home)
+        let before = board.items()
+        let disk = BoardDisk(root: board.root)
+        let error = await #expect(throws: (any Error).self) {
+            try await disk.createProject(named: name, icon: "board", repository: nil)
+        }
+        #expect(isReadable(try #require(error).localizedDescription))
+        #expect(board.items() == before)
+    }
+
+    @Test("T01-115 A hidden folder is not a Project and not a problem")
+    func hiddenFolderIsNoProject() async throws {
+        board.write("home/project.md", home)
+        board.write(".old/project.md", "---\nname: Old\n---\n")
+        board.write(".old/a1.md", task("Old"))
+        board.write(".git/project.md", "No header\n")
+        let snapshot = try await load()
+        #expect(snapshot.projects.map(\.id) == ["home"])
+        #expect(snapshot.tasks.isEmpty)
+        #expect(snapshot.problems == [])
     }
 }
