@@ -153,6 +153,7 @@ private struct CardSymbol: View {
         Image(systemName: name)
             .font(.system(size: 12, weight: .medium))
             .frame(width: 16, height: 16)
+            .accessibilityHidden(true)
     }
 }
 
