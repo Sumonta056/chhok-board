@@ -26,6 +26,26 @@ private final class SlowID: Sendable {
     }
 }
 
+enum AddWay: CaseIterable, Sendable {
+    case addTask, submitQuickAdd
+}
+
+@MainActor
+private final class SaveStep {
+    var action: () -> Void = {}
+    private(set) var runs = 0
+
+    nonisolated func makeID(_ used: Set<String>) -> String {
+        DispatchQueue.main.sync {
+            MainActor.assumeIsolated {
+                runs += 1
+                action()
+            }
+        }
+        return BoardTask.newID(avoiding: used)
+    }
+}
+
 @MainActor
 @Suite struct BoardModelQuickAddTests {
     private let board = TemporaryBoard()
@@ -234,6 +254,68 @@ private final class SlowID: Sendable {
         #expect(model.quickAdd == nil)
         #expect(titles(model) == [["Call mom", "Task t1", "Task t2", "Task t3"], [], []])
         #expect(board.names(in: "home").count == 5)
+    }
+
+    private func addTask(by way: AddWay, duringSave change: @escaping (BoardModel) -> Void) async throws -> (BoardModel, TaskKey) {
+        _ = try await makeTwoProjects()
+        board.write("work/w1.md", "---\ntitle: Task w1\nstatus: Ideas\n---\n")
+        let step = SaveStep()
+        let model = BoardModel(disk: BoardDisk(root: board.root, newID: { step.makeID($0) }))
+        await model.start()
+        try #require(model.page == .project("home"))
+        let before = Set(model.tasks.keys)
+        try #require(before.count == 4)
+        step.action = { [unowned model] in
+            #expect(Set(model.tasks.keys) == before)
+            change(model)
+        }
+
+        switch way {
+        case .addTask:
+            await model.addTask(titled: "Call mom", status: "To Do", in: "home")
+        case .submitQuickAdd:
+            model.startQuickAdd(to: "To Do", in: "home")
+            model.quickAdd?.title = "Call mom"
+            await model.submitQuickAdd()
+            #expect(model.quickAdd == nil)
+        }
+        try #require(step.runs == 1)
+
+        let added = Set(model.tasks.keys).subtracting(before)
+        try #require(added.count == 1)
+        let key = try #require(added.first)
+        #expect(key.project == "home")
+        #expect(model.actionError == nil)
+        #expect(titles(model) == [["Call mom", "Task t1", "Task t2", "Task t3"], [], []])
+        #expect(board.read("home/\(key.id).md").contains("Call mom"))
+        return (model, key)
+    }
+
+    @Test(
+        "T08-28 A new Task does not open when the person changes to a different Project during the save",
+        .timeLimit(.minutes(1)), arguments: AddWay.allCases, [nil, TaskKey(project: "work", id: "w1")]
+    )
+    func differentProjectDuringASave(way: AddWay, openTask: TaskKey?) async throws {
+        let (model, _) = try await addTask(by: way) {
+            $0.page = .project("work")
+            $0.openTask = openTask
+        }
+        #expect(model.page == .project("work"))
+        #expect(model.openTask == openTask)
+    }
+
+    @Test(
+        "T08-28 A new Task opens when All Projects or its own Project shows at the end of the save",
+        .timeLimit(.minutes(1)), arguments: AddWay.allCases, [
+            [Page.all], [.project("home")], [.project("work"), .project("home")], [.project("work"), .all],
+        ]
+    )
+    func ownProjectOrAllProjectsDuringASave(way: AddWay, pages: [Page]) async throws {
+        let (model, key) = try await addTask(by: way) { model in
+            for page in pages { model.page = page }
+        }
+        #expect(model.page == pages.last)
+        #expect(model.openTask == key)
     }
 
     @Test("T03-32 Quick add before the start is not ready and changes nothing")
