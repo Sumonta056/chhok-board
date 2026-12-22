@@ -32,3 +32,4 @@ Ticket: [08-navigate-find-and-filter-tasks](../../docs/tickets/08-navigate-find-
 | T08-26 | snapshot | A long Tag is selected, and the toolbar is 800 points wide or a little more | The Project name stays readable |
 | T08-27 | manual | VoiceOver elements of the toolbar | One element for each filter, in the order that shows |
 | T08-28 | auto | Change to a different Project while a new Task is saved | The Task is saved, but it does not become the open Task. On All Projects it does |
+| T08-29 | auto | New Task that does not match the search, the Priority or the Tag | The filter is cleared, and the card shows. A new Task that matches keeps the filter. A failed save keeps it too |
