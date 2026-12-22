@@ -78,3 +78,25 @@ Ticket: [01-show-task-files-as-a-board](../../docs/tickets/01-show-task-files-as
 | T01-72 | auto | `title: >` or a title with a pipe, and the text on the next lines | `badValue` for `title` |
 | T01-73 | auto | Checklist entries with keys on more than one line, and `tags: {a: b}` | `badValue` with the key, so that a save cannot destroy the data |
 | T01-74 | auto | File without `id` and `status`, and another field changes | The save adds `status` and does not add `id` |
+| T01-75 | auto | Move a Status forward, from 0 to 2 of 3 | `to` is the index after the move, so the Status is last |
+| T01-76 | auto | Move a Status with `from` or `to` outside the list | No change and no crash |
+| T01-77 | auto | Project file with no `name`, or with a blank one | `missingKey("name")`, and the file is not written |
+| T01-78 | auto | `statuses: []` | The three default Statuses. The text stays until the Statuses change |
+| T01-79 | auto | All Statuses in a file are open, or all are closed | The file loads as it is, and a save keeps it. A new Status goes last when none is closed, and first when all are closed. `setClosed` can repair the list |
+| T01-80 | auto | The same Status name two times in a file, also with different case | `badValue` for `statuses` with the second name |
+| T01-81 | auto | Status entry with an empty name, and an empty entry | `badValue` for `statuses` |
+| T01-82 | auto | Status entry with only a name, and with a name and `closed` | Blue and open, and blue and closed |
+| T01-83 | auto | Status entry with a fourth part, or with a third part that is not `closed` | `badValue` for `statuses`, so that a save cannot destroy the text |
+| T01-84 | auto | Color and `closed` in capitals, and pipes without spaces | They are read as usual. The text stays until that Status changes |
+| T01-85 | auto | `statuses` as plain text on one line, not as a list | One Status |
+| T01-86 | auto | Rename a Status to the same name, or change only its case | Allowed |
+| T01-87 | auto | Add or rename a Status with spaces around the name | The spaces go away before the checks |
+| T01-88 | auto | Status name with a line end | `badCharacter` |
+| T01-89 | auto | Rename, remove, close or color a Status that does not exist | No change and no error |
+| T01-90 | auto | A new Status when all six colors are used | The colors repeat in their order, by the number of Statuses, so the seventh is blue |
+| T01-91 | auto | Used folder `Home-Server` and the new name `Home Server` | `home-server-2`, because the Mac disk sees both names as one folder |
+| T01-92 | auto | `Café` in the two Unicode forms, one as a used folder and one as the new name | `café-2` |
+| T01-93 | auto | Project name of 300 Bangla letters | The folder name has at most 80 characters before the number, and the disk accepts it |
+| T01-94 | auto | Bangla name with a zero-width joiner or non-joiner, such as `র‍্যাব` | The sign goes away, and the word is not split |
+| T01-95 | auto | The Status list changes when entries have quotes, a note on the line, or comment lines between them | Comment lines stay below the list. Quotes and notes on the Status lines go away |
+| T01-96 | auto | `status(named:)` with a different case | `nil`, because the app does not guess (D17) |
