@@ -72,6 +72,10 @@ public struct FrontMatter: Equatable, Sendable {
         entries.first { $0.key == key }?.value
     }
 
+    func isRaw(_ key: String) -> Bool {
+        entries.contains { $0.key == key && $0.knownValue == nil }
+    }
+
     public mutating func set(_ key: String, to value: Value?) {
         let index = entries.firstIndex { $0.key == key }
         guard let value else {
@@ -181,19 +185,21 @@ private struct Entry: Equatable, Sendable {
         return lines[...last].dropFirst().filter(isComment) + lines[(last + 1)...]
     }
 
-    var value: FrontMatter.Value {
+    var value: FrontMatter.Value { knownValue ?? rawValue }
+
+    var knownValue: FrontMatter.Value? {
         let inline = inlineValue
         let last = lastValueLine
         if last > 0 {
-            return YAMLText.read(inline) == "" ? blockList(to: last) ?? rawValue(to: last) : rawValue(to: last)
+            return YAMLText.read(inline) == "" ? blockList(to: last) : nil
         }
         switch inline.first {
         case "[":
-            return YAMLText.readList(inline).map { .list($0) } ?? rawValue(to: last)
+            return YAMLText.readList(inline).map { .list($0) }
         case "|", ">", "{", "&":
-            return rawValue(to: last)
+            return nil
         default:
-            return YAMLText.read(inline).map { .scalar($0) } ?? rawValue(to: last)
+            return YAMLText.read(inline).map { .scalar($0) }
         }
     }
 
@@ -208,8 +214,8 @@ private struct Entry: Equatable, Sendable {
         return .list(items)
     }
 
-    private func rawValue(to last: Int) -> FrontMatter.Value {
-        .scalar(([String(inlineValue)] + lines[...last].dropFirst().map(\.text)).joined(separator: "\n"))
+    private var rawValue: FrontMatter.Value {
+        .scalar(([String(inlineValue)] + lines[...lastValueLine].dropFirst().map(\.text)).joined(separator: "\n"))
     }
 }
 
