@@ -100,3 +100,22 @@ Ticket: [01-show-task-files-as-a-board](../../docs/tickets/01-show-task-files-as
 | T01-94 | auto | Bangla name with a zero-width joiner or non-joiner, such as `র‍্যাব` | The sign goes away, and the word is not split |
 | T01-95 | auto | The Status list changes when entries have quotes, a note on the line, or comment lines between them | Comment lines stay below the list. Quotes and notes on the Status lines go away |
 | T01-96 | auto | `status(named:)` with a different case | `nil`, because the app does not guess (D17) |
+| T01-97 | auto | Task file `UP.MD` with capitals in the extension | It is a Task with the ID `UP` |
+| T01-98 | auto | `agents.md`, `claude.md` and `Project.md` with other capitals | They are the special files, not Tasks and not problems |
+| T01-99 | auto | Task `K7.md` with the folder `attachments/k7` | The Task gets the Attachments, because the Mac disk sees one name |
+| T01-100 | auto | File names `my plan.md` and `v1.2 plan.md` | The IDs are `my plan` and `v1.2 plan` |
+| T01-101 | auto | Folder with the name `x.md` in a Project | Not a Task and not a problem |
+| T01-102 | auto | Task file or `project.md` is a symbolic link | Not followed, and one problem for the link |
+| T01-103 | auto | The Central Folder itself is a symbolic link to a folder | It loads. The rule about links is only for items inside it |
+| T01-104 | auto | The Central Folder is a symbolic link to a folder that does not exist | An error, and no new folder at the target |
+| T01-105 | auto | One Project folder without read permission | One problem with the path of the folder, and the other Projects load |
+| T01-106 | auto | One Task file, or one `attachments/<id>` folder, without read permission | One problem with its path, and all other Tasks load, also the Task of that folder |
+| T01-107 | auto | Hidden files and folders in `attachments/<id>` | They are not Attachments |
+| T01-108 | auto | Attachments `x10.png` and `x9.png` | Sorted as in Finder: `x9.png`, then `x10.png` |
+| T01-109 | auto | Projects `apple`, `Banana`, `Work 10` and `Work 9`, and two Projects with equal names | Sorted as in Finder, without case. Equal names sort by folder name |
+| T01-110 | auto | Two or more problems in two or more Projects | Sorted by path |
+| T01-111 | auto | Attachment name with a space, `(`, `)`, `%`, `#` or Bangla | `link` is percent-encoded for these ASCII signs, Bangla letters stay, and decoding gives the path. The ID folder follows the same rule |
+| T01-112 | auto | The parent of the Central Folder does not exist | `load()` creates all missing folders |
+| T01-113 | auto | `createProject` before the first `load()`, when the Central Folder does not exist | It creates the Central Folder and the Project |
+| T01-114 | auto | `createProject` with an empty name or only spaces | An error, and no new folder |
+| T01-115 | auto | Hidden folder in the Central Folder with a `project.md` | Not a Project and not a problem |
