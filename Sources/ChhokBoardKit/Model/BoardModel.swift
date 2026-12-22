@@ -60,7 +60,7 @@ public final class BoardModel {
         projects.first.map { .project($0.id) } ?? .all
     }
 
-    private func project(_ id: String) -> BoardProject? {
+    func project(_ id: String) -> BoardProject? {
         projects.first { $0.id == id }
     }
 
