@@ -50,11 +50,12 @@ fixture() {
 scene() {
   case "$1" in
     board|edge) fixture "$1" ;;
+    new-project) cp -R Tests/Fixtures/board "$work/new-project"; shoot new-project "$work/new-project" ;;
     empty) mkdir "$work/empty"; shoot empty "$work/empty" ;;
     error) touch "$work/error"; shoot error "$work/error" ;;
     *) echo "no scene $1" >&2; exit 1 ;;
   esac
 }
 
-[ $# -gt 0 ] || set -- board edge empty error
+[ $# -gt 0 ] || set -- board edge empty error new-project
 for name in "$@"; do scene "$name"; done

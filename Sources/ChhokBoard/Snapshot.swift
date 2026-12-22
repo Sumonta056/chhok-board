@@ -15,11 +15,12 @@ enum Snapshot {
         return ProcessInfo.processInfo.environment["APP_SNAPSHOT"].map { URL(filePath: $0, directoryHint: .isDirectory) }
     }
 
-    static func run(in folder: URL, of model: BoardModel) async {
+    static func run(in folder: URL, of model: BoardModel, state: WindowState) async {
         let name = ProcessInfo.processInfo.environment["APP_SCENE"] ?? "board"
         do {
             let window = try await window()
             await model.start()
+            state.showsNewProject = name == "new-project"
             let shown = TaskKey(project: "chhok-board", id: "w3f6")
             if name == "board", model.tasks[shown] != nil { model.openTask = shown }
             for appearance in [Appearance.light, .dark] {
@@ -68,6 +69,24 @@ enum Snapshot {
     }
 
     private static func image(of window: NSWindow) -> NSBitmapImageRep? {
+        guard let sheet = window.attachedSheet else { return picture(of: window) }
+        guard let back = picture(of: window)?.cgImage, let front = picture(of: sheet)?.cgImage,
+              let context = CGContext(
+                  data: nil, width: back.width, height: back.height, bitsPerComponent: 8, bytesPerRow: 0,
+                  space: back.colorSpace ?? CGColorSpaceCreateDeviceRGB(),
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              )
+        else { return nil }
+        let scale = window.backingScaleFactor
+        let corner = CGPoint(
+            x: (sheet.frame.minX - window.frame.minX) * scale, y: (sheet.frame.minY - window.frame.minY) * scale
+        )
+        context.draw(back, in: CGRect(x: 0, y: 0, width: back.width, height: back.height))
+        context.draw(front, in: CGRect(origin: corner, size: CGSize(width: front.width, height: front.height)))
+        return context.makeImage().map { NSBitmapImageRep(cgImage: $0) }
+    }
+
+    private static func picture(of window: NSWindow) -> NSBitmapImageRep? {
         guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
         let create = unsafeBitCast(symbol, to: WindowImage.self)
         let onlyThisWindow: UInt32 = 1 << 3

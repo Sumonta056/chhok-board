@@ -3,9 +3,11 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(BoardModel.self) private var model
+    @Environment(WindowState.self) private var window
     @State private var isStarted = false
 
     var body: some View {
+        @Bindable var window = window
         HStack(spacing: 0) {
             Sidebar()
             content
@@ -16,6 +18,7 @@ struct RootView: View {
             await model.start()
             isStarted = true
         }
+        .sheet(isPresented: $window.showsNewProject) { NewProjectSheet() }
     }
 
     @ViewBuilder private var content: some View {
@@ -29,7 +32,12 @@ struct RootView: View {
                     .focusRing(radius: 8)
             }
         } else if isStarted, model.projects.isEmpty {
-            StartState(title: "No projects", symbol: "rectangle.split.3x1") {}
+            StartState(title: "No projects", symbol: "rectangle.split.3x1") {
+                Button("New project") { window.showsNewProject = true }
+                    .buttonStyle(AccentButtonStyle())
+                    .focusRing(radius: 8)
+                    .padding(.top, Space.sm)
+            }
         }
     }
 }
