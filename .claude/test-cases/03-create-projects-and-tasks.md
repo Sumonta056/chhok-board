@@ -30,3 +30,6 @@ Ticket: [03-create-projects-and-tasks](../../docs/tickets/03-create-projects-and
 | T03-24 | auto | Status that the Project does not have | An error and no file |
 | T03-25 | auto | Order that is `nan` or infinite | An error and no file |
 | T03-26 | manual | Disk image without free space | An error, and no partial file stays |
+| T03-27 | auto | Project name with spaces at the ends or with line breaks | Saved in one line without spaces at the ends, like a Task title |
+| T03-28 | auto | Linked folder with a slash at the end, and an empty text | Saved without the slash, and no `repository` line |
+| T03-29 | auto | New Project while another file in the Central Folder cannot be read | The new Project shows and is open, without a second Project after a new try |
