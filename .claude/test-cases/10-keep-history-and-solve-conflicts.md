@@ -1,0 +1,27 @@
+# Test cases for 10: Keep history and solve conflicts
+
+Ticket: [10-keep-history-and-solve-conflicts](../../docs/tickets/10-keep-history-and-solve-conflicts.md)
+
+| ID | Proof | Case | Expected |
+|---|---|---|---|
+| T10-01 | auto | First commit in a new folder | A repository with one commit |
+| T10-02 | auto | No change | No commit |
+| T10-03 | auto | Commit signing and hooks in the git settings | The commit works |
+| T10-04 | auto | A parent folder is a repository | The Central Folder has its own history |
+| T10-05 | auto | File names with spaces, Bangla and quotes | They are in the commit |
+| T10-06 | auto | A version that is not on disk | It is in the history, and the file does not change |
+| T10-07 | auto | `index.lock` exists | An error, and the next commit works after its removal |
+| T10-08 | auto | git is not installed or returns an error | A notice one time, and saves still work |
+| T10-09 | auto | Output larger than 64 KB | The app does not wait forever |
+| T10-10 | auto | Many edits in 5 seconds | One commit |
+| T10-11 | auto | Conflict starts | Both versions are in the history |
+| T10-12 | auto | Select my version | My text is on disk |
+| T10-13 | auto | Select the version on disk | No file changes |
+| T10-14 | auto | Conflict in two fields with different choices | Each field has the selected value |
+| T10-15 | auto | Agent changes a third field during the question | The change stays |
+| T10-16 | auto | Agent changes the conflict field again during the question | No text is lost. The history has all versions |
+| T10-17 | auto | The file is removed during the question | The selected version is written |
+| T10-18 | auto | App restarts during a conflict | The version of the person is in the history |
+| T10-19 | snapshot | Banner, card notice and question with one and with two fields | Same as the prototype |
+| T10-20 | manual | Edit a different field during a conflict | It works, and the conflict field is locked |
+| T10-21 | manual | Escape in the question | The question closes, and the conflict stays |

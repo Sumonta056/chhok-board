@@ -1,0 +1,51 @@
+# Test cases for 01: Show task files as a board
+
+Ticket: [01-show-task-files-as-a-board](../../docs/tickets/01-show-task-files-as-a-board.md)
+
+| ID | Proof | Case | Expected |
+|---|---|---|---|
+| T01-01 | auto | Header without changes is written | The text is the same byte for byte |
+| T01-02 | auto | One known key changes | Only the lines of that key change |
+| T01-03 | auto | Unknown keys, YAML comments and multi-line values | They stay byte for byte |
+| T01-04 | auto | Windows line ends | The file loads, and a save keeps the line ends |
+| T01-05 | auto | Byte order mark at the start | The file loads |
+| T01-06 | auto | `---` inside the Description | It stays in the Description |
+| T01-07 | auto | Values with colon, `#`, quotes, backslash, spaces at the ends, `[x]`, `true`, empty text and Bangla | Each value is the same after write and read |
+| T01-08 | auto | Inline list, block list, empty list, and a list value with a comma | All give the same values |
+| T01-09 | auto | No header, open header, and a header line without a colon | Each gives its own error with the line number |
+| T01-10 | auto | Empty file and a file with only a header | An error for the first, an empty Description for the second |
+| T01-11 | auto | File that is not UTF-8 | A file problem, and the app does not stop |
+| T01-12 | auto | Dates `2026-02-30`, `25/12/2026` and 29 February in a normal year | All are refused |
+| T01-13 | auto | Times `9:05`, `24:00` and `09:60` | `09:05`, refused, refused |
+| T01-14 | auto | Priority `High` and priority `soon` | `high`, and an error that names the key |
+| T01-15 | auto | `due: tomorrow` | An error that names the key and the value |
+| T01-16 | auto | Missing title | An error that names the key |
+| T01-17 | auto | Header `id` is different from the file name | The file name wins |
+| T01-18 | auto | Only a title | All defaults are correct |
+| T01-19 | auto | Checklist entry without a box | An item that is not done |
+| T01-20 | auto | Order as a whole number, as a decimal, as `nan` and as text | 1000, 1500.5, refused, refused |
+| T01-21 | auto | 2,000 new IDs | All are unique and match the pattern |
+| T01-22 | auto | Status names that are empty, equal without case, or contain a pipe | Each gives its own error |
+| T01-23 | auto | Remove the last open or the last closed Status | An error, and no change |
+| T01-24 | auto | Unknown Status color | Blue, and the file does not change |
+| T01-25 | auto | Missing `statuses` key | The three default Statuses |
+| T01-26 | auto | Folder names from spaces, signs, Bangla, `../..`, an empty name and an existing name | Safe and unique names |
+| T01-27 | auto | Central Folder does not exist | The app creates it and shows an empty board |
+| T01-28 | auto | Central Folder is a file or has no read permission | An error that the window can show |
+| T01-29 | auto | One broken Task between good Tasks | One problem, and all good Tasks load |
+| T01-30 | auto | Broken `project.md` | One problem, and the other Projects load |
+| T01-31 | auto | Hidden files, other file types, `AGENTS.md` and `CLAUDE.md` | They are not Tasks |
+| T01-32 | auto | Symbolic link in a Project folder | The app does not follow it |
+| T01-33 | auto | Attachments folder without a Task | No crash and no Task |
+| T01-34 | auto | Tasks with equal order and with no order | Sorted by ID, and those without order are last |
+| T01-35 | auto | Place in the middle, at the start, at the end and in an empty column | 1500, one step lower, one step higher, 1000 |
+| T01-36 | auto | No space between two orders, or a neighbor without order | The column gets new numbers in steps of 1000 |
+| T01-37 | auto | Drop above the middle, below the middle, below all, and on the same card | The correct next Task |
+| T01-38 | auto | Task with an unknown Status | First column, marked, and the file does not change |
+| T01-39 | auto | Late, due today, closed and late, no date | Only the first is late |
+| T01-40 | auto | Date text for today, tomorrow, this year, next year and late | The correct five texts |
+| T01-41 | auto | Loading a full example board | No file in the folder changes |
+| T01-42 | snapshot | Example board in light and dark mode | Same as the prototype |
+| T01-43 | snapshot | Empty board and load error | The state is explained, with a button for the error |
+| T01-44 | snapshot | Long title, long word, 12 Tags and a missing image | The card stays in its width |
+| T01-45 | manual | Pointer on a sidebar icon, and VoiceOver on it | Both give the Project name |

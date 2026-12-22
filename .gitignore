@@ -1,0 +1,6 @@
+.build/
+.worktrees/
+.DS_Store
+*.icns
+__pycache__/
+logo.png

@@ -1,0 +1,36 @@
+# Test cases for 04: Edit a task safely
+
+Ticket: [04-edit-a-task-safely](../../docs/tickets/04-edit-a-task-safely.md)
+
+| ID | Proof | Case | Expected |
+|---|---|---|---|
+| T04-01 | auto | Both sides change different fields | Both changes stay |
+| T04-02 | auto | Both sides change the same field to different values | A conflict, and the disk value stays |
+| T04-03 | auto | Both sides make the same change | No conflict |
+| T04-04 | auto | Both sides change the position | No question. The position of the person wins |
+| T04-05 | auto | Each of the eight fields alone in a conflict | The correct field is reported |
+| T04-06 | auto | Conflict in two fields and a change in a third | Two fields reported, and the third change is saved |
+| T04-07 | auto | Save without a change | The file date does not change |
+| T04-08 | auto | Agent changes an unknown key during an edit | The key stays |
+| T04-09 | auto | Agent removes the file during an edit | The app writes the file again |
+| T04-10 | auto | File becomes broken during an edit | The app does not overwrite it, and the edit stays in memory |
+| T04-11 | auto | No write permission | A save error, and the edit stays in memory |
+| T04-12 | auto | Save after an error goes away | The edit is saved, and the error goes away |
+| T04-13 | auto | Quick edits in a row | One save, with the last value |
+| T04-14 | auto | Edit during a save | No letter is lost |
+| T04-15 | auto | Agent change arrives during a save | Both changes stay |
+| T04-16 | auto | Flush with a fresh edit | The edit is on disk when flush ends |
+| T04-17 | auto | Reload with an unsaved edit | The edit stays visible |
+| T04-18 | auto | Empty title and title with a line break | The last title stays. The line break becomes a space |
+| T04-19 | auto | Tags with spaces, double commas and equal names without case | Clean and unique Tags |
+| T04-20 | auto | Set, change and remove the Due Date | The Reminder time starts at 09:00 and goes away with the date |
+| T04-21 | auto | Change the Status in the panel | The Task goes to the end of the new column |
+| T04-22 | auto | Agent file with Windows line ends, then one edit | The line ends stay |
+| T04-23 | snapshot | Panel in light and dark mode, and in a narrow window | Same as the prototype |
+| T04-24 | snapshot | Panel with a long title and 12 Tags | Nothing is cut off |
+| T04-25 | manual | Click on a different Task while a field has the focus | The text is in the first Task |
+| T04-26 | manual | Drag the edge past both limits, then restart | The limits hold, and the width stays |
+| T04-27 | manual | Arrow keys on the edge | The width changes by 24 points |
+| T04-28 | manual | Quit less than half a second after an edit | The edit is on disk |
+| T04-29 | manual | Quit while a save fails | The app asks, and Keep open keeps the text |
+| T04-30 | manual | Tab through all fields, and VoiceOver on them | Correct order, and each field has a name |

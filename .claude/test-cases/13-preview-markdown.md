@@ -1,0 +1,29 @@
+# Test cases for 13: Preview Markdown
+
+Ticket: [13-preview-markdown](../../docs/tickets/13-preview-markdown.md)
+
+| ID | Proof | Case | Expected |
+|---|---|---|---|
+| T13-01 | auto | Nested lists with three levels and mixed types | The correct tree and line numbers |
+| T13-02 | auto | List that starts at 5 | The first number is 5 |
+| T13-03 | auto | Table with alignment, an escaped pipe, and a row with missing or extra cells | The number of cells is equal to the header |
+| T13-04 | auto | Line with a pipe that is not a table | A paragraph |
+| T13-05 | auto | Quote with a list, and a quote in a quote | The correct tree |
+| T13-06 | auto | Code block with a language, without an end, and with Markdown inside | The text is exact |
+| T13-07 | auto | Heading levels 1 to 6, and seven signs | Six levels, then a paragraph |
+| T13-08 | auto | Line break in a paragraph | It stays visible |
+| T13-09 | auto | Links with `https`, `mailto`, `javascript` and `file` | Only the first two stay |
+| T13-10 | auto | HTML in the text | It shows as text |
+| T13-11 | auto | Image with `../`, with a full path, and from a different Task | Not found |
+| T13-12 | auto | 100 nested quotes | No crash |
+| T13-13 | auto | Empty text and text with only spaces | No blocks |
+| T13-14 | auto | Tick the correct line, a moved line, and a line outside the text | One change, no change, no change |
+| T13-15 | auto | Tick in a text with Windows line ends | Only one character changes |
+| T13-16 | auto | 5,000 lines | Less than 250 ms |
+| T13-17 | snapshot | Example page in light and dark mode | Same as the prototype |
+| T13-18 | snapshot | Wide table and long code line | They scroll, and the panel keeps its width |
+| T13-19 | snapshot | Missing image | The text gives the path |
+| T13-20 | manual | Command-Shift-P | The mode changes, and the focus is correct |
+| T13-21 | manual | Select and copy text | The text is on the clipboard |
+| T13-22 | manual | Tick with the keyboard and with VoiceOver | It works and has a name |
+| T13-23 | manual | `https` image without a network | The page stays readable |

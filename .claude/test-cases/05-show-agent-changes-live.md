@@ -1,0 +1,24 @@
+# Test cases for 05: Show agent changes live
+
+Ticket: [05-show-agent-changes-live](../../docs/tickets/05-show-agent-changes-live.md)
+
+| ID | Proof | Case | Expected |
+|---|---|---|---|
+| T05-01 | auto | Atomic save by a different program | A change is reported |
+| T05-02 | auto | New file, removed file and renamed file | Each is reported |
+| T05-03 | auto | Many changes in one second | At least one reload after the last change, and not one for each change |
+| T05-04 | auto | Change only inside `.git` | No reload |
+| T05-05 | auto | The Central Folder is removed and comes back | An error state, then the board again |
+| T05-06 | auto | Change arrives during a reload | A second reload runs |
+| T05-07 | auto | Half-written file, complete one moment later | The problem goes away without an action |
+| T05-08 | auto | Reload with an unsaved edit and a change to a different field | Both are correct after the save |
+| T05-09 | auto | The open Task is removed, without an edit | The panel closes with a message |
+| T05-10 | auto | The open Task is removed, with an unsaved edit | The panel stays, and the save writes the file |
+| T05-11 | auto | Agent renames a Status in `project.md` | The columns change, and Tasks with the old name are marked |
+| T05-12 | auto | Agent adds a Project folder | It shows in the sidebar |
+| T05-13 | auto | Unknown Status, then flush | The file does not change |
+| T05-14 | snapshot | Sidebar with one problem and with three problems | Correct singular and plural text |
+| T05-15 | snapshot | Card with an unknown Status | The notice shows the name |
+| T05-16 | manual | Type in the Description while an Agent changes the Tags | The cursor stays in its place |
+| T05-17 | manual | Show in Finder | The correct file is selected |
+| T05-18 | manual | A change with VS Code, with `sed -i` and with Claude Code | Each shows in less than two seconds |
