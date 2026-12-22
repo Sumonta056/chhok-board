@@ -22,3 +22,11 @@ Ticket: [03-create-projects-and-tasks](../../docs/tickets/03-create-projects-and
 | T03-16 | manual | Command-N on a Board, on All Projects and without a Project | First column, first Project, new Project sheet |
 | T03-17 | manual | Escape and Return in the quick add field | Close without a Task, create a Task |
 | T03-18 | manual | Shift-Command-N | The new Project sheet opens |
+| T03-19 | auto | New ID is equal to an old folder `attachments/<id>` without a Task | A different ID, so that the new Task does not show old Attachments |
+| T03-20 | auto | New ID is equal to a folder `<id>.md` or a broken symbolic link `<id>.md` | A different ID, and nothing is written through the link |
+| T03-21 | auto | Title with line breaks in a row, at the start or at the end, also U+2028, U+2029 and U+0085 | A row of line breaks becomes one space, and the ends are trimmed |
+| T03-22 | auto | Project folder without a `project.md` that loads | An error and no file, because the Task would not show |
+| T03-23 | auto | `createTask` with the Project `../x`, an empty text or a symbolic link to a folder outside | An error, and no file outside the Central Folder |
+| T03-24 | auto | Status that the Project does not have | An error and no file |
+| T03-25 | auto | Order that is `nan` or infinite | An error and no file |
+| T03-26 | manual | Disk image without free space | An error, and no partial file stays |
