@@ -49,3 +49,13 @@ Ticket: [01-show-task-files-as-a-board](../../docs/tickets/01-show-task-files-as
 | T01-43 | snapshot | Empty board and load error | The state is explained, with a button for the error |
 | T01-44 | snapshot | Long title, long word, 12 Tags and a missing image | The card stays in its width |
 | T01-45 | manual | Pointer on a sidebar icon, and VoiceOver on it | Both give the Project name |
+| T01-46 | auto | A value contains a Windows line end, a carriage return or a tab | The value is the same after write and read, and the header stays valid |
+| T01-47 | auto | File with a byte order mark is saved, with and without a changed key | The mark stays |
+| T01-48 | auto | Windows and Unix line ends in one file, and one key changes | All other lines and the Description stay byte for byte |
+| T01-49 | auto | The same key two times | `badLine` with the line number of the second key |
+| T01-50 | auto | `key:` without a value, and an empty block list | The first reads as empty text. The second is written as `[]` and reads as an empty list |
+| T01-51 | auto | `title: A # note` and `tags: [a, b] # note` | `A`, and the list `a`, `b` |
+| T01-52 | auto | `'it''s'` in single quotes, as a value and in a list | `it's` |
+| T01-53 | auto | `title:A` without a space, and `--- ` with a space at the end | `badLine` for the first. The second is a correct header line and stays byte for byte |
+| T01-54 | auto | No closing `---`, and Description text without a colon | `unclosedHeader`, not `badLine` |
+| T01-55 | auto | File with only a header gets its first Description | One empty line is before the Description |
