@@ -135,3 +135,5 @@ Ticket: [01-show-task-files-as-a-board](../../docs/tickets/01-show-task-files-as
 | T01-129 | auto | Block list entry without quotes that starts with `[` but not with a check box, and has a note after ` #`, such as the Status `[WIP] Doing` with a color and a note | The note is not part of the value, and the color is correct |
 | T01-130 | auto | Checklist entry `text: "Fix bug #12 now"` without quotes around the entry | `badValue` for `checklist`, so that a save cannot destroy the data. `Fix login: check it` stays normal text |
 | T01-131 | auto | A value with control characters, such as U+0085 and U+001B, is written | They are written as escapes in double quotes, and the value is the same after a read |
+| T01-132 | auto | Checklist entries `Fix: "Save" button does nothing` and `Rename: 'Done' to 'Closed'` without quotes around the entry | They stay normal text, also after a save |
+| T01-133 | auto | `text:  "Fix bug #12 now"` with two spaces after the colon, and `Fix: "Save #12" button` | `badValue` for `checklist`, because the text after ` #` would go away at a save |
