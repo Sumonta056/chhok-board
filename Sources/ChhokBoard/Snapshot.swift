@@ -21,15 +21,22 @@ enum Snapshot {
         folder.flatMap { _ in ProcessInfo.processInfo.environment["APP_WIDTH"].flatMap(Double.init) }
     }
 
-    static func run(in folder: URL, of model: BoardModel) async {
+    static func run(in folder: URL, of model: BoardModel, state: WindowState) async {
         let name = ProcessInfo.processInfo.environment["APP_SCENE"] ?? "board"
         do {
             let window = try await window()
             await model.start()
             arrange(model, for: name)
+            state.showsNewProject = name == "new-project"
+            if name == "quick-add" {
+                state.startQuickAdd(in: model)
+                try await Task.sleep(for: .milliseconds(500))
+                model.quickAdd?.title = "Show the due date in the list"
+            }
             for appearance in [Appearance.light, .dark] {
                 NSApp.appearance = appearance.value
                 let data = try await settledImage(of: window)
+                if state.showsNewProject, window.attachedSheet == nil { throw Failure(description: "no sheet") }
                 try data.write(to: folder.appending(path: "\(name)-\(appearance.rawValue).png"))
             }
             exit(0)
@@ -95,6 +102,23 @@ enum Snapshot {
     }
 
     private static func image(of window: NSWindow) -> NSBitmapImageRep? {
+        guard let sheet = window.attachedSheet else { return picture(of: window) }
+        guard let back = picture(of: window)?.cgImage, let front = picture(of: sheet)?.cgImage,
+              let context = CGContext(
+                  data: nil, width: back.width, height: back.height, bitsPerComponent: 8, bytesPerRow: 0,
+                  space: back.colorSpace ?? CGColorSpaceCreateDeviceRGB(),
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              )
+        else { return nil }
+        let corner = CGPoint(
+            x: (sheet.frame.minX - window.frame.minX) * scale, y: (sheet.frame.minY - window.frame.minY) * scale
+        )
+        context.draw(back, in: CGRect(x: 0, y: 0, width: back.width, height: back.height))
+        context.draw(front, in: CGRect(origin: corner, size: CGSize(width: front.width, height: front.height)))
+        return context.makeImage().map { NSBitmapImageRep(cgImage: $0) }
+    }
+
+    private static func picture(of window: NSWindow) -> NSBitmapImageRep? {
         guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
         let create = unsafeBitCast(symbol, to: WindowImage.self)
         let onlyThisWindow: UInt32 = 1 << 3

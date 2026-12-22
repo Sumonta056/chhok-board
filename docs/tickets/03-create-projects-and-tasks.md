@@ -4,7 +4,7 @@
 
 **Blocked by:** 01: Show task files as a board
 
-**Status:** todo
+**Status:** done
 
 **Test cases:** [03-create-projects-and-tasks](../../.claude/test-cases/03-create-projects-and-tasks.md)
 
@@ -12,13 +12,13 @@
 
 ## Done when
 
-- [ ] The first start creates the Central Folder, and the empty window offers a new Project
-- [ ] A new Project has a name, an icon, an optional Linked Repository, and the Statuses To Do, In Progress and Done
-- [ ] Command-N and the add button of each column create a Task at the top of that column
-- [ ] A title with only spaces creates nothing
-- [ ] Titles with colons, quotes, `#` or Bangla text are the same after a restart
-- [ ] Each Task gets a short ID that no other file in the Project uses
-- [ ] Two Projects with the same name get different folders, and a name cannot create a folder outside the Central Folder
+- [x] The first start creates the Central Folder, and the empty window offers a new Project
+- [x] A new Project has a name, an icon, an optional Linked Repository, and the Statuses To Do, In Progress and Done
+- [x] Command-N and the add button of each column create a Task at the top of that column
+- [x] A title with only spaces creates nothing
+- [x] Titles with colons, quotes, `#` or Bangla text are the same after a restart
+- [x] Each Task gets a short ID that no other file in the Project uses
+- [x] Two Projects with the same name get different folders, and a name cannot create a folder outside the Central Folder
 
 ## Stages
 

@@ -4,7 +4,7 @@
 
 **Blocked by:** 01: Show task files as a board
 
-**Status:** todo
+**Status:** in-progress
 
 **Test cases:** [02-test-macos-notifications](../../.claude/test-cases/02-test-macos-notifications.md)
 

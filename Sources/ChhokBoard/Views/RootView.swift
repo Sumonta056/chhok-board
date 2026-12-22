@@ -3,9 +3,10 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(BoardModel.self) private var model
-    @State private var isStarted = false
+    @Environment(WindowState.self) private var window
 
     var body: some View {
+        @Bindable var window = window
         HStack(spacing: 0) {
             Sidebar()
             VStack(spacing: 0) {
@@ -15,10 +16,8 @@ struct RootView: View {
             }
         }
         .background(Color.page)
-        .task {
-            if Snapshot.folder == nil { await model.start() }
-            isStarted = true
-        }
+        .task { if Snapshot.folder == nil { await model.start() } }
+        .sheet(isPresented: $window.showsNewProject) { NewProjectSheet() }
     }
 
     @ViewBuilder private var content: some View {
@@ -33,8 +32,13 @@ struct RootView: View {
                     .buttonStyle(AccentButtonStyle())
                     .focusRing(radius: 8)
             }
-        } else if isStarted {
-            StartState(title: "No projects", symbol: "rectangle.split.3x1") {}
+        } else if model.isStarted {
+            StartState(title: "No projects", symbol: "rectangle.split.3x1") {
+                Button("New project") { window.showsNewProject = true }
+                    .buttonStyle(AccentButtonStyle())
+                    .focusRing(radius: 8)
+                    .padding(.top, Space.sm)
+            }
         }
     }
 }

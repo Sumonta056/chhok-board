@@ -23,6 +23,7 @@ struct ChhokBoardApp: App {
         Window("Chhok Board", id: "main") {
             WindowContent()
                 .environment(delegate.model)
+                .environment(delegate.window)
                 .defaultAppStorage(AppPaths.defaults)
         }
         .windowStyle(.hiddenTitleBar)
@@ -30,18 +31,21 @@ struct ChhokBoardApp: App {
         .defaultSize(width: 1472, height: 916)
         .commands { AppearanceCommands() }
         .restorationBehavior(AppPaths.isTest ? .disabled : .automatic)
+        .commands { ProjectCommands(window: delegate.window, model: delegate.model) }
     }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = BoardModel(disk: BoardDisk(root: AppPaths.root))
+    let window = WindowState()
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         if Snapshot.folder != nil { NSApp.setActivationPolicy(.accessory) }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if let folder = Snapshot.folder { Task { await Snapshot.run(in: folder, of: model) } }
+        FieldUndo.shared.start()
+        if let folder = Snapshot.folder { Task { await Snapshot.run(in: folder, of: model, state: self.window) } }
     }
 }
 

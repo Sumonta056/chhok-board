@@ -4,7 +4,7 @@
 
 **Blocked by:** 01: Show task files as a board
 
-**Status:** todo
+**Status:** review
 
 **Test cases:** [08-navigate-find-and-filter-tasks](../../.claude/test-cases/08-navigate-find-and-filter-tasks.md)
 

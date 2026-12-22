@@ -89,6 +89,7 @@ tag() {
 scene() {
   case "$1" in
     board|edge) fixture "$1" ;;
+    new-project|quick-add) cp -R Tests/Fixtures/board "$work/$1"; shoot "$1" "$work/$1" ;;
     empty) mkdir "$work/empty"; shoot empty "$work/empty" ;;
     error) touch "$work/error"; shoot error "$work/error" ;;
     sidebar) sidebar sidebar true 0 ;;
@@ -107,5 +108,5 @@ scene() {
   esac
 }
 
-[ $# -gt 0 ] || set -- board edge empty error sidebar projects projects-collapsed all filter no-result narrow narrow-tag
+[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed all filter no-result narrow narrow-tag
 for name in "$@"; do scene "$name"; done
