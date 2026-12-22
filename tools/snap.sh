@@ -16,8 +16,8 @@ finish() {
 trap finish EXIT
 
 shoot() {
-  local scene="$1" root="$2" expanded="${3:-false}" step mode file
-  APP_ROOT="$root" APP_TODAY=2026-12-22 APP_SNAPSHOT="$output" APP_SCENE="$scene" \
+  local scene="$1" root="$2" expanded="${3:-false}" width="${4:-1472}" step mode file
+  APP_ROOT="$root" APP_TODAY=2026-12-22 APP_SNAPSHOT="$output" APP_SCENE="$scene" APP_WIDTH="$width" \
     "$app" -ApplePersistenceIgnoreState YES -AppleLocale en_GB -sidebarExpanded "<$expanded/>" &
   running=$!
   for ((step = 0; step < 300; step++)); do
@@ -59,6 +59,19 @@ sidebar() {
   shoot "$scene" "$root" "$expanded"
 }
 
+view() {
+  local scene="$1" width="${2:-1472}" root="$work/$1"
+  cp -R Tests/Fixtures/board "$root"
+  shoot "$scene" "$root" false "$width"
+}
+
+long() {
+  local scene="$1" width="$2" root="$work/$1"
+  mkdir -p "$root/long-name"
+  printf -- '---\nname: %s\nicon: book\nrepository: ~/Projects/%s\n---\n' "A Project with a very long name that does not fit" "a-folder-with-a-very-long-name-that-does-not-fit" > "$root/long-name/project.md"
+  shoot "$scene" "$root" false "$width"
+}
+
 scene() {
   case "$1" in
     board|edge) fixture "$1" ;;
@@ -67,9 +80,17 @@ scene() {
     sidebar) sidebar sidebar true 0 ;;
     projects) sidebar projects true 30 ;;
     projects-collapsed) sidebar projects-collapsed false 30 ;;
+    all|filter|no-result) view "$1" ;;
+    narrow)
+      view narrow-800 792
+      view narrow-600 632
+      view narrow-320 392
+      view all-narrow 632
+      long narrow-long 720
+      ;;
     *) echo "no scene $1" >&2; exit 1 ;;
   esac
 }
 
-[ $# -gt 0 ] || set -- board edge empty error sidebar projects projects-collapsed
+[ $# -gt 0 ] || set -- board edge empty error sidebar projects projects-collapsed all filter no-result narrow
 for name in "$@"; do scene "$name"; done

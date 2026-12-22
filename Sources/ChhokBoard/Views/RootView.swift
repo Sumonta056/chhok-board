@@ -8,12 +8,15 @@ struct RootView: View {
     var body: some View {
         HStack(spacing: 0) {
             Sidebar()
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: 0) {
+                if !model.projects.isEmpty { BoardToolbar() }
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
         .background(Color.page)
         .task {
-            await model.start()
+            if Snapshot.folder == nil { await model.start() }
             isStarted = true
         }
     }
@@ -22,13 +25,15 @@ struct RootView: View {
         if case .project(let id) = model.page, let project = model.project(id) {
             BoardView(project: project)
                 .id(id)
-        } else if model.projects.isEmpty, let reason = model.loadError {
+        } else if !model.projects.isEmpty {
+            AllProjectsView()
+        } else if let reason = model.loadError {
             StartState(title: "The board cannot be opened", symbol: "exclamationmark.triangle", reason: reason) {
                 Button("Try again") { Task { await model.start() } }
                     .buttonStyle(AccentButtonStyle())
                     .focusRing(radius: 8)
             }
-        } else if isStarted, model.projects.isEmpty {
+        } else if isStarted {
             StartState(title: "No projects", symbol: "rectangle.split.3x1") {}
         }
     }

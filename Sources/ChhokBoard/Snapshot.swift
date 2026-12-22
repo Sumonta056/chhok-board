@@ -8,11 +8,15 @@ enum Snapshot {
         let description: String
     }
 
-    private static let size = CGSize(width: 1472, height: 916)
+    private static var size: CGSize { CGSize(width: width ?? 1472, height: 916) }
 
     static var folder: URL? {
         guard AppPaths.isTest else { return nil }
         return ProcessInfo.processInfo.environment["APP_SNAPSHOT"].map { URL(filePath: $0, directoryHint: .isDirectory) }
+    }
+
+    static var width: Double? {
+        folder.flatMap { _ in ProcessInfo.processInfo.environment["APP_WIDTH"].flatMap(Double.init) }
     }
 
     static func run(in folder: URL, of model: BoardModel) async {
@@ -20,14 +24,12 @@ enum Snapshot {
         do {
             let window = try await window()
             await model.start()
-            let shown = TaskKey(project: "chhok-board", id: "w3f6")
-            if name == "board", model.tasks[shown] != nil { model.openTask = shown }
+            arrange(model, for: name)
             for appearance in [Appearance.light, .dark] {
-                AppPaths.defaults.set(appearance.rawValue, forKey: Appearance.key)
+                NSApp.appearance = appearance.value
                 let data = try await settledImage(of: window)
                 try data.write(to: folder.appending(path: "\(name)-\(appearance.rawValue).png"))
             }
-            AppPaths.defaults.removeObject(forKey: Appearance.key)
             exit(0)
         } catch {
             FileHandle.standardError.write(Data("snapshot \(name): \(error)\n".utf8))
@@ -35,9 +37,27 @@ enum Snapshot {
         }
     }
 
+    private static func arrange(_ model: BoardModel, for scene: String) {
+        switch scene {
+        case "board":
+            let shown = TaskKey(project: "chhok-board", id: "w3f6")
+            if model.tasks[shown] != nil { model.openTask = shown }
+        case "all", "all-narrow":
+            model.page = .all
+        case "filter":
+            model.filter = BoardFilter(search: "file", priority: .high, tag: "Files")
+        case "no-result":
+            model.page = .all
+            model.filter.search = "no such task"
+        default:
+            break
+        }
+    }
+
     private static func window() async throws -> NSWindow {
         for _ in 0..<50 {
             if let window = NSApp.windows.first(where: \.canBecomeMain) {
+                window.setFrameAutosaveName("")
                 window.setFrame(CGRect(origin: window.screen?.visibleFrame.origin ?? .zero, size: size), display: true)
                 window.orderFrontRegardless()
                 guard window.frame.size == size else { throw Failure(description: "the window is \(window.frame.size)") }
@@ -51,14 +71,14 @@ enum Snapshot {
     private static func settledImage(of window: NSWindow) async throws -> Data {
         try await Task.sleep(for: .seconds(1))
         var last: NSBitmapImageRep?
-        for _ in 0..<20 {
+        for _ in 0..<40 {
             let next = image(of: window)
             if let next, let last, !Thumbnails.isLoading, isSame(next, last),
                let data = next.representation(using: .png, properties: [:]) { return data }
             last = next
             try await Task.sleep(for: .milliseconds(300))
         }
-        throw Failure(description: last == nil ? "macOS gives no image of the window" : "the window does not stop to change")
+        throw Failure(description: last == nil ? "macOS gives no full-size image of the window" : "the window does not stop to change")
     }
 
     private static func isSame(_ first: NSBitmapImageRep, _ second: NSBitmapImageRep) -> Bool {
@@ -73,6 +93,7 @@ enum Snapshot {
         let onlyThisWindow: UInt32 = 1 << 3
         let withoutShadowAtBestResolution: UInt32 = 1 << 0 | 1 << 3
         guard let image = create(.null, onlyThisWindow, UInt32(window.windowNumber), withoutShadowAtBestResolution) else { return nil }
-        return NSBitmapImageRep(cgImage: image.takeRetainedValue())
+        let bitmap = NSBitmapImageRep(cgImage: image.takeRetainedValue())
+        return bitmap.pixelsWide == Int(window.frame.width * window.backingScaleFactor) ? bitmap : nil
     }
 }

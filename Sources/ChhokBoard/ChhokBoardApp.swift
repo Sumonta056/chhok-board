@@ -28,6 +28,7 @@ struct ChhokBoardApp: App {
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentMinSize)
         .defaultSize(width: 1472, height: 916)
+        .commands { AppearanceCommands() }
         .restorationBehavior(AppPaths.isTest ? .disabled : .automatic)
     }
 }
@@ -50,7 +51,7 @@ private struct WindowContent: View {
 
     var body: some View {
         RootView()
-            .frame(minWidth: 900, maxWidth: .infinity, minHeight: 560 - titleBar, maxHeight: .infinity)
+            .frame(minWidth: Snapshot.width ?? 900, maxWidth: .infinity, minHeight: 560 - titleBar, maxHeight: .infinity)
             .ignoresSafeArea()
             .onGeometryChange(for: Double.self) { $0.safeAreaInsets.top } action: { titleBar = $0 }
             .onChange(of: appearance, initial: true) { NSApp.appearance = appearance.value }

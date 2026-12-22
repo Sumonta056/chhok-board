@@ -13,13 +13,13 @@ struct Sidebar: View {
                 .padding(.bottom, isExpanded ? Space.xxl : Space.lg)
             brand
                 .padding(.bottom, Space.xl)
-            SidebarButton(name: "All Projects", count: model.openCount(of: nil), isSelected: false, isExpanded: isExpanded) {
+            SidebarButton(name: "All Projects", count: model.openCount(of: nil), isSelected: model.page == .all, isExpanded: isExpanded) {
                 Image(systemName: "line.3.horizontal")
                     .font(.system(size: 14, weight: .medium))
                     .frame(width: 16, height: 16)
             } action: {
+                model.page = .all
             }
-            .disabled(true)
             divider
             ScrollView {
                 VStack(spacing: 2) {
@@ -143,7 +143,6 @@ private struct SidebarButton<Icon: View>: View {
     @ViewBuilder let icon: Icon
     let action: () -> Void
 
-    @Environment(\.isEnabled) private var isEnabled
     @State private var isHovered = false
 
     var body: some View {
@@ -163,7 +162,6 @@ private struct SidebarButton<Icon: View>: View {
                 }
             }
             .foregroundStyle(isSelected ? Color.ink : .second)
-            .opacity(isEnabled ? 1 : 0.4)
             .padding(.horizontal, isExpanded ? Space.sm : 0)
             .frame(maxWidth: .infinity)
             .frame(height: isExpanded ? 32 : 40)
@@ -181,6 +179,6 @@ private struct SidebarButton<Icon: View>: View {
 
     private var background: Color {
         if isSelected { return .raised }
-        return isHovered && isEnabled ? .field : .clear
+        return isHovered ? .field : .clear
     }
 }
