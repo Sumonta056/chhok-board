@@ -239,4 +239,29 @@ import Testing
         #expect(model.page == .project("recipe-notes"))
         #expect(model.problems.map(\.path) == [locked])
     }
+
+    @Test("T03-34 A new Project after a load error shows all other Projects and their Tasks again", arguments: [
+        true, false,
+    ])
+    func newProjectAfterALoadError(_ isLocked: Bool) async throws {
+        let folder = board.root.appending(path: "board")
+        if isLocked { board.makeFolder("board") } else { board.write("board", "A file") }
+        if isLocked { board.setPermissions(0o000, of: "board") }
+        defer { if isLocked { board.setPermissions(0o755, of: "board") } }
+        let model = BoardModel(disk: BoardDisk(root: folder))
+        await model.start()
+        try #require(model.loadError != nil)
+        try #require(model.projects.isEmpty)
+
+        if isLocked { board.setPermissions(0o755, of: "board") } else { try FileManager.default.removeItem(at: folder) }
+        board.write("board/home/project.md", "---\nname: Home\n---\n")
+        board.write("board/home/t1.md", "---\ntitle: Old\nstatus: To Do\n---\n")
+        board.write("board/work/project.md", "---\nname: Work\n---\n")
+        await model.addProject(named: "Recipe Notes", icon: "pot", repository: nil)
+        #expect(model.actionError == nil)
+        #expect(model.loadError == nil)
+        #expect(model.projects.map(\.id) == ["home", "recipe-notes", "work"])
+        #expect(model.columns(of: "home").map { $0.tasks.map(\.title) } == [["Old"], [], []])
+        #expect(model.page == .project("recipe-notes"))
+    }
 }

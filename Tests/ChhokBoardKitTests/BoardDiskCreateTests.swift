@@ -1,5 +1,6 @@
-import ChhokBoardKit
+@testable import ChhokBoardKit
 import Foundation
+import Synchronization
 import Testing
 
 private let home = "---\nname: Home\n---\n"
@@ -367,5 +368,35 @@ private let home = "---\nname: Home\n---\n"
     func orderThatIsNotFinite(_ order: Double) async throws {
         board.write("home/project.md", home)
         try await expectRefusal(order: order)
+    }
+
+    @Test("T03-33 An item that appears with the new ID after the list was read stays, and the Task gets another ID",
+          .timeLimit(.minutes(1)), arguments: ["file", "link"])
+    func newIDAppearsAfterTheListWasRead(_ kind: String) async throws {
+        board.write("home/project.md", home)
+        let lists = Mutex<[Set<String>]>([])
+        let disk = BoardDisk(root: board.root) { [board] used in
+            let call = lists.withLock {
+                $0.append(used)
+                return $0.count
+            }
+            if call > 1 { return "c3d4" }
+            if kind == "file" {
+                board.write("home/a1b2.md", "Text of another program")
+            } else {
+                board.link("home/a1b2.md", to: "outside.md")
+            }
+            return "a1b2"
+        }
+
+        let created = try await disk.createTask(titled: "New", status: "To Do", order: 1000, in: "home")
+        #expect(created.id == "c3d4")
+        #expect(board.names(in: "home") == ["a1b2.md", "c3d4.md", "project.md"])
+        #expect(board.names(in: "") == ["home"])
+        let other = try #require(board.items()["home/a1b2.md"])
+        #expect(other.type == (kind == "file" ? .typeRegular : .typeSymbolicLink))
+        if kind == "file" { #expect(board.read("home/a1b2.md") == "Text of another program") }
+        #expect(lists.withLock { $0.map { $0.contains("a1b2") } } == [false, true])
+        #expect(try await disk.load().tasks[TaskKey(project: "home", id: "c3d4")] == created)
     }
 }
