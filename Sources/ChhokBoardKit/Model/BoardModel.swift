@@ -1,0 +1,80 @@
+import Foundation
+import Observation
+
+public enum Page: Hashable, Sendable {
+    case all, project(String)
+}
+
+public struct Column: Identifiable, Sendable {
+    public let status: BoardStatus
+    public let tasks: [BoardTask]
+
+    public var id: String { status.id }
+}
+
+@MainActor
+@Observable
+public final class BoardModel {
+    public internal(set) var projects: [BoardProject] = []
+    public internal(set) var tasks: [TaskKey: BoardTask] = [:]
+    public internal(set) var attachments: [TaskKey: [Attachment]] = [:]
+    public internal(set) var problems: [FileProblem] = []
+    public internal(set) var loadError: String?
+    public var page = Page.all
+    public var openTask: TaskKey?
+
+    let disk: BoardDisk
+
+    public init(disk: BoardDisk) {
+        self.disk = disk
+    }
+
+    public func start() async {
+        if await load() { page = firstPage }
+    }
+
+    public func reload() async {
+        guard await load(), case .project(let id) = page, project(id) == nil else { return }
+        page = firstPage
+    }
+
+    public func columns(of project: String) -> [Column] {
+        guard let project = self.project(project), let first = project.statuses.first else { return [] }
+        let cards = tasks.filter { $0.key.project == project.id }.values
+        let groups = Dictionary(grouping: cards) { (project.status(named: $0.status) ?? first).name }
+        return project.statuses.map { Column(status: $0, tasks: BoardOrder.sorted(groups[$0.name] ?? [])) }
+    }
+
+    public func openCount(of project: String?) -> Int {
+        guard let project else { return projects.reduce(0) { $0 + openCount(of: $1.id) } }
+        return columns(of: project).filter { !$0.status.closed }.reduce(0) { $0 + $1.tasks.count }
+    }
+
+    public func hasUnknownStatus(_ key: TaskKey) -> Bool {
+        guard let project = project(key.project), let task = tasks[key] else { return false }
+        return project.status(named: task.status) == nil
+    }
+
+    private var firstPage: Page {
+        projects.first.map { .project($0.id) } ?? .all
+    }
+
+    private func project(_ id: String) -> BoardProject? {
+        projects.first { $0.id == id }
+    }
+
+    private func load() async -> Bool {
+        do {
+            let snapshot = try await disk.load()
+            projects = snapshot.projects
+            tasks = snapshot.tasks
+            attachments = snapshot.attachments
+            problems = snapshot.problems
+            loadError = nil
+            return true
+        } catch {
+            loadError = error.localizedDescription
+            return false
+        }
+    }
+}
