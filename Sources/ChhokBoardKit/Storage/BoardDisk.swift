@@ -13,22 +13,21 @@ public actor BoardDisk {
         for folder in try DiskItem.list(root) where folder.type == .directory {
             read(folder, into: &snapshot)
         }
-        snapshot.projects.sort {
-            $0.name == $1.name ? isInFinderOrder($0.id, $1.id) : isInFinderOrder($0.name, $1.name)
-        }
+        snapshot.projects.sortInFinderOrder()
         snapshot.problems.sort { $0.path < $1.path }
         return snapshot
     }
 
     public func createProject(named name: String, icon: String, repository: String?) throws -> BoardProject {
-        guard !name.allSatisfy(\.isWhitespace) else { throw DiskError.emptyProjectName }
+        let name = name.singleLine
+        guard !name.isEmpty else { throw DiskError.emptyProjectName }
         try prepareRoot()
         let id = try makeProjectFolder(for: name)
         let folder = root.appending(component: id)
         do {
             var project = BoardProject(id: id, name: name)
             project.icon = icon
-            project.repository = repository
+            project.repository = repository.flatMap { $0.isEmpty ? nil : $0.homeRelativePath }
             let text = try ProjectFile.encode(project, over: nil)
             try Data(text.utf8).write(to: folder.appending(component: "project.md"), options: .atomic)
             return try ProjectFile.decode(text, id: id)
@@ -41,7 +40,7 @@ public actor BoardDisk {
     public func createTask(
         titled title: String, status: String, order: Double?, in project: String
     ) throws -> BoardTask {
-        let title = Self.singleLine(title)
+        let title = title.singleLine
         guard !title.isEmpty else { throw DiskError.emptyTaskTitle }
         guard order?.isFinite != false else { throw DiskError.orderIsNotFinite }
         guard let folder = try DiskItem.list(root, where: { $0 == project }).first(where: { $0.type == .directory })
@@ -71,13 +70,6 @@ public actor BoardDisk {
                 throw error
             }
         }
-    }
-
-    private static func singleLine(_ title: String) -> String {
-        title.split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
     }
 
     private func usedTaskIDs(in folder: URL) throws -> Set<String> {
@@ -221,6 +213,12 @@ extension FormatError: LocalizedError {
         case .badValue(let key, let value): "The value of \(key) is not correct: \(value)"
         case .missingKey(let key): "The value of \(key) is missing."
         }
+    }
+}
+
+extension [BoardProject] {
+    mutating func sortInFinderOrder() {
+        sort { $0.name == $1.name ? isInFinderOrder($0.id, $1.id) : isInFinderOrder($0.name, $1.name) }
     }
 }
 

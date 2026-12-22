@@ -19,6 +19,7 @@ public final class BoardModel {
     public internal(set) var tasks: [TaskKey: BoardTask] = [:]
     public internal(set) var attachments: [TaskKey: [Attachment]] = [:]
     public internal(set) var problems: [FileProblem] = []
+    public var actionError: String?
     public internal(set) var loadError: String?
     public var page = Page.all
     public var openTask: TaskKey?
