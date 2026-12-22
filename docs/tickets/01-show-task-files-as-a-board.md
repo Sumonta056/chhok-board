@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** todo
+**Status:** done
 
 **Test cases:** [01-show-task-files-as-a-board](../../.claude/test-cases/01-show-task-files-as-a-board.md)
 
@@ -12,15 +12,15 @@
 
 ## Done when
 
-- [ ] The build command installs an app that opens with the approved default layout: narrow sidebar and light mode
-- [ ] A Project folder with example files shows the correct columns, order, Status colors and cards
-- [ ] A card shows Priority, Tags, Due Date, checklist count, Attachment count and the first image, when they exist
-- [ ] A late open Task shows as late, and a closed Task does not
-- [ ] Files with Windows line ends, Bangla text, unknown header keys, and a `---` line in the Description load correctly
-- [ ] One broken Task file does not stop the other Tasks from loading
-- [ ] Without a Project, or when the folder cannot be read, the window explains the state
-- [ ] The app changes no Task file or Project file
-- [ ] Snapshots of the Board in light and dark mode match the prototype
+- [x] The build command installs an app that opens with the approved default layout: narrow sidebar and light mode
+- [x] A Project folder with example files shows the correct columns, order, Status colors and cards
+- [x] A card shows Priority, Tags, Due Date, checklist count, Attachment count and the first image, when they exist
+- [x] A late open Task shows as late, and a closed Task does not
+- [x] Files with Windows line ends, Bangla text, unknown header keys, and a `---` line in the Description load correctly
+- [x] One broken Task file does not stop the other Tasks from loading
+- [x] Without a Project, or when the folder cannot be read, the window explains the state
+- [x] The app changes no Task file or Project file
+- [x] Snapshots of the Board in light and dark mode match the prototype
 
 ## Stages
 
