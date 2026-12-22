@@ -27,3 +27,5 @@ Ticket: [08-navigate-find-and-filter-tasks](../../docs/tickets/08-navigate-find-
 | T08-21 | auto | The selected Tag is `Bug`, and a reload leaves only `bug` | The filter stays, and its value is the entry in the list |
 | T08-22 | auto | A reload fails while a Tag filter is on | The filter stays |
 | T08-23 | auto | Tags in mixed case, such as `apple`, `Bug` and `cat` | Sorted without case |
+| T08-24 | auto | Search text with a line break at an end, for example from a paste | The line break does not count, and the Task is found |
+| T08-25 | manual | Type a long text in the search field of a toolbar between 440 and 600 points, and change the width across 600 points | The focus and all characters stay, and the toolbar does not jump |
