@@ -1,12 +1,13 @@
 extension BoardModel {
     public func addTask(titled title: String, status: String, in project: String) async {
         guard !title.singleLine.isEmpty else { return }
+        let startPage = page
         do {
             let order = firstOrder(in: status, of: project)
             let task = try await disk.createTask(titled: title, status: status, order: order, in: project)
             let key = TaskKey(project: project, id: task.id)
             tasks[key] = task
-            openTask = key
+            if [startPage, .all, .project(project)].contains(page) { openTask = key }
             actionError = nil
         } catch {
             actionError = error.localizedDescription
