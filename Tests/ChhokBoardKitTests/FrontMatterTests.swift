@@ -487,6 +487,34 @@ import Testing
         #expect(matter["list"] == .list([expected, "Two"]))
     }
 
+    @Test("T01-132 Text after a part in quotes makes a block list entry plain text", arguments: [
+        (#"Fix: "Save" button does nothing"#, #"Fix: "Save" button does nothing"#),
+        ("Rename: 'Done' to 'Closed'", "Rename: 'Done' to 'Closed'"),
+        (#"Fix:  "Save" x"#, #"Fix:  "Save" x"#),
+        (#"Fix: "Save" button # note"#, #"Fix: "Save" button"#),
+        (#"Fix: "Save"x"#, #"Fix: "Save"x"#),
+        ("Fix: 'it''s' here", "Fix: 'it''s' here"),
+        (#"Open: "C:\Users" first"#, #"Open: "C:\Users" first"#),
+        (#"[ ] text: "One""#, #"[ ] text: "One""#),
+        (#"[x] Fix: "Save #12" button"#, #"[x] Fix: "Save #12" button"#),
+    ])
+    func keepsTextAroundQuotes(_ entry: String, _ expected: String) throws {
+        let matter = try FrontMatter(text: "---\nlist:\n  - \(entry)\n  - Two\n---\n")
+        #expect(matter["list"] == .list([expected, "Two"]))
+    }
+
+    @Test("T01-133 A block list with a key and only a part in quotes, or an open quote, is not a list", arguments: [
+        #"text:  "Fix bug #12 now""#, #"Fix: "Save #12" button"#, #"text: "One"#, #"text: "One""#, "text:  'One' # note",
+        "text:   'One'", "text: \t\"One\"", "Fix: 'Save #12' button", "text: 'it''s'", #"text: "C:\q""#,
+    ])
+    func givesNoListForAKeyWithQuotes(_ entry: String) throws {
+        let text = "---\nlinks:\n  - One\n  - \(entry)\ntitle: Old\n---\n"
+        var matter = try FrontMatter(text: text)
+        #expect(matter["links"] == .scalar("\n  - One\n  - \(entry)"))
+        matter.set("title", to: .scalar("New"))
+        #expect(bytes(matter.text) == bytes(text.replacingOccurrences(of: "Old", with: "New")))
+    }
+
     @Test("T01-131 A control character is written as an escape and is the same after a read", arguments: controlCharacters)
     func escapesControlCharacters(_ scalar: Unicode.Scalar) throws {
         for value in ["\(scalar)", "a\(scalar)b", "\(scalar)12", "ক\(scalar)", "C:\\\(scalar)\"\(scalar)"] {

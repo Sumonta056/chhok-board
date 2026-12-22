@@ -681,6 +681,28 @@ struct TaskChange: Sendable, CustomTestStringConvertible {
         #expect(try decode(TaskFile.encode(task, over: source)).checklist == task.checklist)
     }
 
+    @Test("T01-132 A Checklist Item with a part in quotes stays after a tick of another item", arguments: [
+        #"Fix: "Save" button does nothing"#, "Rename: 'Done' to 'Closed'",
+    ])
+    func keepsAPartInQuotes(_ entry: String) throws {
+        let source = "---\ntitle: A\nstatus: To Do\nchecklist:\n  - \(entry)\n  - Two\n---\n"
+        var task = try decode(source)
+        #expect(task.checklist.map(\.text) == [entry, "Two"])
+        #expect(try TaskFile.encode(task, over: source) == source)
+        try #require(task.checklist.count == 2)
+        task.checklist[1].done = true
+        #expect(try decode(TaskFile.encode(task, over: source)).checklist == [
+            ChecklistItem(text: entry, done: false), ChecklistItem(text: "Two", done: true),
+        ])
+    }
+
+    @Test("T01-133 A Checklist Item that would lose its text after a number sign is refused and not written over", arguments: [
+        #"text:  "Fix bug #12 now""#, #"Fix: "Save #12" button"#,
+    ])
+    func refusesTextThatANumberSignCuts(_ entry: String) {
+        expectRefusal("checklist", "\n  - \(entry)\n  - Two")
+    }
+
     private func expectRefusal(_ key: String, _ value: String, sourceLocation: SourceLocation = #_sourceLocation) {
         let others = ["title: A", "status: To Do"].filter { !$0.hasPrefix(key) }
         let text = "---\n" + (others + ["\(key): \(value)"]).joined(separator: "\n") + "\n---\n"
