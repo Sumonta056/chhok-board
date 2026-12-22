@@ -26,6 +26,7 @@ enum Snapshot {
             for appearance in [Appearance.light, .dark] {
                 AppPaths.defaults.set(appearance.rawValue, forKey: Appearance.key)
                 let data = try await settledImage(of: window)
+                if state.showsNewProject, window.attachedSheet == nil { throw Failure(description: "no sheet") }
                 try data.write(to: folder.appending(path: "\(name)-\(appearance.rawValue).png"))
             }
             AppPaths.defaults.removeObject(forKey: Appearance.key)
@@ -52,14 +53,14 @@ enum Snapshot {
     private static func settledImage(of window: NSWindow) async throws -> Data {
         try await Task.sleep(for: .seconds(1))
         var last: NSBitmapImageRep?
-        for _ in 0..<20 {
+        for _ in 0..<40 {
             let next = image(of: window)
             if let next, let last, !Thumbnails.isLoading, isSame(next, last),
                let data = next.representation(using: .png, properties: [:]) { return data }
             last = next
             try await Task.sleep(for: .milliseconds(300))
         }
-        throw Failure(description: last == nil ? "macOS gives no image of the window" : "the window does not stop to change")
+        throw Failure(description: last == nil ? "macOS gives no full-size image of the window" : "the window does not stop to change")
     }
 
     private static func isSame(_ first: NSBitmapImageRep, _ second: NSBitmapImageRep) -> Bool {
@@ -92,6 +93,7 @@ enum Snapshot {
         let onlyThisWindow: UInt32 = 1 << 3
         let withoutShadowAtBestResolution: UInt32 = 1 << 0 | 1 << 3
         guard let image = create(.null, onlyThisWindow, UInt32(window.windowNumber), withoutShadowAtBestResolution) else { return nil }
-        return NSBitmapImageRep(cgImage: image.takeRetainedValue())
+        let bitmap = NSBitmapImageRep(cgImage: image.takeRetainedValue())
+        return bitmap.pixelsWide == Int(window.frame.width * window.backingScaleFactor) ? bitmap : nil
     }
 }
