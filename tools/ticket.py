@@ -58,7 +58,7 @@ def rows(path):
     if path.exists():
         for line in path.read_text().splitlines():
             cells = [c.strip() for c in line.strip().strip("|").split("|")]
-            if re.fullmatch(r"T\d\d-\d\d", cells[0]) and len(cells) >= 4:
+            if re.fullmatch(r"T\d\d-\d{2,3}", cells[0]) and len(cells) >= 4:
                 found[cells[0]] = cells
     return found
 
@@ -67,7 +67,7 @@ def tested_ids():
     ids = set()
     for path in (ROOT / "Tests").rglob("*.swift"):
         for name in re.findall(r'@Test\(\s*"((?:[^"\\]|\\.)*)"', path.read_text()):
-            ids.update(re.findall(r"T\d\d-\d\d", name))
+            ids.update(re.findall(r"T\d\d-\d{2,3}", name))
     return ids
 
 
