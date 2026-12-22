@@ -7,7 +7,9 @@ extension BoardModel {
             let task = try await disk.createTask(titled: title, status: status, order: order, in: project)
             let key = TaskKey(project: project, id: task.id)
             tasks[key] = task
-            if [startPage, .all, .project(project)].contains(page) { openTask = key }
+            let isShown = page == .all || page == .project(project)
+            if isShown || page == startPage { openTask = key }
+            if isShown, !filter.matches(task) { filter = BoardFilter() }
             actionError = nil
         } catch {
             actionError = error.localizedDescription
