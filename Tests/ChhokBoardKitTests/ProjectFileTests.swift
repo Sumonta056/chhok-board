@@ -1,4 +1,5 @@
 import ChhokBoardKit
+import Foundation
 import Testing
 
 private let example = """
@@ -80,6 +81,15 @@ struct ProjectChange: Sendable, CustomTestStringConvertible {
         example.replacingOccurrences(
             of: defaultStatuses.map { "  - \($0)\n" }.joined(), with: entries.map { "  - \($0)\n" }.joined()
         )
+    }
+
+    private func file(_ entries: [String]) -> String {
+        "---\nname: Home\nstatuses:\n" + entries.map { "  - \($0)\n" }.joined() + "---\n"
+    }
+
+    private func isBadStatuses(_ error: any Error) -> Bool {
+        guard case .badValue("statuses", _) = error as? FormatError else { return false }
+        return true
     }
 
     private func expectNoChange(
@@ -442,5 +452,279 @@ struct ProjectChange: Sendable, CustomTestStringConvertible {
     ])
     func makesUniqueFolderNames(_ name: String, _ used: [String], _ expected: String) {
         #expect(BoardProject.folderName(for: name, avoiding: Set(used)) == expected)
+    }
+
+    @Test("T01-75 A Status that moves forward has the new index after the move", arguments: [
+        (0, 2, ["In Progress | amber", "Done | green | closed", "To Do | blue"]),
+        (0, 1, ["In Progress | amber", "To Do | blue", "Done | green | closed"]),
+        (1, 2, ["To Do | blue", "Done | green | closed", "In Progress | amber"]),
+    ])
+    func movesAStatusForward(_ from: Int, _ to: Int, _ expected: [String]) throws {
+        var project = try decode(example)
+        project.moveStatus(from: from, to: to)
+        #expect(statuses(project) == expected)
+        #expect(try ProjectFile.encode(project, over: example) == exampleText(with: expected))
+    }
+
+    @Test("T01-76 A move outside the list changes nothing", arguments: [
+        (-1, 0), (3, 0), (0, -1), (0, 3), (3, 3), (-1, -1), (Int.min, Int.max),
+    ])
+    func ignoresAMoveOutsideTheList(_ from: Int, _ to: Int) {
+        var project = BoardProject(id: "a", name: "A")
+        let before = project
+        project.moveStatus(from: from, to: to)
+        #expect(project == before)
+    }
+
+    @Test("T01-77 A Project file without a name is refused and not written", arguments: [
+        "icon: board", "name:", "name: \"\"", "name: '  '", "name: # note",
+    ])
+    func refusesAMissingName(_ line: String) {
+        let text = "---\n\(line)\nowner: me\n---\n\nname: Body\n"
+        #expect(throws: FormatError.missingKey("name")) { try decode(text) }
+        #expect(throws: FormatError.missingKey("name")) {
+            try ProjectFile.encode(BoardProject(id: "home", name: "New"), over: text)
+        }
+    }
+
+    @Test("T01-78 An empty Status list gives the defaults and stays until the Statuses change")
+    func readsAnEmptyStatusList() throws {
+        let source = "---\nname: Home\nstatuses: []\nowner: me\n---\n"
+        var project = try decode(source)
+        #expect(project == BoardProject(id: "home", name: "Home"))
+        #expect(try ProjectFile.encode(project, over: source) == source)
+        project.name = "House"
+        #expect(try ProjectFile.encode(project, over: source) == source.replacingOccurrences(of: "Home", with: "House"))
+        project.name = "Home"
+        project.setColor(.pink, for: "To Do")
+        #expect(try ProjectFile.encode(project, over: source) == source.replacingOccurrences(
+            of: "statuses: []", with: "statuses:\n  - To Do | pink\n  - In Progress | amber\n  - Done | green | closed"
+        ))
+    }
+
+    @Test("T01-79 A list with only open Statuses loads, stays and can be repaired")
+    func acceptsOnlyOpenStatuses() throws {
+        let source = file(["Ideas | pink", "Plans | teal"])
+        var project = try decode(source)
+        #expect(statuses(project) == ["Ideas | pink", "Plans | teal"])
+        #expect(try ProjectFile.encode(project, over: source) == source)
+        try project.addStatus("Next")
+        #expect(statuses(project) == ["Ideas | pink", "Plans | teal", "Next | blue"])
+        try project.setClosed(true, for: "Plans")
+        #expect(statuses(project) == ["Ideas | pink", "Plans | teal | closed", "Next | blue"])
+        #expect(try ProjectFile.encode(project, over: source) == file(["Ideas | pink", "Plans | teal | closed", "Next | blue"]))
+    }
+
+    @Test("T01-79 A list with only closed Statuses loads, stays and can be repaired")
+    func acceptsOnlyClosedStatuses() throws {
+        let source = file(["Done | green | closed", "Dropped | pink | closed"])
+        var project = try decode(source)
+        #expect(statuses(project) == ["Done | green | closed", "Dropped | pink | closed"])
+        #expect(try ProjectFile.encode(project, over: source) == source)
+        var other = project
+        try project.addStatus("Next")
+        #expect(statuses(project) == ["Next | blue", "Done | green | closed", "Dropped | pink | closed"])
+        try other.setClosed(false, for: "Dropped")
+        #expect(statuses(other) == ["Done | green | closed", "Dropped | pink"])
+    }
+
+    @Test("T01-80 A Status name that is two times in a file is refused with the second name", arguments: [
+        ("To Do | pink", "To Do"), ("to do | pink", "to do"), ("TO DO", "TO DO"), ("\"done | blue\"", "done"),
+    ])
+    func refusesAnEqualNameInAFile(_ entry: String, _ name: String) {
+        let text = file(defaultStatuses + [entry])
+        let error = FormatError.badValue(key: "statuses", value: name)
+        #expect(throws: error) { try decode(text) }
+        #expect(throws: error) { try ProjectFile.encode(BoardProject(id: "home", name: "New"), over: text) }
+    }
+
+    @Test("T01-81 T01-83 A Status entry that is not correct is refused and not written over", arguments: [
+        "", "\"\"", "\"  \"", "| blue", "\" | blue | closed\"", "|", "| |",
+        "Done | green | closed | x", "Done | green | closed |", "Done | green | shut", "Done | green | open", "Done | closed | green",
+    ])
+    func refusesAWrongEntry(_ entry: String) {
+        let text = file(["To Do | blue", entry, "Shipped | green | closed"])
+        #expect { try decode(text) } throws: { isBadStatuses($0) }
+        #expect { try ProjectFile.encode(BoardProject(id: "home", name: "New"), over: text) } throws: { isBadStatuses($0) }
+    }
+
+    @Test("T01-82 T01-84 A short entry and other forms are read, and their text stays until that Status changes", arguments: [
+        ("Later", "Later | blue"),
+        ("Later | closed", "Later | blue | closed"),
+        ("Later | Teal", "Later | teal"),
+        ("Later | TEAL | CLOSED", "Later | teal | closed"),
+        ("Later|teal|closed", "Later | teal | closed"),
+        ("Later  |  teal", "Later | teal"),
+    ])
+    func readsOtherForms(_ entry: String, _ expected: String) throws {
+        let source = file(["To Do | blue", entry, "Done | green | closed"])
+        var project = try decode(source)
+        #expect(statuses(project) == ["To Do | blue", expected, "Done | green | closed"])
+        #expect(try ProjectFile.encode(project, over: source) == source)
+        project.setColor(.purple, for: "Done")
+        #expect(try ProjectFile.encode(project, over: source) == file(["To Do | blue", entry, "Done | purple | closed"]))
+        project.setColor(.pink, for: "Later")
+        let changed = expected.contains("closed") ? "Later | pink | closed" : "Later | pink"
+        #expect(try ProjectFile.encode(project, over: source) == file(["To Do | blue", changed, "Done | purple | closed"]))
+    }
+
+    @Test("T01-85 Statuses as plain text on one line are one Status", arguments: [
+        ("To Do | teal", "To Do | teal"), ("To Do, Done", "To Do, Done | blue"), ("Done | green | closed", "Done | green | closed"),
+    ])
+    func readsStatusesAsText(_ text: String, _ expected: String) throws {
+        let source = "---\nname: Home\nstatuses: \(text)\n---\n"
+        let project = try decode(source)
+        #expect(statuses(project) == [expected])
+        #expect(try ProjectFile.encode(project, over: source) == source)
+    }
+
+    @Test("T01-86 A Status can get the same name or a different case", arguments: ["To Do", "to do", "TO DO"])
+    func changesTheCaseOfAName(_ name: String) throws {
+        var project = try decode(example)
+        try project.renameStatus("To Do", to: name)
+        let expected = ["\(name) | blue", "In Progress | amber", "Done | green | closed"]
+        #expect(statuses(project) == expected)
+        #expect(try ProjectFile.encode(project, over: example) == exampleText(with: expected))
+    }
+
+    @Test("T01-87 Spaces around a Status name go away before the checks")
+    func trimsNames() throws {
+        var project = BoardProject(id: "a", name: "A")
+        try project.addStatus("  In Review ")
+        try project.renameStatus("To Do", to: " Next  ")
+        #expect(project.statuses.map(\.name) == ["Next", "In Progress", "In Review", "Done"])
+        try project.renameStatus("Next", to: " next ")
+        #expect(project.statuses[0].name == "next")
+        expectNoChange(project, .duplicateName) { try $0.addStatus(" done ") }
+        expectNoChange(project, .duplicateName) { try $0.renameStatus("next", to: " done ") }
+    }
+
+    @Test("T01-88 A Status name with a line end is refused", arguments: ["A\nB", "A\r\nB", "A\rB"])
+    func refusesALineEnd(_ name: String) {
+        let project = BoardProject(id: "a", name: "A")
+        expectNoChange(project, .badCharacter) { try $0.addStatus(name) }
+        expectNoChange(project, .badCharacter) { try $0.renameStatus("To Do", to: name) }
+    }
+
+    @Test("T01-89 A Status that does not exist changes nothing", arguments: [
+        ProjectChange("rename") { try $0.renameStatus("Gone", to: "Next") },
+        ProjectChange("rename again") { try $0.renameStatus("Gone", to: "Done") },
+        ProjectChange("remove") { try $0.removeStatus("Gone") },
+        ProjectChange("close") { try $0.setClosed(true, for: "Gone") },
+        ProjectChange("open") { try $0.setClosed(false, for: "Gone") },
+        ProjectChange("color") { $0.setColor(.pink, for: "Gone") },
+    ])
+    func ignoresAnUnknownStatus(_ change: ProjectChange) throws {
+        var project = BoardProject(id: "a", name: "A")
+        let before = project
+        try change.apply(&project)
+        #expect(project == before)
+    }
+
+    @Test("T01-90 The colors repeat in their order when all are used")
+    func repeatsColors() throws {
+        var project = BoardProject(id: "a", name: "A")
+        for number in 4...13 { try project.addStatus("S\(number)") }
+        let added = (4...13).map { project.status(named: "S\($0)")?.color }
+        #expect(added == [.purple, .teal, .pink, .blue, .amber, .green, .purple, .teal, .pink, .blue])
+    }
+
+    @Test("T01-90 A free color comes before a repeated color")
+    func usesAFreeColorFirst() throws {
+        var project = BoardProject(id: "a", name: "A")
+        for number in 4...8 { try project.addStatus("S\(number)") }
+        try project.removeStatus("S5")
+        try project.addStatus("New")
+        #expect(project.status(named: "New")?.color == .teal)
+    }
+
+    @Test("T01-91 A used folder name counts without case", arguments: [
+        (["Home-Server"], "home-server-2"), (["HOME-SERVER", "Home-Server-2"], "home-server-3"),
+    ])
+    func comparesFolderNamesWithoutCase(_ used: [String], _ expected: String) {
+        #expect(BoardProject.folderName(for: "Home Server", avoiding: Set(used)) == expected)
+    }
+
+    @Test("T01-92 A used folder name counts in both Unicode forms", arguments: [
+        ("Caf\u{E9}", "cafe\u{301}"), ("Cafe\u{301}", "caf\u{E9}"), ("Caf\u{E9}", "CAFE\u{301}"),
+    ])
+    func comparesFolderNamesInBothForms(_ name: String, _ used: String) {
+        #expect(BoardProject.folderName(for: name, avoiding: [used]) == "caf\u{E9}-2")
+    }
+
+    @Test("T01-93 A long name is cut to 80 characters before the number")
+    func cutsALongName() {
+        let cut = String(repeating: "ছ", count: 80)
+        #expect(BoardProject.folderName(for: String(repeating: "ছ", count: 300), avoiding: []) == cut)
+        #expect(BoardProject.folderName(for: cut, avoiding: []) == cut)
+        #expect(BoardProject.folderName(for: String(repeating: "ছ", count: 301), avoiding: [cut]) == cut + "-2")
+        let word = String(repeating: "a", count: 79)
+        #expect(BoardProject.folderName(for: word + " and more", avoiding: []) == word)
+    }
+
+    @Test("T01-93 The disk accepts the folder of a long name", arguments: [
+        "a", "ছ", "কি", "ক্ষ্ম", "স্ত্রী", "\u{E9}", "\u{1D49C}", "e" + String(repeating: "\u{301}", count: 20),
+    ])
+    func makesAFolderForALongName(_ letter: String) throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "ChhokBoardTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        var used: Set<String> = []
+        for _ in 1...11 {
+            let name = BoardProject.folderName(for: String(repeating: letter, count: 300), avoiding: used)
+            #expect(name.count <= 83)
+            #expect(!used.contains(name))
+            try FileManager.default.createDirectory(at: root.appending(path: name), withIntermediateDirectories: false)
+            used.insert(name)
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: root.path).count == 11)
+    }
+
+    @Test("T01-94 A sign without width goes away and does not split the word", arguments: [
+        ("র\u{200D}্যাব", "র্যাব"), ("র\u{200C}্যাব", "র্যাব"), ("র\u{200D}্যাব ২", "র্যাব-২"), ("\u{200D}\u{200C}", "project"),
+    ])
+    func removesSignsWithoutWidth(_ name: String, _ expected: String) {
+        #expect(BoardProject.folderName(for: name, avoiding: []) == expected)
+    }
+
+    @Test("T01-95 A changed Status list keeps its comment lines below it")
+    func movesCommentsBelowTheStatuses() throws {
+        let source = """
+        ---
+        name: Home
+        statuses:
+          - "To Do | blue"
+          # an Agent works on these
+          - In Progress | red # ask first
+          # the last one
+          - 'Done | green | closed'
+        owner: me # note
+        ---
+
+        """
+        var project = try decode(source)
+        #expect(try ProjectFile.encode(project, over: source) == source)
+        try project.addStatus("In Review")
+        #expect(try ProjectFile.encode(project, over: source) == """
+        ---
+        name: Home
+        statuses:
+          - To Do | blue
+          - In Progress | red
+          - In Review | amber
+          - Done | green | closed
+          # an Agent works on these
+          # the last one
+        owner: me # note
+        ---
+
+        """)
+    }
+
+    @Test("T01-96 A Status is found only by its exact name")
+    func findsTheExactName() {
+        let project = BoardProject(id: "a", name: "A")
+        #expect(project.status(named: "In Progress")?.color == .amber)
+        for name in ["in progress", "IN PROGRESS", " In Progress", "Gone", ""] { #expect(project.status(named: name) == nil) }
     }
 }
