@@ -231,6 +231,7 @@ private struct SearchField: View {
                 .font(.ui(14))
                 .foregroundStyle(Color.ink)
                 .focused($isFocused)
+                .accessibilityLabel("Search tasks")
                 .onExitCommand { text = "" }
             if !text.isEmpty {
                 Button {

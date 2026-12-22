@@ -16,7 +16,7 @@ finish() {
 trap finish EXIT
 
 shoot() {
-  local scene="$1" root="$2" expanded="${3:-false}" width="${4:-1472}" step mode file
+  local scene="$1" root="$2" expanded="${3:-false}" width="${4:-1472}" step mode file pixels
   APP_ROOT="$root" APP_TODAY=2026-12-22 APP_SNAPSHOT="$output" APP_SCENE="$scene" APP_WIDTH="$width" \
     "$app" -ApplePersistenceIgnoreState YES -AppleLocale en_GB -sidebarExpanded "<$expanded/>" &
   running=$!
@@ -37,6 +37,12 @@ shoot() {
   for mode in light dark; do
     file="$output/$scene-$mode.png"
     [ -s "$file" ] || { echo "$file is missing" >&2; exit 1; }
+    pixels="$(sips -g pixelWidth -g pixelHeight "$file" | awk '/pixel/ { printf "%s ", $2 }')"
+    if [ "$pixels" != "$((width * 2)) 1832 " ]; then
+      rm "$file"
+      echo "$scene-$mode: the picture has ${pixels}pixels, not $((width * 2)) 1832" >&2
+      exit 1
+    fi
     echo "$file"
   done
 }

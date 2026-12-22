@@ -8,6 +8,8 @@ enum Snapshot {
         let description: String
     }
 
+    private static let scale = 2.0
+
     private static var size: CGSize { CGSize(width: width ?? 1472, height: 916) }
 
     static var folder: URL? {
@@ -57,10 +59,13 @@ enum Snapshot {
     }
 
     private static func window() async throws -> NSWindow {
+        guard let screen = NSScreen.screens.first(where: { $0.backingScaleFactor == scale }) else {
+            throw Failure(description: "no screen has scale \(Int(scale))")
+        }
         for _ in 0..<50 {
             if let window = NSApp.windows.first(where: \.canBecomeMain) {
                 window.setFrameAutosaveName("")
-                window.setFrame(CGRect(origin: window.screen?.visibleFrame.origin ?? .zero, size: size), display: true)
+                window.setFrame(CGRect(origin: screen.visibleFrame.origin, size: size), display: true)
                 window.orderFrontRegardless()
                 guard window.frame.size == size else { throw Failure(description: "the window is \(window.frame.size)") }
                 return window
@@ -96,6 +101,6 @@ enum Snapshot {
         let withoutShadowAtBestResolution: UInt32 = 1 << 0 | 1 << 3
         guard let image = create(.null, onlyThisWindow, UInt32(window.windowNumber), withoutShadowAtBestResolution) else { return nil }
         let bitmap = NSBitmapImageRep(cgImage: image.takeRetainedValue())
-        return bitmap.pixelsWide == Int(window.frame.width * window.backingScaleFactor) ? bitmap : nil
+        return bitmap.pixelsWide == Int(window.frame.width * scale) ? bitmap : nil
     }
 }
