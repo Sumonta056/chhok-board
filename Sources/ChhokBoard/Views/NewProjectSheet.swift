@@ -18,7 +18,7 @@ struct NewProjectSheet: View {
                 .foregroundStyle(Color.ink)
                 .accessibilityAddTraits(.isHeader)
             fields
-            if let error = model.actionError { ErrorNote(message: error) }
+            if let error = model.actionError { ErrorNote(title: "The project was not created", message: error) }
             buttons
         }
         .padding(Space.xxl)
@@ -190,26 +190,5 @@ private struct LinkedFolderField: View {
         panel.prompt = "Choose"
         if let folder { panel.directoryURL = URL(filePath: folder, directoryHint: .isDirectory) }
         if panel.runModal() == .OK, let url = panel.url { folder = url.path }
-    }
-}
-
-private struct ErrorNote: View {
-    let message: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.xs) {
-            Text("The project was not created")
-                .text(14, line: 20, .semibold)
-                .foregroundStyle(Color.ink)
-            Text(message)
-                .text(13, line: 20)
-                .foregroundStyle(Color.second)
-                .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
-        }
-        .padding(Space.md)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentInk) }
-        .accessibilityElement(children: .combine)
     }
 }

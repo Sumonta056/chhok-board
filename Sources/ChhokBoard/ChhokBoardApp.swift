@@ -30,7 +30,7 @@ struct ChhokBoardApp: App {
         .windowResizability(.contentMinSize)
         .defaultSize(width: 1472, height: 916)
         .restorationBehavior(AppPaths.isTest ? .disabled : .automatic)
-        .commands { ProjectCommands(window: delegate.window) }
+        .commands { ProjectCommands(window: delegate.window, model: delegate.model) }
     }
 }
 
