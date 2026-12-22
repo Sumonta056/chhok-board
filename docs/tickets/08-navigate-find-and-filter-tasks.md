@@ -4,7 +4,7 @@
 
 **Blocked by:** 01: Show task files as a board
 
-**Status:** review
+**Status:** done
 
 **Test cases:** [08-navigate-find-and-filter-tasks](../../.claude/test-cases/08-navigate-find-and-filter-tasks.md)
 
@@ -12,13 +12,13 @@
 
 ## Done when
 
-- [ ] The button in the sidebar expands and collapses it, and the app remembers the state
-- [ ] Collapsed icons show the Project name as a tooltip and for VoiceOver
-- [ ] All Projects shows only open Tasks, in one section for each Project, with the most urgent first
-- [ ] Search looks in the title, the Description and the Tags, and ignores case and accents
-- [ ] The text, Priority and Tag filters work together, and an empty result has a message
-- [ ] The person can change between light and dark mode, and the app remembers the choice
-- [ ] The Project title and all controls stay readable in a narrow window
+- [x] The button in the sidebar expands and collapses it, and the app remembers the state
+- [x] Collapsed icons show the Project name as a tooltip and for VoiceOver
+- [x] All Projects shows only open Tasks, in one section for each Project, with the most urgent first
+- [x] Search looks in the title, the Description and the Tags, and ignores case and accents
+- [x] The text, Priority and Tag filters work together, and an empty result has a message
+- [x] The person can change between light and dark mode, and the app remembers the choice
+- [x] The Project title and all controls stay readable in a narrow window
 
 ## Stages
 
