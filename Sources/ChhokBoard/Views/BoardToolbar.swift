@@ -9,7 +9,7 @@ nonisolated private enum ToolbarForm {
 }
 
 struct BoardToolbar: View {
-    var newTask: (() -> Void)?
+    let newTask: () -> Void
 
     @Environment(BoardModel.self) private var model
     @State private var width = Double.infinity
@@ -106,9 +106,7 @@ struct BoardToolbar: View {
         HStack(spacing: Space.sm) {
             Group {
                 AppearanceButton()
-                Button {
-                    newTask?()
-                } label: {
+                Button(action: newTask) {
                     HStack(spacing: Space.sm) {
                         ToolbarSymbol("plus")
                         if !form.isCompact { Text("New task").fixedSize() }
@@ -116,7 +114,6 @@ struct BoardToolbar: View {
                 }
                 .buttonStyle(AccentButtonStyle(isSquare: form.isCompact))
                 .focusRing(radius: 8)
-                .disabled(newTask == nil)
                 .help("New task")
                 .accessibilityLabel("New task")
             }

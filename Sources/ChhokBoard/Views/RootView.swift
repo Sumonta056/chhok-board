@@ -10,7 +10,7 @@ struct RootView: View {
         HStack(spacing: 0) {
             Sidebar()
             VStack(spacing: 0) {
-                if !model.projects.isEmpty { BoardToolbar() }
+                if !model.projects.isEmpty { BoardToolbar(newTask: { window.startQuickAdd(in: model) }) }
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
