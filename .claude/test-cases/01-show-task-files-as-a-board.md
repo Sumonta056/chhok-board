@@ -119,3 +119,12 @@ Ticket: [01-show-task-files-as-a-board](../../docs/tickets/01-show-task-files-as
 | T01-113 | auto | `createProject` before the first `load()`, when the Central Folder does not exist | It creates the Central Folder and the Project |
 | T01-114 | auto | `createProject` with an empty name or only spaces | An error, and no new folder |
 | T01-115 | auto | Hidden folder in the Central Folder with a `project.md` | Not a Project and not a problem |
+| T01-116 | auto | Place at the start or the end beside a very large order, `-1e20` and `1e20` | The place is correct. When the next step gives no new number, the column gets new numbers in steps of 1000 |
+| T01-117 | auto | Place between `1e16` and `1e16 + 2`, and between `1.2e308` and `1.5e308` | The place is correct, and all orders are finite. When the middle is not between the neighbors, the column gets new numbers |
+| T01-118 | auto | Place a Task before itself | Nothing changes |
+| T01-119 | auto | Place a Task where it is already, also as the last Task and without an order | Nothing changes |
+| T01-120 | auto | The next Task is not in the column | The Task goes to the end, and no crash |
+| T01-121 | auto | Place in a column that is not sorted | The same result as in the sorted column |
+| T01-122 | auto | Frames that are not sorted from top to bottom | The same slot as with sorted frames |
+| T01-123 | auto | Drop exactly on the middle of a card | It counts as below the middle |
+| T01-124 | auto | No frames, or only the frame of the dragged card | `nil`, so the drop goes to the end |
