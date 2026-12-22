@@ -63,3 +63,18 @@ Ticket: [01-show-task-files-as-a-board](../../docs/tickets/01-show-task-files-as
 | T01-57 | auto | Times `+9:05`, `-0:30`, `09:+5`, `09:05:`, `০৯:০৫`, `9:5` and `009:05` | All are refused |
 | T01-58 | auto | The calendar of the Mac is Buddhist, Japanese or Islamic | Day from a Date gives the Gregorian day in the time zone of that calendar |
 | T01-59 | auto | A used ID has capital letters, such as `K7M2` | The new ID is not `k7m2` |
+| T01-60 | auto | `due:`, `priority:`, `order:`, `remind:`, `tags:`, `checklist:` or `status:` without a value | Same as a missing key |
+| T01-61 | auto | `title:` is empty or only spaces | `missingKey("title")` |
+| T01-62 | auto | Status that is only spaces | The default Status |
+| T01-63 | auto | `tags: Files`, and `tags: Files, UI` | One Tag `Files`, and the two Tags `Files` and `UI` |
+| T01-64 | auto | `remind: 25:00` with and without `due` | An error that names the key and the value, and ignored. The line stays when another field changes |
+| T01-65 | auto | Due Date is removed when the file has `remind` | Both lines go away |
+| T01-66 | auto | Priority, Tags, order or checklist goes back to its default when the file has the key | The key goes away |
+| T01-67 | auto | Order `inf`, `1e999` and `0x10` | All are refused with an error that names the key |
+| T01-68 | auto | Order `1e20` is read and written | No crash, and the same value |
+| T01-69 | auto | Checklist entry `[X] One` | Done, with the text `One`. The entry stays the same until the checklist changes |
+| T01-70 | auto | Checklist entries `[ ]` and `[x]` without text | Items with empty text, not done and done |
+| T01-71 | auto | A list as `title`, `status`, `priority`, `due`, `remind` or `order` | `badValue` with the key, and the entries with `, ` between them |
+| T01-72 | auto | `title: >` or a title with a pipe, and the text on the next lines | `badValue` for `title` |
+| T01-73 | auto | Checklist entries with keys on more than one line, and `tags: {a: b}` | `badValue` with the key, so that a save cannot destroy the data |
+| T01-74 | auto | File without `id` and `status`, and another field changes | The save adds `status` and does not add `id` |
