@@ -3,13 +3,15 @@ public enum BoardOrder {
     private static let smallestGap = 0.001
 
     public static func sorted(_ tasks: [BoardTask]) -> [BoardTask] {
-        tasks.sorted { left, right in
-            switch (left.order, right.order) {
-            case let (first?, second?) where first != second: first < second
-            case (_?, nil): true
-            case (nil, _?): false
-            default: left.id < right.id
-            }
+        tasks.sorted(by: isBefore)
+    }
+
+    static func isBefore(_ left: BoardTask, _ right: BoardTask) -> Bool {
+        switch (left.order, right.order) {
+        case let (first?, second?) where first != second: first < second
+        case (_?, nil): true
+        case (nil, _?): false
+        default: left.id < right.id
         }
     }
 

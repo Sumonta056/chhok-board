@@ -26,6 +26,26 @@ private final class SlowID: Sendable {
     }
 }
 
+enum AddWay: CaseIterable, Sendable {
+    case addTask, submitQuickAdd
+}
+
+@MainActor
+private final class SaveStep {
+    var action: () -> Void = {}
+    private(set) var runs = 0
+
+    nonisolated func makeID(_ used: Set<String>) -> String {
+        DispatchQueue.main.sync {
+            MainActor.assumeIsolated {
+                runs += 1
+                action()
+            }
+        }
+        return BoardTask.newID(avoiding: used)
+    }
+}
+
 @MainActor
 @Suite struct BoardModelQuickAddTests {
     private let board = TemporaryBoard()
@@ -234,6 +254,154 @@ private final class SlowID: Sendable {
         #expect(model.quickAdd == nil)
         #expect(titles(model) == [["Call mom", "Task t1", "Task t2", "Task t3"], [], []])
         #expect(board.names(in: "home").count == 5)
+    }
+
+    private func add(_ title: String, by way: AddWay, to model: BoardModel) async {
+        switch way {
+        case .addTask:
+            await model.addTask(titled: title, status: "To Do", in: "home")
+        case .submitQuickAdd:
+            model.startQuickAdd(to: "To Do", in: "home")
+            model.quickAdd?.title = title
+            await model.submitQuickAdd()
+        }
+    }
+
+    private func addTask(
+        by way: AddWay, filter: BoardFilter = BoardFilter(), duringSave change: @escaping (BoardModel) -> Void = { _ in }
+    ) async throws -> (BoardModel, TaskKey) {
+        _ = try await makeTwoProjects()
+        board.write("work/w1.md", "---\ntitle: Task w1\nstatus: Ideas\n---\n")
+        let step = SaveStep()
+        let model = BoardModel(disk: BoardDisk(root: board.root, newID: { step.makeID($0) }))
+        await model.start()
+        try #require(model.page == .project("home"))
+        let before = Set(model.tasks.keys)
+        try #require(before.count == 4)
+        model.filter = filter
+        step.action = { [unowned model] in
+            #expect(Set(model.tasks.keys) == before)
+            change(model)
+        }
+
+        await add("Call mom", by: way, to: model)
+        #expect(model.quickAdd == nil)
+        try #require(step.runs == 1)
+
+        let added = Set(model.tasks.keys).subtracting(before)
+        try #require(added.count == 1)
+        let key = try #require(added.first)
+        #expect(key.project == "home")
+        #expect(model.actionError == nil)
+        #expect(board.read("home/\(key.id).md").contains("Call mom"))
+        return (model, key)
+    }
+
+    @Test(
+        "T08-28 A new Task does not open when the person changes to a different Project during the save",
+        .timeLimit(.minutes(1)), arguments: AddWay.allCases, [nil, TaskKey(project: "work", id: "w1")]
+    )
+    func differentProjectDuringASave(way: AddWay, openTask: TaskKey?) async throws {
+        let (model, _) = try await addTask(by: way) {
+            $0.page = .project("work")
+            $0.openTask = openTask
+        }
+        #expect(model.page == .project("work"))
+        #expect(model.openTask == openTask)
+        #expect(titles(model) == [["Call mom", "Task t1", "Task t2", "Task t3"], [], []])
+    }
+
+    @Test(
+        "T08-28 A new Task opens when All Projects or its own Project shows at the end of the save",
+        .timeLimit(.minutes(1)), arguments: AddWay.allCases, [
+            [Page.all], [.project("home")], [.project("work"), .project("home")], [.project("work"), .all],
+        ]
+    )
+    func ownProjectOrAllProjectsDuringASave(way: AddWay, pages: [Page]) async throws {
+        let (model, key) = try await addTask(by: way) { model in
+            for page in pages { model.page = page }
+        }
+        #expect(model.page == pages.last)
+        #expect(model.openTask == key)
+        #expect(titles(model) == [["Call mom", "Task t1", "Task t2", "Task t3"], [], []])
+    }
+
+    @Test(
+        "T08-29 A new Task that the filter hides clears the filter, and its card shows",
+        .timeLimit(.minutes(1)), arguments: AddWay.allCases, [
+            BoardFilter(search: "milk"),
+            BoardFilter(priority: .high),
+            BoardFilter(tag: "Shop"),
+            BoardFilter(search: "mom", priority: .high),
+            BoardFilter(search: "mom", priority: Priority.none, tag: "Shop"),
+            BoardFilter(search: "milk", priority: .high, tag: "Shop"),
+        ]
+    )
+    func hiddenTaskClearsTheFilter(way: AddWay, filter: BoardFilter) async throws {
+        let (model, key) = try await addTask(by: way, filter: filter)
+        #expect(model.filter == BoardFilter())
+        #expect(model.openTask == key)
+        #expect(titles(model) == [["Call mom", "Task t1", "Task t2", "Task t3"], [], []])
+    }
+
+    @Test(
+        "T08-29 A new Task that the filter hides clears the filter on All Projects too",
+        .timeLimit(.minutes(1)), arguments: AddWay.allCases
+    )
+    func hiddenTaskClearsTheFilterOnAllProjects(way: AddWay) async throws {
+        let (model, key) = try await addTask(by: way, filter: BoardFilter(search: "milk")) { $0.page = .all }
+        #expect(model.filter == BoardFilter())
+        #expect(model.sections().first { $0.id == "home" }?.tasks.contains { $0.id == key.id } == true)
+    }
+
+    @Test(
+        "T08-29 A new Task that matches keeps the filter exactly",
+        .timeLimit(.minutes(1)), arguments: AddWay.allCases, [
+            BoardFilter(search: "MOM"),
+            BoardFilter(search: " call \n"),
+            BoardFilter(search: "mom", priority: Priority.none),
+        ]
+    )
+    func matchingTaskKeepsTheFilter(way: AddWay, filter: BoardFilter) async throws {
+        let (model, key) = try await addTask(by: way, filter: filter)
+        #expect(model.filter == filter)
+        #expect(model.openTask == key)
+        #expect(titles(model) == [["Call mom"], [], []])
+    }
+
+    @Test(
+        "T08-29 The filter stays when the person changes to a different Project during the save",
+        .timeLimit(.minutes(1)), arguments: AddWay.allCases
+    )
+    func differentProjectKeepsTheFilter(way: AddWay) async throws {
+        let filter = BoardFilter(search: "w1")
+        let (model, _) = try await addTask(by: way, filter: filter) { $0.page = .project("work") }
+        #expect(model.filter == filter)
+        #expect(model.openTask == nil)
+        #expect(titles(model, in: "work") == [["Task w1"], []])
+    }
+
+    @Test("T08-29 A failed save keeps the filter", arguments: AddWay.allCases)
+    func failedSaveKeepsTheFilter(way: AddWay) async throws {
+        let model = try await makeModel(board)
+        let filter = BoardFilter(search: "t2", priority: Priority.none)
+        model.filter = filter
+        board.setPermissions(0o500, of: "home")
+        defer { board.setPermissions(0o755, of: "home") }
+        await add("Call mom", by: way, to: model)
+        try #require((model.actionError ?? model.quickAdd?.error) != nil)
+        #expect(model.filter == filter)
+        #expect(titles(model) == [["Task t2"], [], []])
+    }
+
+    @Test("T08-29 A blank title keeps the filter", arguments: AddWay.allCases, ["", "  "])
+    func blankTitleKeepsTheFilter(way: AddWay, title: String) async throws {
+        let model = try await makeModel(board)
+        let filter = BoardFilter(search: "t2", tag: "Shop")
+        model.filter = filter
+        await add(title, by: way, to: model)
+        #expect(model.filter == filter)
+        #expect(model.tasks.count == 3)
     }
 
     @Test("T03-32 Quick add before the start is not ready and changes nothing")

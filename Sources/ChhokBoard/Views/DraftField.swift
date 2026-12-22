@@ -16,6 +16,7 @@ struct DraftField: View {
             .font(.ui(14))
             .foregroundStyle(Color.ink)
             .focused(isFocused)
+            .accessibilityLabel(name)
             .onChange(of: focusRequest, initial: true) {
                 placeCursor()
                 isFocused.wrappedValue = true
