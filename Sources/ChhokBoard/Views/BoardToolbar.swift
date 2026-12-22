@@ -1,17 +1,28 @@
 import ChhokBoardKit
 import SwiftUI
 
+nonisolated private enum ToolbarForm {
+    case wide, compact, titleRow, threeRows
+
+    var isCompact: Bool { self != .wide }
+    var searchWidth: Double { self == .wide ? 184 : 104 }
+}
+
 struct BoardToolbar: View {
     var newTask: (() -> Void)?
 
     @Environment(BoardModel.self) private var model
     @State private var width = Double.infinity
+    @State private var titleWidth = 0.0
+    @State private var wideControlsWidth = 0.0
+    @State private var compactControlsWidth = 0.0
 
     var body: some View {
         content
             .padding(.horizontal, Space.xxl)
             .padding(.vertical, Space.md)
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 64)
+            .background { measures }
             .overlay(alignment: .bottom) { Color.hairline.frame(height: 1) }
             .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
             .accessibilityElement(children: .contain)
@@ -19,62 +30,103 @@ struct BoardToolbar: View {
     }
 
     private var content: some View {
-        ToolbarLayout(isNarrow: width < 600, searchWidth: isCompact ? 104 : 184, gap: Space.sm) {
+        ToolbarLayout(form: form, gap: Space.sm) {
             ToolbarTitle()
+                .accessibilitySortPriority(4)
             search
-            HStack(spacing: Space.sm) { filters }
-            HStack(spacing: Space.sm) { buttons }
+                .accessibilitySortPriority(3)
+            filters(in: form)
+            buttons(in: form)
         }
     }
 
-    private var isCompact: Bool { width < 800 }
+    private var form: ToolbarForm {
+        let space = width - 2 * Space.xxl
+        let wideTitle = space - ToolbarForm.wide.searchWidth - wideControlsWidth - 2 * Space.sm
+        let compactSpace = space - ToolbarForm.compact.searchWidth - compactControlsWidth - Space.sm
+        if width >= 800, wideTitle >= min(titleWidth, 176) { return .wide }
+        if width >= 600, compactSpace - Space.sm >= min(titleWidth, 140) { return .compact }
+        return compactSpace >= 0 ? .titleRow : .threeRows
+    }
+
+    private var measures: some View {
+        ZStack {
+            ToolbarTitle()
+                .fixedSize()
+                .onGeometryChange(for: Double.self) { $0.size.width } action: { titleWidth = $0 }
+            controls(in: .wide)
+                .onGeometryChange(for: Double.self) { $0.size.width } action: { wideControlsWidth = $0 }
+            controls(in: .compact)
+                .onGeometryChange(for: Double.self) { $0.size.width } action: { compactControlsWidth = $0 }
+        }
+        .hidden()
+        .disabled(true)
+        .accessibilityHidden(true)
+    }
+
+    private func controls(in form: ToolbarForm) -> some View {
+        HStack(spacing: Space.sm) {
+            filters(in: form)
+            buttons(in: form)
+        }
+        .fixedSize()
+    }
 
     private var search: some View {
         @Bindable var model = model
         return SearchField(text: $model.filter.search)
     }
 
-    @ViewBuilder private var filters: some View {
+    private func filters(in form: ToolbarForm) -> some View {
         @Bindable var model = model
-        FilterMenu(
-            name: "Filter by priority",
-            all: "All priorities",
-            options: Priority.allCases,
-            maxLabelWidth: 120,
-            selection: $model.filter.priority
-        ) {
-            $0 == Priority.none ? "No priority" : $0.rawValue.capitalized
+        return HStack(spacing: Space.sm) {
+            Group {
+                FilterMenu(
+                    name: "Filter by priority",
+                    all: "All priorities",
+                    options: Priority.allCases,
+                    maxLabelWidth: 120,
+                    selection: $model.filter.priority
+                ) {
+                    $0 == Priority.none ? "No priority" : $0.rawValue.capitalized
+                }
+                FilterMenu(
+                    name: "Filter by tag",
+                    all: "All tags",
+                    options: model.allTags,
+                    maxLabelWidth: form.isCompact ? 88 : 160,
+                    selection: $model.filter.tag
+                ) { $0 }
+            }
+            .accessibilitySortPriority(form == .threeRows ? 1 : 2)
         }
-        FilterMenu(
-            name: "Filter by tag",
-            all: "All tags",
-            options: model.allTags,
-            maxLabelWidth: isCompact ? 88 : 160,
-            selection: $model.filter.tag
-        ) { $0 }
     }
 
-    @ViewBuilder private var buttons: some View {
-        AppearanceButton()
-        Button {
-            newTask?()
-        } label: {
-            HStack(spacing: Space.sm) {
-                ToolbarSymbol("plus")
-                if !isCompact { Text("New task").fixedSize() }
+    private func buttons(in form: ToolbarForm) -> some View {
+        HStack(spacing: Space.sm) {
+            Group {
+                AppearanceButton()
+                Button {
+                    newTask?()
+                } label: {
+                    HStack(spacing: Space.sm) {
+                        ToolbarSymbol("plus")
+                        if !form.isCompact { Text("New task").fixedSize() }
+                    }
+                }
+                .buttonStyle(AccentButtonStyle(isSquare: form.isCompact))
+                .focusRing(radius: 8)
+                .disabled(newTask == nil)
+                .help("New task")
+                .accessibilityLabel("New task")
             }
+            .accessibilitySortPriority(form == .threeRows ? 2 : 1)
         }
-        .buttonStyle(AccentButtonStyle(isSquare: isCompact))
-        .focusRing(radius: 8)
-        .disabled(newTask == nil)
-        .help("New task")
-        .accessibilityLabel("New task")
     }
 }
 
 private struct ToolbarLayout: Layout {
-    let isNarrow: Bool
-    let searchWidth: Double
+    let form: ToolbarForm
     let gap: Double
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -103,13 +155,13 @@ private struct ToolbarLayout: Layout {
             CGRect(x: x, y: y + (row - size.height) / 2, width: max(0, width), height: size.height)
         }
 
-        if !isNarrow {
+        if form == .wide || form == .compact {
             let row = max(title.height, height)
             let filtersX = buttonsX - gap - filters.width
-            let searchX = filtersX - gap - searchWidth
+            let searchX = filtersX - gap - form.searchWidth
             return [
                 frame(0, 0, searchX - gap, title, in: row),
-                frame(searchX, 0, searchWidth, search, in: row),
+                frame(searchX, 0, form.searchWidth, search, in: row),
                 frame(filtersX, 0, filters.width, filters, in: row),
                 frame(buttonsX, 0, buttons.width, buttons, in: row),
             ]
@@ -117,7 +169,7 @@ private struct ToolbarLayout: Layout {
 
         let top = title.height + gap
         let filtersX = buttonsX - gap - filters.width
-        let isOneRow = filtersX - gap >= searchWidth
+        let isOneRow = form == .titleRow
         return [
             frame(0, 0, width, title, in: title.height),
             frame(0, top, (isOneRow ? filtersX : buttonsX) - gap, search, in: height),
@@ -236,6 +288,7 @@ private struct FilterMenu<Option: Hashable>: View {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(Color.muted)
+                    .accessibilityHidden(true)
             }
         }
         .menuStyle(.button)

@@ -46,6 +46,8 @@ enum Snapshot {
             model.page = .all
         case "filter":
             model.filter = BoardFilter(search: "file", priority: .high, tag: "Files")
+        case "narrow-tag":
+            model.filter.tag = model.allTags.first
         case "no-result":
             model.page = .all
             model.filter.search = "no such task"

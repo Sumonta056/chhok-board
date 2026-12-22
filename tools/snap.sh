@@ -72,6 +72,14 @@ long() {
   shoot "$scene" "$root" false "$width"
 }
 
+tag() {
+  local scene="$1" width="$2" root="$work/$1"
+  mkdir -p "$root/website-relaunch"
+  printf -- '---\nname: Website relaunch\nicon: book\nrepository: ~/Projects/site\n---\n' > "$root/website-relaunch/project.md"
+  printf -- '---\ntitle: Collect the answers\nstatus: To Do\ntags: [customer-feedback-round-2]\n---\n' > "$root/website-relaunch/a2b3.md"
+  shoot "$scene" "$root" false "$width"
+}
+
 scene() {
   case "$1" in
     board|edge) fixture "$1" ;;
@@ -81,6 +89,7 @@ scene() {
     projects) sidebar projects true 30 ;;
     projects-collapsed) sidebar projects-collapsed false 30 ;;
     all|filter|no-result) view "$1" ;;
+    narrow-tag) tag narrow-tag 872 ;;
     narrow)
       view narrow-800 792
       view narrow-600 632
@@ -92,5 +101,5 @@ scene() {
   esac
 }
 
-[ $# -gt 0 ] || set -- board edge empty error sidebar projects projects-collapsed all filter no-result narrow
+[ $# -gt 0 ] || set -- board edge empty error sidebar projects projects-collapsed all filter no-result narrow narrow-tag
 for name in "$@"; do scene "$name"; done
