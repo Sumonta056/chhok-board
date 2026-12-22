@@ -83,6 +83,22 @@ import Testing
         #expect(!BoardFilter(search: "  milk ").matches(task("Call mom")))
     }
 
+    @Test("T08-24 A line break at an end of the search text does not count", arguments: [
+        "milk\n", "\nmilk", "milk\r\n", "\r\nmilk", " \n milk \n ",
+    ])
+    func lineBreakAroundTheSearch(search: String) {
+        #expect(BoardFilter(search: search).matches(task("Milk")))
+        #expect(BoardFilter(search: search).matches(task("A", description: "Buy milk today")))
+        #expect(BoardFilter(search: search).matches(task("A", tags: ["Milk"])))
+        #expect(!BoardFilter(search: search).matches(task("Call mom", description: "First\nSecond")))
+    }
+
+    @Test("T08-24 A search with only line breaks matches each Task", arguments: ["\n", "\r\n", "\n\n", " \n "])
+    func searchWithOnlyLineBreaks(search: String) {
+        #expect(BoardFilter(search: search).matches(task("Milk")))
+        #expect(BoardFilter(search: search).matches(task("Call mom", tags: ["Family"], priority: .high)))
+    }
+
     @Test("T08-04 A Task matches only when the text, the Priority and the Tag match")
     func allPartsMustMatch() {
         let filter = BoardFilter(search: "milk", priority: .high, tag: "Shop")
@@ -253,6 +269,16 @@ import Testing
         model.filter.tag = try #require(model.allTags.first)
         #expect(cards(model) == [["a1", "b2"], [], []])
         #expect(rows(model).count == 3)
+    }
+
+    @Test("T08-07 The entry is the spelling that sorts first by character value")
+    func entryIsTheFirstSpelling() async throws {
+        project("home", name: "Home")
+        let upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".map { "\($0)UG" }
+        task("home/a1", tags: upper.map { $0.lowercased() }.joined(separator: ", "))
+        task("home/b2", tags: upper.map { $0.capitalized }.joined(separator: ", "))
+        task("home/c3", tags: upper.joined(separator: ", "))
+        #expect(try await started().allTags == upper)
     }
 
     @Test("T08-07 The list has the Tags of all Projects and Statuses in alphabetical order, also with a filter")
