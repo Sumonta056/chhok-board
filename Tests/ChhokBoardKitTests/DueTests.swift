@@ -160,4 +160,39 @@ import Testing
         second.checklist[0].done = true
         #expect(first != second)
     }
+
+    @Test("T01-56 A date with a sign, an extra dash, other digits or one digit is refused", arguments: [
+        "+026-12-25", "2026-+1-25", "2026-12-25-", "-2026-12-25", "2026--12-25",
+        "২০২৬-১২-২৫", "2026-2-5",
+    ])
+    func refusesUnusualDays(_ text: String) {
+        #expect(Day(text) == nil)
+    }
+
+    @Test("T01-57 A time with a sign, an extra colon, other digits or a wrong number of digits is refused", arguments: [
+        "+9:05", "-0:30", "09:+5", "09:05:", ":09:05", "০৯:০৫", "9:5", "009:05",
+    ])
+    func refusesUnusualTimes(_ text: String) {
+        #expect(ClockTime(text) == nil)
+    }
+
+    @Test("T01-58 A day from a date is Gregorian for each calendar of the Mac", arguments: [
+        Calendar.Identifier.buddhist, .japanese, .islamicUmmAlQura,
+    ])
+    func dayIsAlwaysGregorian(_ identifier: Calendar.Identifier) throws {
+        var calendar = Calendar(identifier: identifier)
+        calendar.timeZone = try #require(TimeZone(identifier: "Asia/Dhaka"))
+        let date = try Date("2026-12-21T20:00:00Z", strategy: .iso8601)
+        #expect(Day(date, calendar: calendar).text == "2026-12-22")
+    }
+
+    @Test("T01-59 A new ID is not equal to a used ID with capital letters", .timeLimit(.minutes(1)))
+    func newIDIgnoresCase() {
+        let letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".map(String.init)
+        let pairs = letters.flatMap { letter in (0...9).map { "\(letter)\($0)" } }
+        let used = Set(pairs.flatMap { first in pairs.map { first + $0 } })
+        #expect(used.count == 67_600)
+        let id = BoardTask.newID(avoiding: used)
+        #expect(id.wholeMatch(of: /[a-z][0-9][a-z][0-9][a-z][0-9]/) != nil)
+    }
 }
