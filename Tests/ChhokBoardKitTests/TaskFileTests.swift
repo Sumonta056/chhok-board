@@ -581,4 +581,104 @@ struct TaskChange: Sendable, CustomTestStringConvertible {
         #expect(lines(written).filter { $0.hasPrefix("status:") } == ["status: Ideas"])
         #expect(lines(written).filter { !$0.hasPrefix("status:") } == lines(source.replacingOccurrences(of: "title: A", with: "title: \(title)")))
     }
+
+    @Test("T01-125 A Task with escapes from an Agent loads, and a save keeps its lines")
+    func readsEscapesFromAnAgent() throws {
+        let source = #"""
+        ---
+        id: k7m2
+        title: "\u099b\u0995 \u2014 \ud83d\ude00"
+        status: "To\u0020Do"
+        tags: ["\u0995", "a\/b"]
+        checklist:
+          - "[x] caf\u00E9"
+          - "[ ] \u0995 \u2014 \U0001F600"
+          - "\u005bx] Three"
+        owner: "\u0995"
+        ---
+
+        """#
+        var task = try decode(source)
+        #expect(task.title == "ছক — 😀")
+        #expect(task.status == "To Do")
+        #expect(task.tags == ["ক", "a/b"])
+        #expect(task.checklist == [
+            ChecklistItem(text: "caf\u{E9}", done: true),
+            ChecklistItem(text: "ক — 😀", done: false),
+            ChecklistItem(text: "Three", done: true),
+        ])
+        #expect(bytes(try TaskFile.encode(task, over: source)) == bytes(source))
+        task.priority = .high
+        let written = try TaskFile.encode(task, over: source)
+        #expect(lines(written).filter { $0 != "priority: high" } == lines(source))
+        try #require(task.checklist.count == 3)
+        task.checklist[1].done = true
+        #expect(try decode(TaskFile.encode(task, over: source)) == task)
+    }
+
+    @Test("T01-126 A Checklist Item in quotes that cannot be read is refused and not written over", arguments: brokenQuotes)
+    func refusesBrokenQuotesInTheChecklist(_ entry: String) {
+        expectRefusal("checklist", "\n  - One\n  - \(entry)")
+    }
+
+    @Test("T01-126 A Tag or a title in quotes that cannot be read is refused and not written over", arguments: brokenQuotes)
+    func refusesBrokenQuotesInOtherKeys(_ entry: String) {
+        expectRefusal("tags", "\n  - One\n  - \(entry)")
+        expectRefusal("title", entry)
+    }
+
+    @Test("T01-127 A Checklist Item with keys on one line is refused and not written over", arguments: [
+        "{text: One, done: true}", "{ text: One }", "{}", "{text: One, done: true} # note", "{text: One",
+    ])
+    func refusesKeysOnOneLine(_ entry: String) {
+        expectRefusal("checklist", "\n  - \(entry)")
+        expectRefusal("checklist", "\n  - \"[ ] One\"\n  - \(entry)\n  - Two")
+    }
+
+    @Test("T01-127 A brace in quotes or inside a Checklist Item is plain text", arguments: [
+        ("\"{text: One}\"", "{text: One}"), ("'{a}'", "{a}"), ("One {a}", "One {a}"), ("[ ] {a: b}", "{a: b}"),
+    ])
+    func readsABraceAsText(_ entry: String, _ expected: String) throws {
+        #expect(try decode(header: "checklist:\n  - \(entry)").checklist == [ChecklistItem(text: expected, done: false)])
+    }
+
+    @Test("T01-128 A number sign in a Checklist Item stays after a tick of another item")
+    func keepsANumberSignInAnItem() throws {
+        let source = "---\ntitle: A\nstatus: To Do\nchecklist:\n  - [ ] Fix bug #12 now\n  - [x] Fix bug #13\n  - Two # note\n---\n"
+        var task = try decode(source)
+        #expect(task.checklist == [
+            ChecklistItem(text: "Fix bug #12 now", done: false),
+            ChecklistItem(text: "Fix bug #13", done: true),
+            ChecklistItem(text: "Two", done: false),
+        ])
+        #expect(try TaskFile.encode(task, over: source) == source)
+        try #require(task.checklist.count == 3)
+        task.checklist[2].done = true
+        let again = try decode(TaskFile.encode(task, over: source))
+        #expect(again.checklist == task.checklist)
+        #expect(again.checklist.first?.text == "Fix bug #12 now")
+    }
+
+    private func expectRefusal(_ key: String, _ value: String, sourceLocation: SourceLocation = #_sourceLocation) {
+        let others = ["title: A", "status: To Do"].filter { !$0.hasPrefix(key) }
+        let text = "---\n" + (others + ["\(key): \(value)"]).joined(separator: "\n") + "\n---\n"
+        #expect(sourceLocation: sourceLocation) { try decode(text) } throws: { isBadValue($0, of: key) }
+        let task = BoardTask(id: "k7m2", title: "New", status: "Done")
+        #expect(sourceLocation: sourceLocation) { try TaskFile.encode(task, over: text) } throws: { isBadValue($0, of: key) }
+    }
+
+    @Test("An empty ID line stays at a save", arguments: ["id:", "id: \"\"", "id: # note"])
+    func keepsAnEmptyID(_ line: String) throws {
+        let source = small.replacingOccurrences(of: "id: k7m2", with: line)
+        var task = try decode(source)
+        #expect(try TaskFile.encode(task, over: source) == source)
+        task.title = "B"
+        #expect(try TaskFile.encode(task, over: source) == source.replacingOccurrences(of: "title: A", with: "title: B"))
+    }
+
+    @Test("A title with text after the closing quote and Tags in two levels are refused")
+    func refusesTextThatWouldBeLost() {
+        expectRefusal("title", "\"A\" b")
+        expectRefusal("tags", "\n  - a\n    - b")
+    }
 }

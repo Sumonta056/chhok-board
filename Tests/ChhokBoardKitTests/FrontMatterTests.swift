@@ -362,4 +362,126 @@ import Testing
         #expect(bytes(matter.text) == bytes(expected))
         #expect(try FrontMatter(text: matter.text).body == "Body\n")
     }
+
+    @Test("A body that starts with an empty line is the same after write and read", arguments: [
+        ("---\ntitle: A\n---\nOld\n", "---\ntitle: A\n---\n\n\nNew\n"),
+        ("---\r\ntitle: A\r\n---\r\nOld\r\n", "---\r\ntitle: A\r\n---\r\n\r\n\r\nNew\r\n"),
+    ])
+    func keepsAnEmptyLineAtTheStartOfTheBody(_ text: String, _ expected: String) throws {
+        var matter = try FrontMatter(text: text)
+        matter.body = "\nNew\n"
+        #expect(bytes(matter.text) == bytes(expected))
+        #expect(try FrontMatter(text: matter.text).body == "\nNew\n")
+    }
+
+    @Test("A changed line keeps its own line end", arguments: [("\n", "\r\n"), ("\r\n", "\n")])
+    func aChangedLineKeepsItsLineEnd(_ first: String, _ own: String) throws {
+        let text = "---" + first + "title: Old" + own + "owner: me" + first + "---" + first
+        var matter = try FrontMatter(text: text)
+        matter.set("title", to: .scalar("New"))
+        #expect(bytes(matter.text) == bytes(text.replacingOccurrences(of: "Old", with: "New")))
+    }
+
+    @Test("A number sign in text of many lines is not a comment that stays", arguments: ["|", ">", "|-", ">+"])
+    func replacesTextWithANumberSign(_ style: String) throws {
+        let text = "---\nnote: \(style)\n  One\n  # two\n  Three\n  # four\n# comment\ntitle: A\n---\n"
+        var matter = try FrontMatter(text: text)
+        #expect(matter["note"] == .scalar("\(style)\n  One\n  # two\n  Three\n  # four"))
+        matter.set("note", to: .scalar("New"))
+        #expect(matter.text == "---\nnote: New\n# comment\ntitle: A\n---\n")
+    }
+
+    @Test("Text after a closing quote is not cut off", arguments: ["\"A\" b", "'A' b", "\"A\"b", "\"A\"# b"])
+    func keepsTextAfterAClosingQuote(_ written: String) throws {
+        #expect(try FrontMatter(text: "---\ntitle: \(written)\n---\n")["title"] == .scalar(written))
+    }
+
+    @Test("A list inside a list is not a flat list", arguments: [
+        "\n  - a\n    - b", "\n  - a\n  -\n    - b", "\n- a\n  - b", "\n    - a\n  - b",
+    ])
+    func refusesAListInAList(_ list: String) throws {
+        let text = "---\ntags:\(list)\ntitle: Old\n---\n"
+        var matter = try FrontMatter(text: text)
+        #expect(matter["tags"] == .scalar(list))
+        matter.set("title", to: .scalar("New"))
+        #expect(matter.text == text.replacingOccurrences(of: "Old", with: "New"))
+    }
+
+    @Test("A comment with an indent below a removed key does not become text of the key above it")
+    func keepsACommentBelowARemovedKey() throws {
+        var matter = try FrontMatter(text: "---\nnote: |\n  One\ntags:\n  - x\n  # two\ntitle: A\n---\n")
+        matter.set("tags", to: nil)
+        #expect(matter.text == "---\nnote: |\n  One\n# two\ntitle: A\n---\n")
+        #expect(try FrontMatter(text: matter.text)["note"] == .scalar("|\n  One"))
+    }
+
+    @Test("T01-125 Escapes in double quotes are read as a value, in an inline list and in a block list", arguments: [
+        (#"\0"#, "\0"), (#"\a"#, "\u{7}"), (#"\b"#, "\u{8}"), (#"\t"#, "\t"), (#"\n"#, "\n"), (#"\v"#, "\u{B}"),
+        (#"\f"#, "\u{C}"), (#"\r"#, "\r"), (#"\e"#, "\u{1B}"), (#"\""#, "\""), (#"\/"#, "/"), (#"\\"#, "\\"),
+        (#"\N"#, "\u{85}"), (#"\_"#, "\u{A0}"), (#"\L"#, "\u{2028}"), (#"\P"#, "\u{2029}"), (#"\ "#, " "),
+        (#"\xE9"#, "\u{E9}"), (#"\xe9"#, "\u{E9}"), (#"\x41"#, "A"), (#"\u0995"#, "ক"), (#"\u2014"#, "—"),
+        (#"\u00E9"#, "\u{E9}"), (#"cafe\u0301"#, "cafe\u{301}"), (#"\uFFFF"#, "\u{FFFF}"),
+        (#"\ud83d\ude00"#, "😀"), (#"\uD83D\uDE00"#, "😀"), (#"\uDBFF\uDFFF"#, "\u{10FFFF}"),
+        (#"\U0001F600"#, "😀"), (#"\U0001f600"#, "😀"), (#"\U0010FFFF"#, "\u{10FFFF}"),
+        (#"\u09950"#, "ক0"), (#"\x411"#, "A1"), (#"\\u0995"#, "\\u0995"), (#"\\\u0995"#, "\\ক"),
+        (#"\u0022, \u005D # \u005C"#, "\", ] # \\"), (#"\u099b\u0995 \u2014 \ud83d\ude00!"#, "ছক — 😀!"),
+    ])
+    func readsEscapes(_ written: String, _ expected: String) throws {
+        let quoted = "\"<\(written)>\""
+        let value = "<\(expected)>"
+        let text = "---\na: \(quoted) # note\nb: [\(quoted), x] # note\nc:\n  - \(quoted) # note\n  - x\ntitle: Old\n---\n"
+        var matter = try FrontMatter(text: text)
+        #expect(matter["b"] == .list([value, "x"]))
+        #expect(matter["c"] == .list([value, "x"]))
+        guard case .scalar(let found) = matter["a"] else { return #expect(Bool(false), "No text for a") }
+        #expect(bytes(found) == bytes(value))
+        matter.set("title", to: .scalar("New"))
+        #expect(bytes(matter.text) == bytes(text.replacingOccurrences(of: "Old", with: "New")))
+    }
+
+    @Test("T01-125 A backslash in single quotes or without quotes is plain text", arguments: [#"'\u0995 \q'"#, #"\u0995 \q"#])
+    func keepsABackslashWithoutDoubleQuotes(_ written: String) throws {
+        let matter = try FrontMatter(text: "---\na: \(written)\nb: [\(written)]\nc:\n  - \(written)\n---\n")
+        #expect(matter["a"] == .scalar(#"\u0995 \q"#))
+        #expect(matter["b"] == .list([#"\u0995 \q"#]))
+        #expect(matter["c"] == .list([#"\u0995 \q"#]))
+    }
+
+    @Test("T01-126 A block list with an entry in quotes that cannot be read is not a list", arguments: brokenQuotes)
+    func givesNoListForBrokenQuotes(_ entry: String) throws {
+        let text = "---\nlinks:\n  - One\n  - \(entry)\ntitle: Old\n---\n"
+        var matter = try FrontMatter(text: text)
+        #expect(matter["links"] == .scalar("\n  - One\n  - \(entry)"))
+        matter.set("title", to: .scalar("New"))
+        #expect(bytes(matter.text) == bytes(text.replacingOccurrences(of: "Old", with: "New")))
+    }
+
+    @Test("T01-128 A block list entry that starts with a bracket is plain text", arguments: [
+        "[ ] Fix bug #12 now", "[x] Fix bug #12 now", "[ ] One # two", "[ ] # two", "[a, b] # two", "[ ]", "[x", "[ ] \"One\" # two",
+    ])
+    func keepsTheTextAfterABracket(_ entry: String) throws {
+        let matter = try FrontMatter(text: "---\nlist:\n  - \(entry)\n  - Two\ntitle: A\n---\n")
+        #expect(matter["list"] == .list([entry, "Two"]))
+    }
+
+    @Test("T01-51 T01-95 T01-128 A comment after another block list entry is not part of it", arguments: [
+        ("One # two", "One"), ("One [ ] # two", "One [ ]"), ("\"[ ] One # two\" # three", "[ ] One # two"),
+        ("'[ ] One # two' # three", "[ ] One # two"), ("*One* # two", "*One*"), ("&One # two", "&One"), ("C# #", "C#"),
+    ])
+    func readsABlockListEntryBeforeAComment(_ entry: String, _ expected: String) throws {
+        let matter = try FrontMatter(text: "---\nlist:\n  - \(entry)\n  - Two\n---\n")
+        #expect(matter["list"] == .list([expected, "Two"]))
+    }
+
+    @Test("T01-128 An entry that starts with a star or an ampersand is plain text", arguments: ["*", "&", "*One*", "&One two", "* One"])
+    func readsStarsAsText(_ entry: String) throws {
+        #expect(try FrontMatter(text: "---\nlist:\n  - \(entry)\n---\n")["list"] == .list([entry]))
+    }
 }
+
+let brokenQuotes = [
+    #""One \q""#, #""\'""#, #""\x4""#, #""\xG1""#, #""\x+1""#, #""\u099""#, #""\u099G""#, #""\u+995""#, #""\u-001""#,
+    #""\U0001F60""#, #""\U00110000""#, #""\U0000D83D""#, #""\UFFFFFFFF""#,
+    #""\ud83d""#, #""\ud83d One""#, #""\ude00""#, #""\ude00\ud83d""#, #""\ud83d\u0995""#, #""\ud83d\ud83d""#, #""\ud83d\n""#, #""\ud83d\ude0""#,
+    #""One"#, "\"", #""One\"#, #""One\""#, "'One", "'", "'One''", #""One" two"#, #""One"two"#, "\"One\"# two", "'One' two", #""One" "two""#,
+]

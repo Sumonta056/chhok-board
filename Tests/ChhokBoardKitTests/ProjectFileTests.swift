@@ -727,4 +727,34 @@ struct ProjectChange: Sendable, CustomTestStringConvertible {
         #expect(project.status(named: "In Progress")?.color == .amber)
         for name in ["in progress", "IN PROGRESS", " In Progress", "Gone", ""] { #expect(project.status(named: name) == nil) }
     }
+
+    @Test("T01-125 A Project with escapes from an Agent loads, and a save keeps its lines")
+    func readsEscapesFromAnAgent() throws {
+        let source = #"""
+        ---
+        name: "\u099b\u0995 \u2014 A"
+        statuses:
+          - "\u0995 | blue"
+          - "Done \ud83d\ude00 | green | closed"
+        ---
+
+        """#
+        var project = try decode(source)
+        #expect(project.name == "ছক — A")
+        #expect(statuses(project) == ["ক | blue", "Done 😀 | green | closed"])
+        #expect(try ProjectFile.encode(project, over: source) == source)
+        project.icon = "server"
+        #expect(lines(try ProjectFile.encode(project, over: source)).filter { $0 != "icon: server" } == lines(source))
+        project.setColor(.pink, for: "ক")
+        #expect(statuses(try decode(ProjectFile.encode(project, over: source))) == ["ক | pink", "Done 😀 | green | closed"])
+    }
+
+    @Test("T01-126 A Status in quotes that cannot be read is refused and not written over", arguments: [
+        #""Later \q | red""#, #""\ud83d | red""#, #""Later | red"#, "'Later | red", #""Later" | red"#, "'Later' | red",
+    ])
+    func refusesBrokenQuotesInAStatus(_ entry: String) {
+        let text = file(["To Do | blue", entry, "Done | green | closed"])
+        #expect { try decode(text) } throws: { isBadStatuses($0) }
+        #expect { try ProjectFile.encode(BoardProject(id: "home", name: "New"), over: text) } throws: { isBadStatuses($0) }
+    }
 }
