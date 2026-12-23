@@ -343,7 +343,9 @@ private let edits = [
         try removeFile()
         let before = board.items()
         let mine = changed(base) { $0.order = order }
-        #expect(try await disk.save(mine, base: base, in: "home") == SaveOutcome(task: mine, conflict: nil))
+        let outcome = try await disk.save(mine, base: base, in: "home")
+        #expect(outcome.task == mine)
+        #expect(outcome.conflict == nil)
         #expect(board.items() == before)
     }
 

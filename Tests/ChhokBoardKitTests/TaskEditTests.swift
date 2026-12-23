@@ -457,4 +457,141 @@ private let original = "---\ntitle: Task t1\nstatus: To Do\norder: 1000\n---\n"
         await model.reload()
         #expect(cards(model) == [["t2", "t3"], [], ["t1"]])
     }
+
+    private func makeTaggedModel(_ tags: [String: String]) async throws -> BoardModel {
+        let model = try await makeModel(board)
+        for (id, tags) in tags {
+            board.write("home/\(id).md", "---\ntitle: Task \(id)\nstatus: To Do\ntags: [\(tags)]\norder: 1000\n---\n")
+        }
+        await model.reload()
+        model.filter.tag = "Bug"
+        return model
+    }
+
+    @Test("T04-65 The Tag filter stays during an edit, and after the save it is a Tag that a Task has, or all Tags",
+          arguments: [
+              ("", nil, nil), ("Bugs", nil, nil), ("Design", nil, nil), ("bug", nil, "bug"), ("Design, BUG", nil, "BUG"),
+              ("", "Bug", "Bug"), ("", "bug", "bug"), ("bug", "Bug", "Bug"),
+          ] as [(String, String?, String?)])
+    func tagFilterAfterAnEdit(_ text: String, _ other: String?, _ expected: String?) async throws {
+        let model = try await makeTaggedModel(["t1": "Bug", "t2": other ?? "Files"])
+        model.setTags(text, for: key)
+        #expect(model.filter.tag == "Bug")
+        try await expectSaved(model)
+        #expect(model.filter.tag == expected)
+        #expect(!cards(model)[0].isEmpty)
+    }
+
+    @Test("T04-65 Only the Tag of the filter goes away after the save")
+    func otherFiltersStay() async throws {
+        let model = try await makeTaggedModel(["t1": "Bug"])
+        model.filter = BoardFilter(search: "task", priority: Priority.none, tag: "Bug")
+        model.setTags("", for: key)
+        try await expectSaved(model)
+        #expect(model.filter == BoardFilter(search: "task", priority: Priority.none, tag: nil))
+        #expect(cards(model) == [["t1", "t2", "t3"], [], []])
+    }
+
+    @Test("T04-65 The Tag filter stays when the person types the Tag again before the save")
+    func tagIsTypedAgain() async throws {
+        let model = try await makeTaggedModel(["t1": "Bug"])
+        for text in ["Bu", "", "B", "Bug"] {
+            model.setTags(text, for: key)
+            #expect(model.filter.tag == "Bug")
+        }
+        try await expectSaved(model)
+        #expect(model.filter.tag == "Bug")
+    }
+
+    @Test("T04-65 The Tag filter stays after a reload with an unsaved edit, and goes away after the save")
+    func tagFilterDuringAReload() async throws {
+        let model = try await makeTaggedModel(["t1": "Bug"])
+        model.setTags("", for: key)
+        await model.reload()
+        #expect(model.hasUnsavedEdits)
+        #expect(model.filter.tag == "Bug")
+        try await expectSaved(model)
+        #expect(model.filter.tag == nil)
+    }
+
+    @Test("T04-65 The Tag filter stays after a failed save, and goes away after the next good save")
+    func tagFilterAfterAFailedSave() async throws {
+        let model = try await makeTaggedModel(["t1": "Bug"])
+        model.setTags("", for: key)
+        board.setPermissions(0o444, of: path)
+        await model.flush()
+        board.setPermissions(0o644, of: path)
+        try #require(model.saveError != nil)
+        #expect(model.filter.tag == "Bug")
+        try await expectSaved(model)
+        #expect(model.filter.tag == nil)
+    }
+
+    @Test("T04-66 A second start keeps the page, the open Task and an unsaved edit", arguments: [
+        Page.project("work"), .all,
+    ])
+    func secondStart(_ page: Page) async throws {
+        let model = try await makeModel(board)
+        board.write("work/project.md", "---\nname: Work\n---\n")
+        write("w1", status: "To Do", order: "1000", in: "work")
+        await model.reload()
+        try #require(model.projects.map(\.id) == ["home", "work"])
+        let open = TaskKey(project: "work", id: "w1")
+        model.page = page
+        model.openTask = open
+        model.setTitle("Mine", for: open)
+
+        await model.start()
+        #expect(model.isStarted)
+        #expect(model.page == page)
+        #expect(model.openTask == open)
+        #expect(model.tasks[open]?.title == "Mine")
+        try await expectSaved(model)
+        #expect(board.read("work/w1.md").contains("title: Mine\n"))
+    }
+
+    @Test("T04-67 After a reload and a save, a removed Task with only an unsaved position is not on the Board",
+          arguments: [1, 2])
+    func removedTaskWithAnUnsavedPosition(_ reloads: Int) async throws {
+        let model = try await makeModel(board)
+        let removed = TaskKey(project: "home", id: "d1")
+        write("d1", status: "Done", order: nil)
+        write("e1", status: "Done", order: nil)
+        await model.reload()
+        model.setStatus("Done", for: key)
+        try #require(model.tasks[removed]?.order != nil)
+        try FileManager.default.removeItem(at: board.root.appending(path: "home/d1.md"))
+        for _ in 1...reloads { await model.reload() }
+
+        await model.flush()
+        #expect(board.names(in: "home") == ["e1.md", "project.md", "t1.md", "t2.md", "t3.md"])
+        #expect(model.tasks[removed] == nil)
+        #expect(cards(model) == [["t2", "t3"], [], ["e1", "t1"]])
+        try await expectSaved(model)
+    }
+
+    @Test("T04-68 A deleted title comes back exactly, with all its spaces and line breaks", arguments: [
+        ("\"Task  t1 \"", "Task  t1 "), ("\" Task t1\"", " Task t1"), ("\"A\\nB\"", "A\nB"),
+        ("\"A\\n\\nB\\n\"", "A\n\nB\n"), ("\"A\\tB\"", "A\tB"),
+    ], [[], ["Task"], ["Task", "T"]])
+    func exactTitleComesBack(_ title: (line: String, value: String), _ letters: [String]) async throws {
+        let model = try await makeModel(board)
+        board.write(path, original.replacingOccurrences(of: "Task t1", with: title.line))
+        await model.reload()
+        try #require(model.tasks[key]?.title == title.value)
+        let before = board.items()
+        for text in letters { model.setTitle(text, for: key, first: title.value) }
+        model.setTitle("", for: key, first: title.value)
+        #expect(model.tasks[key]?.title == title.value)
+        try await expectSaved(model)
+        #expect(board.items() == before)
+
+        model.setTitle("T", for: key, first: title.value)
+        try await expectSaved(model)
+        try #require(board.read(path).contains("title: T\n"))
+        model.setTitle("", for: key, first: title.value)
+        #expect(model.tasks[key]?.title == title.value)
+        try await expectSaved(model)
+        #expect(model.tasks[key]?.title == title.value)
+    }
 }
