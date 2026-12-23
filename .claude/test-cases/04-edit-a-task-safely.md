@@ -8,7 +8,7 @@ Ticket: [04-edit-a-task-safely](../../docs/tickets/04-edit-a-task-safely.md)
 | T04-02 | auto | Both sides change the same field to different values | A conflict, and the disk value stays |
 | T04-03 | auto | Both sides make the same change | No conflict |
 | T04-04 | auto | Both sides change the position | No question. The position of the person wins |
-| T04-05 | auto | Each of the eight fields alone in a conflict | The correct field is reported |
+| T04-05 | auto | Each field except the position alone in a conflict | The correct field is reported |
 | T04-06 | auto | Conflict in two fields and a change in a third | Two fields reported, and the third change is saved |
 | T04-07 | auto | Save without a change | The file date does not change |
 | T04-08 | auto | Agent changes an unknown key during an edit | The key stays |
@@ -34,3 +34,7 @@ Ticket: [04-edit-a-task-safely](../../docs/tickets/04-edit-a-task-safely.md)
 | T04-28 | manual | Quit less than half a second after an edit | The edit is on disk |
 | T04-29 | manual | Quit while a save fails | The app asks, and Keep open keeps the text |
 | T04-30 | manual | Tab through all fields, and VoiceOver on them | Correct order, and each field has a name |
+| T04-31 | auto | The person changes the Due Date, and an Agent changes only the Reminder time | A conflict in the Due Date, and the disk value stays |
+| T04-32 | auto | Both sides change different entries of the checklist | A conflict in the checklist, and the disk value stays |
+| T04-33 | auto | All eight fields change on both sides | Seven fields reported in the sequence of `TaskField`, and the position of the person wins |
+| T04-34 | auto | An Agent changes a field, and the person changes it and then sets it back before the save | No conflict, and the change of the Agent stays |
