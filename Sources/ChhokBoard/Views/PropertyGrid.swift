@@ -224,7 +224,7 @@ private struct TagsField: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        LiveText(value: text(task), isFocused: isFocused) { new in
+        LiveText(value: text(task), isFocused: isFocused) { new, _ in
             model.setTags(new, for: key)
             return model.tasks[key].map(text)
         } content: { text in

@@ -96,8 +96,8 @@ private struct TitleField: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        LiveText(value: task.title, isFocused: isFocused) { text in
-            model.setTitle(text, for: key)
+        LiveText(value: task.title, isFocused: isFocused) { text, first in
+            model.setTitle(text, for: key, first: first)
             return model.tasks[key]?.title
         } content: { text in
             TextField("Title", text: text, axis: .vertical)
@@ -120,9 +120,8 @@ private struct DescriptionField: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        LiveText(value: task.description, isFocused: isFocused) { text in
-            let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
-            model.edit(key) { $0.description = lines.joined(separator: "\n") }
+        LiveText(value: task.description, isFocused: isFocused) { text, _ in
+            model.setDescription(text, for: key)
             return model.tasks[key]?.description
         } content: { text in
             TextEditor(text: text)

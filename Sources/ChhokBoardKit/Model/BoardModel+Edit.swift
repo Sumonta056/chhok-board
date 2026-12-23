@@ -24,10 +24,15 @@ extension BoardModel {
         startSaveTimer()
     }
 
-    public func setTitle(_ text: String, for key: TaskKey) {
-        let title = text.singleLine
-        guard !title.isEmpty else { return }
+    public func setTitle(_ text: String, for key: TaskKey, first: String? = nil) {
+        let title = [text, first ?? ""].map(\.singleLine).first { !$0.isEmpty }
+        guard let title else { return }
         edit(key) { $0.title = title }
+    }
+
+    public func setDescription(_ text: String, for key: TaskKey) {
+        let description = String(text.map { $0 == "\r\n" || $0 == "\r" ? "\n" : $0 })
+        edit(key) { $0.description = description }
     }
 
     public func setTags(_ text: String, for key: TaskKey) {
@@ -50,8 +55,18 @@ extension BoardModel {
 
     public func setStatus(_ name: String, for key: TaskKey) {
         guard let task = tasks[key], task.status != name, project(key.project)?.status(named: name) != nil else { return }
-        let orders = BoardOrder.place(key.id, before: nil, in: cards(in: name, of: key.project))
-        edit(key) { $0.status = name }
+        let column = cards(in: name, of: key.project)
+        var orders = BoardOrder.place(key.id, before: nil, in: column.filter { $0.id == key.id || $0.status == name })
+        var order = orders.removeValue(forKey: key.id) ?? task.order
+        let unknown = column.filter { $0.id != key.id && $0.status != name }
+        if let place = order, let last = unknown.compactMap(\.order).max(), place <= last {
+            let next = max(last + 1000, last.nextUp)
+            order = next.isFinite ? next : nil
+        }
+        edit(key) {
+            $0.status = name
+            $0.order = order
+        }
         for (id, order) in orders {
             edit(TaskKey(project: key.project, id: id)) { $0.order = order }
         }

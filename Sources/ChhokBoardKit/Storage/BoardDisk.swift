@@ -85,6 +85,8 @@ public actor BoardDisk {
         let file = try DiskItem.list(folder) {
             $0.lowercased().hasSuffix(".md") && $0.dropLast(3) == mine.id
         }.first
+        guard file != nil || TaskField.allCases.contains(where: { $0 != .order && !TaskMerge.same($0, mine, base) })
+        else { return SaveOutcome(task: mine, conflict: nil) }
         let text = try file?.text()
         let defaultStatus = (try? readProject(project, in: folder).statuses[0].name) ?? base.status
         let mineText = try TaskFile.encode(mine, over: text)
