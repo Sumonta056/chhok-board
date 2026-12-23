@@ -44,3 +44,11 @@ Ticket: [04-edit-a-task-safely](../../docs/tickets/04-edit-a-task-safely.md)
 | T04-38 | auto | One edit in a Task file that is read-only (mode 0444) | A save error, and the file does not change |
 | T04-39 | auto | Description with Windows line ends from the clipboard | The Task after the save is the same as after a reload |
 | T04-40 | auto | The Project folder is removed during an edit | A save error, no new folder, and the edit stays in memory |
+| T04-41 | auto | A save finds a conflict in a field that the person continues to type in | The disk value stays, and the last text of the person is in the conflict |
+| T04-42 | auto | Edits in two Tasks, and the file of one is broken | The other Task is saved |
+| T04-43 | auto | A save of one Task succeeds while the edit of another Task still cannot be saved | The save error stays |
+| T04-44 | auto | The person types without a pause for more than one second | The text is in the file at least each second |
+| T04-45 | auto | Edit of a Task that does not exist | Nothing changes, and no file is made |
+| T04-46 | auto | One edit with the default delay and no flush | The edit is in the file in less than one second |
+| T04-47 | manual | Type a word and a space in the title, wait one second, then type the next word | The space stays, and the cursor does not move |
+| T04-48 | auto | An Agent changes a field, and the person starts to change the same field during the save of a different field | A conflict, the disk value stays, and the text of the person is in the conflict |
