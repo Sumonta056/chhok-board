@@ -3,12 +3,14 @@ import Foundation
 import Testing
 
 @MainActor
-func makeModel(_ board: TemporaryBoard) async throws -> BoardModel {
+func makeModel(
+    _ board: TemporaryBoard, disk: BoardDisk? = nil, saveDelay: Duration = .seconds(60)
+) async throws -> BoardModel {
     board.write("home/project.md", "---\nname: Home\n---\n")
     for (id, order) in [("t1", 1000), ("t2", 2000), ("t3", 3000)] {
         board.write("home/\(id).md", "---\ntitle: Task \(id)\nstatus: To Do\norder: \(order)\n---\n")
     }
-    let model = BoardModel(disk: BoardDisk(root: board.root))
+    let model = BoardModel(disk: disk ?? BoardDisk(root: board.root), saveDelay: saveDelay)
     await model.start()
     try #require(model.loadError == nil)
     try #require(model.problems.isEmpty)
