@@ -68,3 +68,8 @@ Ticket: [04-edit-a-task-safely](../../docs/tickets/04-edit-a-task-safely.md)
 | T04-62 | auto | An Agent removes the file, and the save has no change or only a new position | The app does not make the file again |
 | T04-63 | auto | An Agent removes the Status line during an edit of a different field | The edit is saved, and the Task gets the first Status of the Project |
 | T04-64 | manual | Delete the title with Backspace in the panel, wait one second, then leave the field | The title from the start of the edit shows in the field, on the card and in the file |
+| T04-65 | auto | The person removes or changes a Tag that the filter uses, and no other Task has it | The filter stays while the person types. After the save it goes back to all Tags, or takes the new spelling of the Tag |
+| T04-66 | auto | The window opens again while the app runs | The page and the open Task stay |
+| T04-67 | auto | An Agent removes a file while only a new position is not saved, and the app reloads before the save | After the save the Task is not on the Board |
+| T04-68 | auto | The person deletes a title that has two spaces in a row or a line break in the file | The title comes back exactly, and the file does not change |
+| T04-69 | manual | Type with a Bangla keyboard in the title and the Description, then select a different Task or quit directly | No letter is lost, and the text is in the first Task |
