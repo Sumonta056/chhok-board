@@ -1,5 +1,15 @@
 import Foundation
 
+public struct TaskConflict: Equatable, Sendable {
+    public let key: TaskKey, mine: BoardTask, theirs: BoardTask, fields: [TaskField]
+    public let mineText: String
+}
+
+public struct SaveOutcome: Equatable, Sendable {
+    public let task: BoardTask
+    public let conflict: TaskConflict?
+}
+
 public actor BoardDisk {
     public let root: URL
 
@@ -50,32 +60,74 @@ public actor BoardDisk {
         let title = title.singleLine
         guard !title.isEmpty else { throw DiskError.emptyTaskTitle }
         guard order?.isFinite != false else { throw DiskError.orderIsNotFinite }
-        guard let folder = try DiskItem.list(root, where: { $0 == project }).first(where: { $0.type == .directory })
-        else { throw DiskError.unknownProject(project) }
-        guard let file = try DiskItem.list(folder.url, where: { $0.lowercased() == "project.md" }).projectFile
-        else { throw DiskError.missingProjectFile(project) }
-        guard let status = try ProjectFile.decode(file.text(), id: project).status(named: status)
+        let folder = try projectFolder(project)
+        guard let status = try readProject(project, in: folder).status(named: status)
         else { throw DiskError.unknownStatus(status) }
 
-        var used = try usedTaskIDs(in: folder.url)
+        var used = try usedTaskIDs(in: folder)
         while true {
             var task = BoardTask(id: newID(used), title: title, status: status.name)
             task.order = order
-            let url = folder.url.appending(component: "\(task.id).md")
             let text = try TaskFile.encode(task, over: nil)
             do {
-                try Data().write(to: url, options: .withoutOverwriting)
+                try writeNewFile(text, to: folder.appending(component: "\(task.id).md"))
+                return task
             } catch CocoaError.fileWriteFileExists {
                 used.insert(task.id)
-                continue
             }
-            do {
-                try Data(text.utf8).write(to: url, options: .atomic)
-                return task
-            } catch {
-                unlink(url.path)
-                throw error
-            }
+        }
+    }
+
+    public func save(_ mine: BoardTask, base: BoardTask, in project: String) throws -> SaveOutcome {
+        guard !mine.title.singleLine.isEmpty else { throw DiskError.emptyTaskTitle }
+        guard mine.order?.isFinite != false else { throw DiskError.orderIsNotFinite }
+        let folder = try projectFolder(project)
+        let file = try DiskItem.list(folder) {
+            $0.lowercased().hasSuffix(".md") && $0.dropLast(3) == mine.id
+        }.first
+        let text = try file?.text()
+        let defaultStatus = (try? readProject(project, in: folder).statuses[0].name) ?? base.status
+        let mineText = try TaskFile.encode(mine, over: text)
+        let mineOnDisk = try TaskFile.decode(mineText, id: mine.id, defaultStatus: defaultStatus)
+        guard let file, let text else {
+            try writeNewFile(mineText, to: folder.appending(component: "\(mine.id).md"))
+            return SaveOutcome(task: mineOnDisk, conflict: nil)
+        }
+
+        let theirs = try TaskFile.decode(text, id: mine.id, defaultStatus: defaultStatus)
+        let result = TaskMerge.merge(base: base, mine: mineOnDisk, theirs: theirs)
+        let conflict = result.conflicts.isEmpty ? nil : TaskConflict(
+            key: TaskKey(project: project, id: mine.id), mine: mine, theirs: theirs,
+            fields: result.conflicts, mineText: mineText
+        )
+        guard result.merged != theirs else { return SaveOutcome(task: theirs, conflict: conflict) }
+
+        let mergedText = try TaskFile.encode(result.merged, over: text)
+        let merged = try TaskFile.decode(mergedText, id: mine.id, defaultStatus: defaultStatus)
+        guard FileManager.default.isWritableFile(atPath: file.url.path) else { throw DiskError.readOnlyFile }
+        try Data(mergedText.utf8).write(to: file.url, options: .atomic)
+        return SaveOutcome(task: merged, conflict: conflict)
+    }
+
+    private func projectFolder(_ project: String) throws -> URL {
+        guard let folder = try DiskItem.list(root, where: { $0 == project }).first(where: { $0.type == .directory })
+        else { throw DiskError.unknownProject(project) }
+        return folder.url
+    }
+
+    private func readProject(_ project: String, in folder: URL) throws -> BoardProject {
+        guard let file = try DiskItem.list(folder, where: { $0.lowercased() == "project.md" }).projectFile
+        else { throw DiskError.missingProjectFile(project) }
+        return try ProjectFile.decode(file.text(), id: project)
+    }
+
+    private func writeNewFile(_ text: String, to url: URL) throws {
+        try Data().write(to: url, options: .withoutOverwriting)
+        do {
+            try Data(text.utf8).write(to: url, options: .atomic)
+        } catch {
+            unlink(url.path)
+            throw error
         }
     }
 
@@ -193,6 +245,7 @@ private extension [DiskItem] {
 
 private enum DiskError: LocalizedError {
     case rootIsNotAFolder(String), rootIsABrokenLink(String), emptyProjectName, linkedFile, notUTF8
+    case readOnlyFile
     case emptyTaskTitle, orderIsNotFinite, unknownProject(String), missingProjectFile(String), unknownStatus(String)
 
     var errorDescription: String? {
@@ -202,6 +255,7 @@ private enum DiskError: LocalizedError {
         case .emptyProjectName: "The Project needs a name."
         case .linkedFile: "This file is a link. The app does not open links."
         case .notUTF8: "The text of this file is not UTF-8."
+        case .readOnlyFile: "This file is read-only."
         case .emptyTaskTitle: "The Task needs a title."
         case .orderIsNotFinite: "The position of the Task is not a correct number."
         case .unknownProject(let project): "The Central Folder has no Project folder “\(project)”."
