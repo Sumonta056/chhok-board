@@ -404,4 +404,17 @@ private let edits = [
         try await expectRefusal(changed(base) { $0.title = "Two" }, base: base)
         #expect(board.names(in: "") == [])
     }
+
+    @Test("T04-63 A Task without its Status line gets the first Status of the Project when a different field is saved",
+          arguments: ["Done", "In Progress", "Waiting"], ["", "status:\n"])
+    func removedStatusBecomesTheFirstStatus(_ status: String, _ line: String) async throws {
+        let base = try await open(example.replacingOccurrences(of: "To Do", with: status))
+        board.write("home/project.md", "---\nname: Home\nstatuses:\n  - Ideas\n  - In Progress\n  - Done\n---\n")
+        try changeOnDisk("status: \(status)\n", line)
+        let mine = changed(base) { $0.title = "Two" }
+        let outcome = try await disk.save(mine, base: base, in: "home")
+        #expect(outcome == SaveOutcome(task: changed(mine) { $0.status = "Ideas" }, conflict: nil))
+        #expect(board.read(path).contains("title: Two\n"))
+        #expect(try await load() == outcome.task)
+    }
 }

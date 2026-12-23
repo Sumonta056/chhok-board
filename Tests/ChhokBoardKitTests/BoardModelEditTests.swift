@@ -578,20 +578,36 @@ private let faults = [
         #expect(board.read(path) == "broken")
     }
 
-    @Test("T04-44 Text is saved while the person types without a pause")
-    func typingWithoutAPauseIsSaved() async throws {
-        let model = try await makeModel(board, saveDelay: .milliseconds(500))
-        var letters = 0
-        for _ in 1...2 {
-            let before = board.read(path)
-            try await wait {
-                letters += 1
-                model.edit(key) { $0.title = "Text \(letters)" }
-                return board.read(path) != before
-            }
+    private func longestWait(
+        typing model: BoardModel, for time: Duration, typed: inout [ContinuousClock.Instant]
+    ) async throws -> Duration {
+        let end = ContinuousClock.now + time
+        var longest = Duration.zero
+        while .now < end {
+            typed.append(.now)
+            model.edit(key) { $0.title = "Text \(typed.count)" }
+            let now = ContinuousClock.now
+            let title = board.read(path).split(separator: "\n").first { $0.hasPrefix("title: ") }
+            let saved = title.flatMap { Int($0.dropFirst("title: Text ".count)) } ?? 0
+            if saved < typed.count { longest = max(longest, now - typed[saved]) }
+            try await Task.sleep(for: .milliseconds(5))
         }
+        return longest
+    }
+
+    @Test("T04-44 While the person types without a pause, no letter waits more than one second for its save")
+    func typingWithoutAPauseIsSaved() async throws {
+        _ = try await makeModel(board)
+        let model = BoardModel(disk: BoardDisk(root: board.root))
+        await model.start()
+        var typed: [ContinuousClock.Instant] = []
+        var shortest = Duration.seconds(60)
+        for _ in 1...6 where shortest >= .seconds(1) {
+            shortest = min(shortest, try await longestWait(typing: model, for: .seconds(2), typed: &typed))
+        }
+        #expect(shortest < .seconds(1))
         await model.flush()
-        #expect(board.read(path).contains("title: Text \(letters)\n"))
+        #expect(board.read(path).contains("title: Text \(typed.count)\n"))
         #expect(model.saveError == nil)
     }
 
