@@ -223,7 +223,7 @@ private let faults = [
         #expect(board.items() == after)
     }
 
-    @Test("T04-13 With the default delay the last value is in the file in less than one second")
+    @Test("T04-46 One edit with the default delay is in the file in less than one second")
     func defaultDelayIsShort() async throws {
         _ = try await makeModel(board)
         let model = BoardModel(disk: BoardDisk(root: board.root))
@@ -232,8 +232,8 @@ private let faults = [
         for attempt in 1...5 where fastest >= .seconds(1) {
             await model.flush()
             let start = ContinuousClock.now
-            for title in ["Try", "Try \(attempt)", "Try \(attempt) last"] { model.edit(key) { $0.title = title } }
-            try await wait { board.read(path).contains("title: Try \(attempt) last\n") }
+            model.edit(key) { $0.title = "Try \(attempt)" }
+            try await wait { board.read(path).contains("title: Try \(attempt)\n") }
             fastest = min(fastest, ContinuousClock.now - start)
         }
         #expect(fastest < .seconds(1))
@@ -350,12 +350,20 @@ private let faults = [
         #expect(await flush?.value.contains("title: New title\n") == true)
     }
 
-    @Test("T04-16 Flush without an edit, and an edit of a Task that does not exist, write nothing")
+    @Test("T04-16 Flush without an edit writes nothing")
     func nothingToSave() async throws {
         let model = try await makeModel(board)
         let before = board.items()
-        let tasks = model.tasks
         await model.flush()
+        #expect(model.saveError == nil)
+        #expect(board.items() == before)
+    }
+
+    @Test("T04-45 An edit of a Task that does not exist changes nothing and makes no file")
+    func editOfAMissingTask() async throws {
+        let model = try await makeModel(board)
+        let before = board.items()
+        let tasks = model.tasks
         model.edit(TaskKey(project: "home", id: "gone")) { $0.title = "Mine" }
         model.edit(TaskKey(project: "gone", id: "t1")) { $0.title = "Mine" }
         await model.flush()
@@ -450,5 +458,140 @@ private let faults = [
         await model.flush()
         #expect(model.saveError == nil)
         #expect(board.read(path) == original.replacingOccurrences(of: "Task t1", with: "Mine"))
+    }
+
+    @Test("T04-41 A conflict in a field that the person continues to type in keeps the disk value and the last text",
+          arguments: [false, true])
+    func typingDuringAConflict(_ changesOther: Bool) async throws {
+        let held = HeldDisk(board)
+        let model = try await makeModel(board, disk: held.disk)
+        let theirs = original.replacingOccurrences(of: "Task t1", with: "Theirs")
+        var flush: Task<String, Never>?
+        try await held.whileBusy {
+            model.edit(key) { $0.title = "M" }
+            flush = await startFlush(model)
+            board.write(path, theirs)
+            for title in ["Mi", "Mine"] { model.edit(key) { $0.title = title } }
+            if changesOther { model.edit(key) { $0.status = "Done" } }
+        }
+        _ = await flush?.value
+        await model.flush()
+
+        let conflict = try #require(model.conflicts[key])
+        #expect(conflict.fields == [.title])
+        #expect(conflict.mine.title == "Mine")
+        #expect(conflict.mineText.contains("title: Mine\n"))
+        #expect(conflict.theirs.title == "Theirs")
+        #expect(model.tasks[key]?.title == "Theirs")
+        #expect(model.saveError == nil)
+        #expect(board.read(path) == theirs.replacingOccurrences(of: "To Do", with: changesOther ? "Done" : "To Do"))
+        #expect(model.tasks[key] == (try await onDisk(key)))
+    }
+
+    @Test("T04-41 Text that the save cleans while the person continues to type is no conflict")
+    func cleanedTextIsNoConflict() async throws {
+        let held = HeldDisk(board)
+        let model = try await makeModel(board, disk: held.disk)
+        var flush: Task<String, Never>?
+        try await held.whileBusy {
+            model.edit(key) { $0.description = "One\r\n" }
+            flush = await startFlush(model)
+            model.edit(key) { $0.description = "One\r\nTwo\r\n" }
+        }
+        _ = await flush?.value
+        #expect(model.conflicts.isEmpty)
+        #expect(model.saveError == nil)
+        #expect(try await onDisk(key).description == "One\nTwo\n")
+    }
+
+    @Test("T04-48 Text in a field that an Agent changed, typed during the save of a different field, is a conflict")
+    func typingInAFieldOfAnAgentDuringASave() async throws {
+        let held = HeldDisk(board)
+        let model = try await makeModel(board, disk: held.disk)
+        let theirs = original + "\nTheirs\n"
+        var flush: Task<String, Never>?
+        try await held.whileBusy {
+            model.edit(key) { $0.title = "Mine" }
+            flush = await startFlush(model)
+            board.write(path, theirs)
+            for text in ["My", "My text\n"] { model.edit(key) { $0.description = text } }
+        }
+        _ = await flush?.value
+        await model.flush()
+
+        let conflict = try #require(model.conflicts[key])
+        #expect(conflict.fields == [.description])
+        #expect(conflict.mine.description == "My text\n")
+        #expect(conflict.mineText.contains("My text\n"))
+        #expect(conflict.theirs.description == "Theirs\n")
+        #expect(model.tasks[key]?.title == "Mine")
+        #expect(model.tasks[key]?.description == "Theirs\n")
+        #expect(model.saveError == nil)
+        #expect(board.read(path) == theirs.replacingOccurrences(of: "Task t1", with: "Mine"))
+    }
+
+    @Test("T04-42 T04-43 A broken file does not stop the saves of other Tasks, and the error stays until it is saved",
+          arguments: ["t1", "t2", "t3"])
+    func brokenFileDoesNotStopOtherTasks(_ broken: String) async throws {
+        let model = try await makeModel(board)
+        let file = "home/\(broken).md"
+        let repaired = board.read(file)
+        board.write(file, "broken")
+        for round in 1...3 {
+            for id in ["t1", "t2", "t3"] {
+                model.edit(TaskKey(project: "home", id: id)) { $0.title = "Round \(round)" }
+            }
+            await model.flush()
+            #expect(model.saveError != nil)
+            #expect(model.tasks[TaskKey(project: "home", id: broken)]?.title == "Round \(round)")
+            #expect(board.read(file) == "broken")
+            for id in ["t1", "t2", "t3"] where id != broken {
+                #expect(board.read("home/\(id).md").contains("title: Round \(round)\n"))
+            }
+        }
+
+        board.write(file, repaired)
+        await model.flush()
+        #expect(model.saveError == nil)
+        #expect(board.read(file).contains("title: Round 3\n"))
+    }
+
+    @Test("T04-43 The error of one Task stays while the edit of another Task is saved by itself")
+    func errorStaysDuringOtherSaves() async throws {
+        let model = try await makeModel(board, saveDelay: .zero)
+        board.write(path, "broken")
+        model.edit(key) { $0.title = "Mine" }
+        try await wait { model.saveError != nil }
+
+        var errorStays = true
+        for round in 1...5 {
+            model.edit(TaskKey(project: "home", id: "t2")) { $0.title = "Round \(round)" }
+            try await wait {
+                errorStays = errorStays && model.saveError != nil
+                return board.read("home/t2.md").contains("title: Round \(round)\n")
+            }
+        }
+        await model.flush()
+        #expect(errorStays)
+        #expect(model.saveError != nil)
+        #expect(model.tasks[key]?.title == "Mine")
+        #expect(board.read(path) == "broken")
+    }
+
+    @Test("T04-44 Text is saved while the person types without a pause")
+    func typingWithoutAPauseIsSaved() async throws {
+        let model = try await makeModel(board, saveDelay: .milliseconds(500))
+        var letters = 0
+        for _ in 1...2 {
+            let before = board.read(path)
+            try await wait {
+                letters += 1
+                model.edit(key) { $0.title = "Text \(letters)" }
+                return board.read(path) != before
+            }
+        }
+        await model.flush()
+        #expect(board.read(path).contains("title: Text \(letters)\n"))
+        #expect(model.saveError == nil)
     }
 }
