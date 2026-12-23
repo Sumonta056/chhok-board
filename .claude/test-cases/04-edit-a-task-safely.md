@@ -56,3 +56,9 @@ Ticket: [04-edit-a-task-safely](../../docs/tickets/04-edit-a-task-safely.md)
 | T04-50 | auto | Two fields are in conflict while the person types in only one of them | Both fields are in the conflict |
 | T04-51 | auto | A second conflict in a different field of the same Task | The conflict has both fields, and the first text stays |
 | T04-52 | auto | Unsaved edits after the start, after an edit, after a good save and after a failed save | No, yes, no, yes |
+| T04-53 | auto | Select the first Status for a Task with an unknown Status that already shows in the first column | The Status is in the file, and the Task goes to the end of the column |
+| T04-54 | auto | Set a Status that the Project does not have | Nothing changes |
+| T04-55 | auto | Tags with a line break from the clipboard | The line break becomes a space, and the file can be read |
+| T04-56 | auto | A second conflict in the same field of the same Task | One conflict with the last text of the person and the last disk value |
+| T04-57 | manual | Remove the Due Date while the Reminder field has the focus | The Reminder field goes away, and no Reminder time stays in the file |
+| T04-58 | manual | A second notice comes while the first one shows | The second text shows for its own 6 seconds |
