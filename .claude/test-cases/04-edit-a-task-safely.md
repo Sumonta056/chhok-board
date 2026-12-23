@@ -73,3 +73,5 @@ Ticket: [04-edit-a-task-safely](../../docs/tickets/04-edit-a-task-safely.md)
 | T04-67 | auto | An Agent removes a file while only a new position is not saved, and the app reloads before the save | After the save the Task is not on the Board |
 | T04-68 | auto | The person deletes a title that has two spaces in a row or a line break in the file | The title comes back exactly, and the file does not change |
 | T04-69 | manual | Type with a Bangla keyboard in the title and the Description, then select a different Task or quit directly | No letter is lost, and the text is in the first Task |
+| T04-70 | auto | The first load fails, the person creates a Project and opens a Task, and then the window opens again | The page and the open Task stay |
+| T04-71 | auto | An Agent changes a file, or removes the folder of the open Project, before the window opens again | The Board shows the change. When the Project is gone, the first Project opens |
