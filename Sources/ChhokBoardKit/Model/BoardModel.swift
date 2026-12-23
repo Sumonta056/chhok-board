@@ -22,19 +22,36 @@ public final class BoardModel {
     public var actionError: String?
     public internal(set) var loadError: String?
     public internal(set) var isStarted = false
-    public var page = Page.all { didSet { closeTaskOfOtherProject() } }
+    public var page = Page.all {
+        didSet {
+            hasOpenedPage = true
+            closeTaskOfOtherProject()
+        }
+    }
     public var openTask: TaskKey?
     public var quickAdd: QuickAdd?
     public var filter = BoardFilter()
+    public var notice: Notice?
+
+    public internal(set) var conflicts: [TaskKey: TaskConflict] = [:]
 
     let disk: BoardDisk
+    let saveDelay: Duration
+    var drafts: [TaskKey: TaskDraft] = [:]
+    var saveErrors: [TaskKey: String] = [:]
+    var saveCount = 0
+    private var hasOpenedPage = false
+    var saveTimer: Task<Void, Never>?
+    var lastFlush: Task<Void, Never>?
 
-    public init(disk: BoardDisk) {
+    public init(disk: BoardDisk, saveDelay: Duration = .milliseconds(500)) {
         self.disk = disk
+        self.saveDelay = saveDelay
     }
 
     public func start() async {
-        if await load() { page = firstPage }
+        await reload()
+        if loadError == nil, !hasOpenedPage { page = firstPage }
         isStarted = true
     }
 
@@ -68,15 +85,22 @@ public final class BoardModel {
         projects.first.map { .project($0.id) } ?? .all
     }
 
+    func cards(in status: String, of id: String) -> [BoardTask] {
+        guard let project = project(id) else { return [] }
+        return tasks
+            .filter { $0.key.project == id && (project.status(named: $0.value.status) ?? project.statuses[0]).name == status }
+            .map(\.value)
+    }
+
     func project(_ id: String) -> BoardProject? {
         projects.first { $0.id == id }
     }
 
     private func load() async -> Bool {
         do {
-            let snapshot = try await disk.load()
+            let snapshot = try await loadAfterSaves()
             projects = snapshot.projects
-            tasks = snapshot.tasks
+            tasks = snapshot.tasks.merging(drafts.mapValues(\.mine)) { _, mine in mine }
             attachments = snapshot.attachments
             problems = snapshot.problems
             loadError = nil
@@ -85,6 +109,13 @@ public final class BoardModel {
         } catch {
             loadError = error.localizedDescription
             return false
+        }
+    }
+    private func loadAfterSaves() async throws -> BoardSnapshot {
+        while true {
+            let count = saveCount
+            let snapshot = try await disk.load()
+            if count == saveCount { return snapshot }
         }
     }
 }

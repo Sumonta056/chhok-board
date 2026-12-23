@@ -38,14 +38,58 @@ struct ChhokBoardApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = BoardModel(disk: BoardDisk(root: AppPaths.root))
     let window = WindowState()
+    private var closeTimer: Timer?
+    private var closeAttempt = 0
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        UserDefaults.standard.register(defaults: [
+            "NSAutomaticQuoteSubstitutionEnabled": false, "NSAutomaticDashSubstitutionEnabled": false,
+        ])
         if Snapshot.folder != nil { NSApp.setActivationPolicy(.accessory) }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         FieldUndo.shared.start()
         if let folder = Snapshot.folder { Task { await Snapshot.run(in: folder, of: model, state: self.window) } }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard model.hasUnsavedEdits else { return .terminateNow }
+        guard closeTimer == nil else { return .terminateLater }
+        closeAttempt += 1
+        let attempt = closeAttempt
+        let timer = Timer(timeInterval: 5, repeats: false) { _ in
+            MainActor.assumeIsolated { self.finishClose(attempt) }
+        }
+        closeTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+        Task {
+            await model.flush()
+            RunLoop.main.perform(inModes: [.common]) {
+                MainActor.assumeIsolated { self.finishClose(attempt) }
+            }
+        }
+        return .terminateLater
+    }
+
+    private func finishClose(_ attempt: Int) {
+        guard attempt == closeAttempt, let closeTimer, closeTimer.isValid else { return }
+        closeTimer.invalidate()
+        let closes = !model.hasUnsavedEdits || confirmsClose()
+        self.closeTimer = nil
+        if !closes { NSApp.windows.first { $0.identifier?.rawValue == "main" }?.makeKeyAndOrderFront(nil) }
+        NSApp.reply(toApplicationShouldTerminate: closes)
+    }
+
+    private func confirmsClose() -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Close without saving?"
+        alert.informativeText = model.saveError ?? "The disk does not answer. Your last changes are not saved."
+        alert.addButton(withTitle: "Keep open")
+        alert.addButton(withTitle: "Close").hasDestructiveAction = true
+        NSApp.activate()
+        return alert.runModal() == .alertSecondButtonReturn
     }
 }
 

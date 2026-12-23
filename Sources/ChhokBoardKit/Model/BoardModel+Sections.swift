@@ -24,7 +24,7 @@ extension BoardModel {
     }
 
     func updateTagFilter() {
-        guard let tag = filter.tag else { return }
+        guard drafts.isEmpty, let tag = filter.tag else { return }
         filter.tag = allTags.first { BoardFilter.isSameTag($0, tag) }
     }
 

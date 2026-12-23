@@ -17,10 +17,7 @@ extension BoardModel {
     }
 
     private func firstOrder(in status: String, of id: String) -> Double? {
-        guard let project = project(id) else { return nil }
-        let column = tasks
-            .filter { $0.key.project == id && (project.status(named: $0.value.status) ?? project.statuses[0]).name == status }
-            .map(\.value)
+        let column = cards(in: status, of: id)
         let first = BoardOrder.sorted(column).first
         let order = BoardOrder.place("", before: first?.id, in: column)[""]
         guard let lowest = first?.order, order.map({ $0 >= lowest }) ?? true else { return order }

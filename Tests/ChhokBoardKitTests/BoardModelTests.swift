@@ -3,12 +3,14 @@ import Foundation
 import Testing
 
 @MainActor
-func makeModel(_ board: TemporaryBoard) async throws -> BoardModel {
+func makeModel(
+    _ board: TemporaryBoard, disk: BoardDisk? = nil, saveDelay: Duration = .seconds(60)
+) async throws -> BoardModel {
     board.write("home/project.md", "---\nname: Home\n---\n")
     for (id, order) in [("t1", 1000), ("t2", 2000), ("t3", 3000)] {
         board.write("home/\(id).md", "---\ntitle: Task \(id)\nstatus: To Do\norder: \(order)\n---\n")
     }
-    let model = BoardModel(disk: BoardDisk(root: board.root))
+    let model = BoardModel(disk: disk ?? BoardDisk(root: board.root), saveDelay: saveDelay)
     await model.start()
     try #require(model.loadError == nil)
     try #require(model.problems.isEmpty)
@@ -242,5 +244,104 @@ func makeModel(_ board: TemporaryBoard) async throws -> BoardModel {
         #expect(model.openCount(of: "gone") == 0)
         #expect(!model.hasUnknownStatus(key("t1", in: "gone")))
         #expect(!model.hasUnknownStatus(key("gone")))
+    }
+
+    private func startedWithABrokenFolder() async throws -> BoardModel {
+        board.write("board", "x")
+        let model = await started(at: "board")
+        try #require(model.loadError != nil)
+        try #require(model.page == .all)
+        return model
+    }
+
+    private func repairFolder() throws {
+        try FileManager.default.removeItem(at: board.root.appending(path: "board"))
+        project("board/alpha", name: "Alpha")
+        task("board/alpha/a1", status: "To Do")
+    }
+
+    @Test("T04-70 After a failed start, a second start keeps the new Project and its open Task")
+    func secondStartKeepsANewProject() async throws {
+        let model = try await startedWithABrokenFolder()
+        try repairFolder()
+        await model.addProject(named: "Zeta", icon: "home", repository: nil)
+        await model.addTask(titled: "One", status: "To Do", in: "zeta")
+        try #require(model.loadError == nil)
+        try #require(model.page == .project("zeta"))
+        let open = try #require(model.openTask)
+        try #require(open.project == "zeta")
+
+        for _ in 1...2 {
+            await model.start()
+            #expect(model.projects.map(\.id) == ["alpha", "zeta"])
+            #expect(model.page == .project("zeta"))
+            #expect(model.openTask == open)
+        }
+    }
+
+    @Test("T04-70 After a failed start and a good reload, a second start keeps the page that the person opens")
+    func secondStartKeepsASelectedPage() async throws {
+        let model = try await startedWithABrokenFolder()
+        try repairFolder()
+        project("board/zeta", name: "Zeta")
+        task("board/zeta/z1", status: "To Do")
+        await model.reload()
+        model.page = .project("zeta")
+        model.openTask = key("z1", in: "zeta")
+
+        await model.start()
+        #expect(model.page == .project("zeta"))
+        #expect(model.openTask == key("z1", in: "zeta"))
+    }
+
+    @Test("T04-70 A later start opens the first Project when the person opened no page after a failed start",
+          arguments: [false, true])
+    func laterStartOpensTheFirstProject(_ failsToAdd: Bool) async throws {
+        let model = try await startedWithABrokenFolder()
+        await model.start()
+        try #require(model.loadError != nil)
+        if failsToAdd {
+            await model.addProject(named: "Zeta", icon: "home", repository: nil)
+            try #require(model.actionError != nil)
+        }
+        try repairFolder()
+
+        await model.start()
+        #expect(model.loadError == nil)
+        #expect(model.page == .project("alpha"))
+        #expect(cards(model, in: "alpha") == [["a1"], [], []])
+    }
+
+    @Test("T04-71 A second start shows the changes of an Agent and keeps the open Task")
+    func secondStartReadsTheFiles() async throws {
+        let model = try await makeModel(board)
+        model.openTask = key("t1")
+        task("home/t1", status: "Done", order: 1000)
+        task("home/t4", status: "To Do", order: 4000)
+        try FileManager.default.removeItem(at: board.root.appending(path: "home/t2.md"))
+        project("work", name: "Work")
+
+        await model.start()
+        #expect(model.projects.map(\.id) == ["home", "work"])
+        #expect(cards(model) == [["t3", "t4"], [], ["t1"]])
+        #expect(model.tasks[key("t1")]?.title == "A")
+        #expect(model.page == .project("home"))
+        #expect(model.openTask == key("t1"))
+    }
+
+    @Test("T04-71 A second start opens the first Project when the folder of the open Project is gone")
+    func secondStartLeavesAMissingProject() async throws {
+        project("home", name: "Home")
+        project("work", name: "Work")
+        task("work/a1", status: "To Do")
+        let model = await started()
+        model.page = .project("work")
+        model.openTask = key("a1", in: "work")
+        try FileManager.default.removeItem(at: board.root.appending(path: "work"))
+
+        await model.start()
+        #expect(model.projects.map(\.id) == ["home"])
+        #expect(model.page == .project("home"))
+        #expect(model.openTask == nil)
     }
 }
