@@ -307,4 +307,154 @@ private let original = "---\ntitle: Task t1\nstatus: To Do\norder: 1000\n---\n"
         let notice: Notice? = model.notice
         #expect(notice == nil)
     }
+
+    @Test("T04-59 A title that the person deletes letter by letter comes back in the model and in the file",
+          arguments: [[], [1], [3, 6], [1, 2, 3, 4, 5, 6]], ["", "  ", "\n"])
+    func deletedTitleComesBack(_ saves: [Int], _ blank: String) async throws {
+        let model = try await makeModel(board)
+        let first = "Task t1"
+        for count in 1..<first.count {
+            let text = String(first.dropLast(count))
+            model.setTitle(text, for: key, first: first)
+            #expect(model.tasks[key]?.title == text.singleLine)
+            guard saves.contains(count) else { continue }
+            await model.flush()
+            #expect(board.read(path) == original.replacingOccurrences(of: first, with: text.singleLine))
+        }
+        model.setTitle(blank, for: key, first: first)
+        #expect(model.tasks[key]?.title == first)
+        try await expectSaved(model)
+        #expect(model.tasks[key]?.title == first)
+        #expect(board.read(path) == original)
+    }
+
+    @Test("T04-59 The person can type a new title after the field was empty")
+    func newTitleAfterAnEmptyField() async throws {
+        let model = try await makeModel(board)
+        for text in ["T", "", "N", "New"] { model.setTitle(text, for: key, first: "Task t1") }
+        #expect(model.tasks[key]?.title == "New")
+        try await expectSaved(model)
+        #expect(board.read(path) == original.replacingOccurrences(of: "Task t1", with: "New"))
+    }
+
+    @Test("T04-59 An empty field without an earlier letter does not change the file")
+    func emptyFieldWithoutAnEarlierLetter() async throws {
+        let model = try await makeModel(board)
+        let before = board.items()
+        model.setTitle("", for: key, first: "Task t1")
+        #expect(model.tasks[key]?.title == "Task t1")
+        try await expectSaved(model)
+        #expect(board.items() == before)
+    }
+
+    private func expectMoveBesideUnknownTasks(
+        known: [String?], unknown: [String?], from status: String
+    ) async throws {
+        let model = try await makeModel(board)
+        for id in ["t2", "t3"] { write(id, status: "In Progress", order: "1000") }
+        for (index, order) in known.enumerated() { write("k\(index)", status: "To Do", order: order) }
+        for (index, order) in unknown.enumerated() { write("u\(index)", status: "Waiting", order: order) }
+        write("t1", status: status, order: "500")
+        await model.reload()
+        let files = board.items().filter { $0.key.hasPrefix("home/u") }
+        try #require(files.count == unknown.count)
+        let knownBefore = cards(model)[0].filter { $0.hasPrefix("k") }
+        try #require(knownBefore.count == known.count)
+
+        model.setStatus("To Do", for: key)
+        let column = cards(model)[0]
+        let place = try #require(column.firstIndex(of: "t1"))
+        let after = column[(place + 1)...]
+        #expect(column.count == known.count + unknown.count + 1)
+        #expect(column.filter { $0.hasPrefix("k") } == knownBefore)
+        #expect(after.allSatisfy { id in
+            unknown.indices.contains { "u\($0)" == id && unknown[$0] == nil }
+        }, "\(column)")
+
+        try await expectSaved(model)
+        #expect(cards(model)[0] == column)
+        #expect(board.items().filter { $0.key.hasPrefix("home/u") } == files)
+    }
+
+    @Test("T04-60 A move beside Tasks with an unknown Status does not change their files, and the Task goes last",
+          arguments: [[], ["1000", "2000"], [nil, nil], ["1000", nil], ["500", "500"]] as [[String?]], [
+              ["9000"], ["1500"], ["-1000"], [nil], [nil, nil], ["9000", nil], ["1500", "1500"], ["1e17"], ["1e300"],
+          ] as [[String?]])
+    func moveBesideUnknownTasks(_ known: [String?], _ unknown: [String?]) async throws {
+        try await expectMoveBesideUnknownTasks(known: known, unknown: unknown, from: "Done")
+    }
+
+    @Test("T04-60 A Task with an unknown Status that moves does not change the files of other unknown Tasks",
+          arguments: [["1000", "2000"], [nil, nil]] as [[String?]], [["9000"], [nil], ["9000", nil]] as [[String?]])
+    func unknownTaskMovesBesideUnknownTasks(_ known: [String?], _ unknown: [String?]) async throws {
+        try await expectMoveBesideUnknownTasks(known: known, unknown: unknown, from: "Blocked")
+    }
+
+    @Test("T04-61 An edit of a Description keeps each character that is not a normal line end", arguments: [
+        "\u{2028}", "\u{2029}", "\u{85}", "\u{0B}", "\u{0C}",
+    ])
+    func otherLineBreaksStay(_ character: String) async throws {
+        let model = try await makeModel(board)
+        let text = "One\(character)two\n\(character)\nThree\(character)\n"
+        board.write(path, original + "\n" + text)
+        await model.reload()
+        try #require(model.tasks[key]?.description == text)
+
+        model.setDescription(text + "Four\n", for: key)
+        #expect(model.tasks[key]?.description == text + "Four\n")
+        try await expectSaved(model)
+        #expect(board.read(path) == original + "\n" + text + "Four\n")
+    }
+
+    @Test("T04-61 Windows and old Mac line ends in a Description become normal line ends", arguments: [
+        ("One\r\nTwo\r\n", "One\nTwo\n"),
+        ("One\rTwo\r", "One\nTwo\n"),
+        ("One\r\n\r\nTwo\n", "One\n\nTwo\n"),
+        ("One\r\r\nTwo\n", "One\n\nTwo\n"),
+        ("One\n\rTwo\n", "One\n\nTwo\n"),
+        ("One\u{2028}a\r\nTwo\u{0C}\r", "One\u{2028}a\nTwo\u{0C}\n"),
+    ])
+    func lineEndsOfADescription(_ text: String, _ expected: String) async throws {
+        let model = try await makeModel(board)
+        model.setDescription(text, for: key)
+        #expect(model.tasks[key]?.description == expected)
+        try await expectSaved(model)
+        #expect(board.read(path) == original + "\n" + expected)
+    }
+
+    @Test("T04-61 The same Description, or a Task that does not exist, changes nothing")
+    func descriptionWithoutAChange() async throws {
+        let model = try await makeModel(board)
+        board.write(path, original + "\nOne\nTwo\n")
+        await model.reload()
+        let tasks = model.tasks
+        let before = board.items()
+        model.setDescription("One\r\nTwo\r\n", for: key)
+        model.setDescription("New", for: TaskKey(project: "home", id: "gone"))
+        #expect(model.tasks == tasks)
+        #expect(!model.hasUnsavedEdits)
+        await model.flush()
+        #expect(board.items() == before)
+    }
+
+    @Test("T04-62 A move to a column does not make the removed file of a different Task again", arguments: [false, true])
+    func moveBesideARemovedFile(_ isRemovedFirst: Bool) async throws {
+        let model = try await makeModel(board)
+        write("d1", status: "Done", order: nil)
+        await model.reload()
+        let file = board.root.appending(path: "home/d1.md")
+        if isRemovedFirst { try FileManager.default.removeItem(at: file) }
+        model.setStatus("Done", for: key)
+        #expect(cards(model)[2] == ["d1", "t1"])
+        if !isRemovedFirst { try FileManager.default.removeItem(at: file) }
+        await model.flush()
+
+        #expect(board.names(in: "home") == ["project.md", "t1.md", "t2.md", "t3.md"])
+        #expect(board.read(path).contains("status: Done\n"))
+        #expect(model.saveError == nil)
+        #expect(model.conflicts.isEmpty)
+        #expect(!model.hasUnsavedEdits)
+        await model.reload()
+        #expect(cards(model) == [["t2", "t3"], [], ["t1"]])
+    }
 }

@@ -741,4 +741,22 @@ private let faults = [
         await model.flush()
         #expect(!model.hasUnsavedEdits)
     }
+
+    @Test("T04-59 The title from the start of the edit comes back when the last letter goes away during a save")
+    func titleIsEmptyDuringASave() async throws {
+        let held = HeldDisk(board)
+        let model = try await makeModel(board, disk: held.disk)
+        var flush: Task<String, Never>?
+        try await held.whileBusy {
+            model.setTitle("T", for: key, first: "Task t1")
+            flush = await startFlush(model)
+            model.setTitle("", for: key, first: "Task t1")
+            #expect(model.tasks[key]?.title == "Task t1")
+        }
+        #expect(await flush?.value == original)
+        #expect(model.tasks[key]?.title == "Task t1")
+        #expect(model.saveError == nil)
+        #expect(model.conflicts.isEmpty)
+        #expect(!model.hasUnsavedEdits)
+    }
 }

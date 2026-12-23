@@ -336,12 +336,37 @@ private let edits = [
         #expect(board.items() == before)
     }
 
-    @Test("T04-09 A removed file is written again also when the person changed nothing")
-    func removedFileWithoutAChangeIsWrittenAgain() async throws {
+    @Test("T04-62 A removed file is not made again when the person changed nothing or only the position",
+          arguments: [1000, 1500, nil] as [Double?], [example, "---\ntitle: One\nstatus: Waiting\n---\n"])
+    func removedFileWithoutAChangeStaysRemoved(_ order: Double?, _ text: String) async throws {
+        let base = try await open(text)
+        try removeFile()
+        let before = board.items()
+        let mine = changed(base) { $0.order = order }
+        #expect(try await disk.save(mine, base: base, in: "home") == SaveOutcome(task: mine, conflict: nil))
+        #expect(board.items() == before)
+    }
+
+    @Test("T04-09 A removed file is written again when one field and the position change",
+          arguments: edits.filter { $0.name != "order" })
+    func removedFileIsWrittenAgainForEachField(_ edit: DiskEdit) async throws {
         let base = try await open()
         try removeFile()
-        #expect(try await disk.save(base, base: base, in: "home") == SaveOutcome(task: base, conflict: nil))
-        #expect(try await load() == base)
+        let mine = changed(base) {
+            edit.mine(&$0)
+            $0.order = 1500
+        }
+        #expect(try await disk.save(mine, base: base, in: "home") == SaveOutcome(task: mine, conflict: nil))
+        #expect(try await load() == mine)
+    }
+
+    @Test("T04-09 A removed file is written again when only the Status changes")
+    func removedFileIsWrittenAgainForTheStatus() async throws {
+        let base = try await open()
+        try removeFile()
+        let mine = changed(base) { $0.status = "Done" }
+        #expect(try await disk.save(mine, base: base, in: "home") == SaveOutcome(task: mine, conflict: nil))
+        #expect(try await load() == mine)
     }
 
     @Test("T04-35 An empty title is an error, and the file does not change",
