@@ -171,4 +171,32 @@ struct TaskMergeTests {
         #expect(Set(result.conflicts) == [.title, .description])
         #expect(result.merged == changed(theirs) { $0.tags = ["Bug"] })
     }
+
+    @Test("T04-31 A changed Due Date against a changed Reminder time is a conflict, and the disk value stays")
+    func reportsTheDueDateAgainstTheReminderTime() {
+        let mine = changed(base) { $0.due = due("2026-12-26", "09:00") }
+        let theirs = changed(base) { $0.due = due("2026-12-25", "17:30") }
+        let result = TaskMerge.merge(base: base, mine: mine, theirs: theirs)
+        #expect(result.conflicts == [.due])
+        #expect(result.merged == theirs)
+    }
+
+    @Test("T04-32 Changes to different checklist entries are a conflict, and the disk value stays")
+    func reportsDifferentChecklistEntries() {
+        let old = changed(base) { $0.checklist.append(ChecklistItem(text: "Two", done: false)) }
+        let mine = changed(old) { $0.checklist[0].done = true }
+        let theirs = changed(old) { $0.checklist[1].done = true }
+        let result = TaskMerge.merge(base: old, mine: mine, theirs: theirs)
+        #expect(result.conflicts == [.checklist])
+        #expect(result.merged == theirs)
+    }
+
+    @Test("T04-33 Changes to all fields report seven fields in sequence, and the position of the person wins")
+    func reportsAllFieldsInSequence() {
+        let mine = edits.reduce(base) { changed($0, $1.mine) }
+        let theirs = edits.reduce(base) { changed($0, $1.theirs) }
+        let result = TaskMerge.merge(base: base, mine: mine, theirs: theirs)
+        #expect(result.conflicts == [.title, .status, .priority, .tags, .due, .checklist, .description])
+        #expect(result.merged == changed(theirs) { $0.order = mine.order })
+    }
 }
