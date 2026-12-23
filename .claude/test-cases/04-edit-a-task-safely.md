@@ -62,3 +62,8 @@ Ticket: [04-edit-a-task-safely](../../docs/tickets/04-edit-a-task-safely.md)
 | T04-56 | auto | A second conflict in the same field of the same Task | One conflict with the last text of the person and the last disk value |
 | T04-57 | manual | Remove the Due Date while the Reminder field has the focus | The Reminder field goes away, and no Reminder time stays in the file |
 | T04-58 | manual | A second notice comes while the first one shows | The second text shows for its own 6 seconds |
+| T04-59 | auto | The person deletes the title letter by letter, and the field stays empty | The title from the start of the edit comes back, also in the file |
+| T04-60 | auto | Change the Status to a column that has a Task with an unknown Status, with and without positions | The file of that Task does not change. The moved Task goes after all other Tasks. Only a Task with an unknown Status and no position can show after it |
+| T04-61 | auto | One edit in a Description that has a line separator (U+2028) and a form feed | Only the edited text changes. Windows line ends from the clipboard become normal line ends |
+| T04-62 | auto | An Agent removes the file, and the save has no change or only a new position | The app does not make the file again |
+| T04-63 | auto | An Agent removes the Status line during an edit of a different field | The edit is saved, and the Task gets the first Status of the Project |
