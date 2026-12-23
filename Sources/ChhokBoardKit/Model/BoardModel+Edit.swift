@@ -25,8 +25,9 @@ extension BoardModel {
     }
 
     public func setTitle(_ text: String, for key: TaskKey, first: String? = nil) {
-        let title = [text, first ?? ""].map(\.singleLine).first { !$0.isEmpty }
-        guard let title else { return }
+        let typed = text.singleLine
+        let title = typed.isEmpty ? first ?? "" : typed
+        guard !title.singleLine.isEmpty else { return }
         edit(key) { $0.title = title }
     }
 
@@ -103,6 +104,7 @@ extension BoardModel {
             if await !save(key) { failed.insert(key) }
         }
         if drafts.isEmpty { stopSaveTimer() }
+        updateTagFilter()
     }
 
     private func save(_ key: TaskKey) async -> Bool {
@@ -126,7 +128,7 @@ extension BoardModel {
             tasks[key] = next.mine
         } else {
             drafts[key] = nil
-            tasks[key] = outcome.task
+            tasks[key] = outcome.isRemoved ? nil : outcome.task
             if let conflict = outcome.conflict {
                 conflicts[key] = conflicts[key].map(conflict.adding) ?? conflict
             }

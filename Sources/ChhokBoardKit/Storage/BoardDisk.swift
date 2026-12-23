@@ -8,6 +8,7 @@ public struct TaskConflict: Equatable, Sendable {
 public struct SaveOutcome: Equatable, Sendable {
     public let task: BoardTask
     public let conflict: TaskConflict?
+    public var isRemoved = false
 }
 
 public actor BoardDisk {
@@ -86,7 +87,7 @@ public actor BoardDisk {
             $0.lowercased().hasSuffix(".md") && $0.dropLast(3) == mine.id
         }.first
         guard file != nil || TaskField.allCases.contains(where: { $0 != .order && !TaskMerge.same($0, mine, base) })
-        else { return SaveOutcome(task: mine, conflict: nil) }
+        else { return SaveOutcome(task: mine, conflict: nil, isRemoved: true) }
         let text = try file?.text()
         let defaultStatus = (try? readProject(project, in: folder).statuses[0].name) ?? base.status
         let mineText = try TaskFile.encode(mine, over: text)

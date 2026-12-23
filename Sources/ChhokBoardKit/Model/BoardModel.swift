@@ -35,6 +35,7 @@ public final class BoardModel {
     var drafts: [TaskKey: TaskDraft] = [:]
     var saveErrors: [TaskKey: String] = [:]
     var saveCount = 0
+    private var hasOpenedFirstPage = false
     var saveTimer: Task<Void, Never>?
     var lastFlush: Task<Void, Never>?
 
@@ -44,7 +45,12 @@ public final class BoardModel {
     }
 
     public func start() async {
-        if await load() { page = firstPage }
+        if hasOpenedFirstPage {
+            await reload()
+        } else if await load(), !hasOpenedFirstPage {
+            page = firstPage
+            hasOpenedFirstPage = true
+        }
         isStarted = true
     }
 
