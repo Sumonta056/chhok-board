@@ -52,3 +52,7 @@ Ticket: [04-edit-a-task-safely](../../docs/tickets/04-edit-a-task-safely.md)
 | T04-46 | auto | One edit with the default delay and no flush | The edit is in the file in less than one second |
 | T04-47 | manual | Type a word and a space in the title, wait one second, then type the next word | The space stays, and the cursor does not move |
 | T04-48 | auto | An Agent changes a field, and the person starts to change the same field during the save of a different field | A conflict, the disk value stays, and the text of the person is in the conflict |
+| T04-49 | auto | The person adds only a space to the title, an Agent changes the title during that save, and the person continues to type | A conflict, and the file stays |
+| T04-50 | auto | Two fields are in conflict while the person types in only one of them | Both fields are in the conflict |
+| T04-51 | auto | A second conflict in a different field of the same Task | The conflict has both fields, and the first text stays |
+| T04-52 | auto | Unsaved edits after the start, after an edit, after a good save and after a failed save | No, yes, no, yes |
