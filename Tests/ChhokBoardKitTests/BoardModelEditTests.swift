@@ -594,4 +594,111 @@ private let faults = [
         #expect(board.read(path).contains("title: Text \(letters)\n"))
         #expect(model.saveError == nil)
     }
+
+    @Test("T04-49 A space at the end of the title, an Agent title during its save, and more text are a conflict")
+    func typingAfterASpaceDuringASave() async throws {
+        let held = HeldDisk(board)
+        let model = try await makeModel(board, disk: held.disk)
+        let theirs = original.replacingOccurrences(of: "Task t1", with: "Theirs")
+        var flush: Task<String, Never>?
+        try await held.whileBusy {
+            model.edit(key) { $0.title = "Task t1 " }
+            flush = await startFlush(model)
+            board.write(path, theirs)
+            for title in ["Task t1 m", "Task t1 mine"] { model.edit(key) { $0.title = title } }
+        }
+        _ = await flush?.value
+        await model.flush()
+
+        let conflict = try #require(model.conflicts[key])
+        #expect(conflict.fields == [.title])
+        #expect(conflict.mine.title == "Task t1 mine")
+        #expect(conflict.mineText.contains("title: Task t1 mine\n"))
+        #expect(conflict.theirs.title == "Theirs")
+        #expect(model.tasks[key]?.title == "Theirs")
+        #expect(model.saveError == nil)
+        #expect(board.read(path) == theirs)
+    }
+
+    @Test("T04-50 Two fields in conflict are both reported when the person continues to type in only one of them",
+          arguments: [TaskField.title, .description])
+    func typingInOneOfTwoConflicts(_ typed: TaskField) async throws {
+        let held = HeldDisk(board)
+        let model = try await makeModel(board, disk: held.disk)
+        let theirs = original.replacingOccurrences(of: "Task t1", with: "Theirs") + "\nTheirs\n"
+        var last = try #require(model.tasks[key])
+        last.title = typed == .title ? "Mine too" : "Mine"
+        last.description = typed == .description ? "My text too\n" : "My text\n"
+        var flush: Task<String, Never>?
+        try await held.whileBusy {
+            model.edit(key) {
+                $0.title = "Mine"
+                $0.description = "My text\n"
+            }
+            flush = await startFlush(model)
+            board.write(path, theirs)
+            model.edit(key) { TaskMerge.copy(typed, from: last, to: &$0) }
+        }
+        _ = await flush?.value
+        await model.flush()
+
+        let conflict = try #require(model.conflicts[key])
+        #expect(conflict.fields == [.title, .description])
+        #expect(conflict.mine.title == last.title)
+        #expect(conflict.mine.description == last.description)
+        #expect(conflict.mineText.contains("title: \(last.title)\n"))
+        #expect(conflict.mineText.contains(last.description))
+        #expect(model.tasks[key]?.title == "Theirs")
+        #expect(model.tasks[key]?.description == "Theirs\n")
+        #expect(board.read(path) == theirs)
+    }
+
+    @Test("T04-51 A second conflict in a different field keeps the first field and its text",
+          arguments: [[TaskField.title, .description], [.description, .title]])
+    func secondConflictInADifferentField(_ sequence: [TaskField]) async throws {
+        let model = try await makeModel(board)
+        var mine = try #require(model.tasks[key])
+        mine.title = "Mine"
+        mine.description = "My text\n"
+        for field in sequence {
+            model.edit(key) { TaskMerge.copy(field, from: mine, to: &$0) }
+            if field == .title {
+                try changeOnDisk("title: Task t1", "title: Theirs")
+            } else {
+                board.write(path, board.read(path) + "\nTheirs\n")
+            }
+            await model.flush()
+            try #require(model.conflicts[key]?.fields.contains(field) == true)
+        }
+
+        let conflict = try #require(model.conflicts[key])
+        #expect(conflict.fields == [.title, .description])
+        #expect(conflict.mine.title == "Mine")
+        #expect(conflict.mine.description == "My text\n")
+        #expect(conflict.mineText.contains("title: Mine\n"))
+        #expect(conflict.mineText.contains("My text\n"))
+        #expect(conflict.theirs.title == "Theirs")
+        #expect(conflict.theirs.description == "Theirs\n")
+        #expect(board.read(path) == original.replacingOccurrences(of: "Task t1", with: "Theirs") + "\nTheirs\n")
+    }
+
+    @Test("T04-52 There are unsaved edits after an edit and after a failed save, but not after the start or a good save")
+    func unsavedEdits() async throws {
+        let model = try await makeModel(board)
+        #expect(!model.hasUnsavedEdits)
+        model.edit(key) { $0.title = "Mine" }
+        #expect(model.hasUnsavedEdits)
+        await model.flush()
+        #expect(!model.hasUnsavedEdits)
+
+        model.edit(key) { $0.title = "Mine too" }
+        board.write(path, "broken")
+        await model.flush()
+        #expect(model.saveError != nil)
+        #expect(model.hasUnsavedEdits)
+
+        board.write(path, original)
+        await model.flush()
+        #expect(!model.hasUnsavedEdits)
+    }
 }
