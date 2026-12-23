@@ -67,3 +67,4 @@ Ticket: [04-edit-a-task-safely](../../docs/tickets/04-edit-a-task-safely.md)
 | T04-61 | auto | One edit in a Description that has a line separator (U+2028) and a form feed | Only the edited text changes. Windows line ends from the clipboard become normal line ends |
 | T04-62 | auto | An Agent removes the file, and the save has no change or only a new position | The app does not make the file again |
 | T04-63 | auto | An Agent removes the Status line during an edit of a different field | The edit is saved, and the Task gets the first Status of the Project |
+| T04-64 | manual | Delete the title with Backspace in the panel, wait one second, then leave the field | The title from the start of the edit shows in the field, on the card and in the file |
