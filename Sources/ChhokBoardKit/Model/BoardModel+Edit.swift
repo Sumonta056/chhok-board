@@ -1,0 +1,120 @@
+struct TaskDraft {
+    var base: BoardTask
+    var mine: BoardTask
+}
+
+extension BoardModel {
+    public var saveError: String? {
+        guard !saveErrors.isEmpty else { return nil }
+        return saveErrors
+            .map { key, message in "“\(tasks[key]?.title ?? key.id)”: \(message)" }
+            .sorted()
+            .joined(separator: "\n")
+    }
+
+    public func edit(_ key: TaskKey, _ change: (inout BoardTask) -> Void) {
+        guard let old = tasks[key] else { return }
+        var task = old
+        change(&task)
+        guard task != old else { return }
+        drafts[key] = TaskDraft(base: drafts[key]?.base ?? old, mine: task)
+        tasks[key] = task
+        startSaveTimer()
+    }
+
+    public func flush() async {
+        let previous = lastFlush
+        let flush = Task {
+            await previous?.value
+            await saveDrafts()
+        }
+        lastFlush = flush
+        await flush.value
+    }
+
+    private func startSaveTimer() {
+        guard saveTimer == nil else { return }
+        saveTimer = Task { [weak self, saveDelay] in
+            try? await Task.sleep(for: saveDelay)
+            guard !Task.isCancelled else { return }
+            await self?.flush()
+        }
+    }
+
+    private func stopSaveTimer() {
+        saveTimer?.cancel()
+        saveTimer = nil
+    }
+
+    private func saveDrafts() async {
+        stopSaveTimer()
+        var failed: Set<TaskKey> = []
+        while let key = drafts.keys.first(where: { !failed.contains($0) }) {
+            if await !save(key) { failed.insert(key) }
+        }
+        if drafts.isEmpty { stopSaveTimer() }
+    }
+
+    private func save(_ key: TaskKey) async -> Bool {
+        guard let sent = drafts[key] else { return true }
+        do {
+            let outcome = try await disk.save(sent.mine, base: sent.base, in: key.project)
+            saveCount += 1
+            saveErrors[key] = nil
+            finish(sent, with: outcome, for: key)
+            return true
+        } catch {
+            saveErrors[key] = error.localizedDescription
+            return false
+        }
+    }
+
+    private func finish(_ sent: TaskDraft, with outcome: SaveOutcome, for key: TaskKey) {
+        if let draft = drafts[key], draft.mine != sent.mine {
+            let next = draft.rebased(after: sent.mine, outcome: outcome)
+            drafts[key] = next
+            tasks[key] = next.mine
+        } else {
+            drafts[key] = nil
+            tasks[key] = outcome.task
+            if let conflict = outcome.conflict {
+                conflicts[key] = conflicts[key].map(conflict.adding) ?? conflict
+            }
+        }
+    }
+}
+
+private extension TaskDraft {
+    func rebased(after sent: BoardTask, outcome: SaveOutcome) -> TaskDraft {
+        let saved = outcome.task
+        let clean = sent.cleaned
+        var next = TaskDraft(base: saved, mine: saved)
+        for field in TaskField.allCases {
+            let isTyped = !TaskMerge.same(field, mine, sent)
+            guard isTyped || outcome.conflict?.fields.contains(field) == true else { continue }
+            TaskMerge.copy(field, from: mine, to: &next.mine)
+            if !TaskMerge.same(field, clean, saved) { TaskMerge.copy(field, from: base, to: &next.base) }
+        }
+        return next
+    }
+}
+
+private extension BoardTask {
+    var cleaned: BoardTask {
+        let text = try? TaskFile.encode(self, over: nil)
+        return text.flatMap { try? TaskFile.decode($0, id: id, defaultStatus: status) } ?? self
+    }
+}
+
+private extension TaskConflict {
+    func adding(_ earlier: TaskConflict) -> TaskConflict {
+        let old = earlier.fields.filter { !fields.contains($0) }
+        var all = mine
+        for field in old { TaskMerge.copy(field, from: earlier.mine, to: &all) }
+        return TaskConflict(
+            key: key, mine: all, theirs: theirs,
+            fields: TaskField.allCases.filter { fields.contains($0) || old.contains($0) },
+            mineText: (try? TaskFile.encode(all, over: mineText)) ?? mineText
+        )
+    }
+}

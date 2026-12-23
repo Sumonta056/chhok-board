@@ -34,7 +34,7 @@ public enum TaskMerge {
         }
     }
 
-    private static func same(_ field: TaskField, _ first: BoardTask, _ second: BoardTask) -> Bool {
+    static func same(_ field: TaskField, _ first: BoardTask, _ second: BoardTask) -> Bool {
         switch field {
         case .title: first.title == second.title
         case .status: first.status == second.status

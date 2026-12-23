@@ -27,10 +27,19 @@ public final class BoardModel {
     public var quickAdd: QuickAdd?
     public var filter = BoardFilter()
 
-    let disk: BoardDisk
+    public internal(set) var conflicts: [TaskKey: TaskConflict] = [:]
 
-    public init(disk: BoardDisk) {
+    let disk: BoardDisk
+    let saveDelay: Duration
+    var drafts: [TaskKey: TaskDraft] = [:]
+    var saveErrors: [TaskKey: String] = [:]
+    var saveCount = 0
+    var saveTimer: Task<Void, Never>?
+    var lastFlush: Task<Void, Never>?
+
+    public init(disk: BoardDisk, saveDelay: Duration = .milliseconds(500)) {
         self.disk = disk
+        self.saveDelay = saveDelay
     }
 
     public func start() async {
@@ -74,9 +83,9 @@ public final class BoardModel {
 
     private func load() async -> Bool {
         do {
-            let snapshot = try await disk.load()
+            let snapshot = try await loadAfterSaves()
             projects = snapshot.projects
-            tasks = snapshot.tasks
+            tasks = snapshot.tasks.merging(drafts.mapValues(\.mine)) { _, mine in mine }
             attachments = snapshot.attachments
             problems = snapshot.problems
             loadError = nil
@@ -85,6 +94,13 @@ public final class BoardModel {
         } catch {
             loadError = error.localizedDescription
             return false
+        }
+    }
+    private func loadAfterSaves() async throws -> BoardSnapshot {
+        while true {
+            let count = saveCount
+            let snapshot = try await disk.load()
+            if count == saveCount { return snapshot }
         }
     }
 }
