@@ -86,6 +86,16 @@ tag() {
   shoot "$scene" "$root" false "$width"
 }
 
+task() {
+  local scene="$1" root="$work/$1"
+  mkdir -p "$root/website-relaunch"
+  printf -- '---\nname: Website relaunch\nicon: book\n---\n' > "$root/website-relaunch/project.md"
+  printf -- '---\ntitle: %s\nstatus: To Do\ntags: [%s]\n---\n' \
+    "A task with a very long title that needs more than two lines in the panel, because it says which page is wrong, what the visitor sees and which browsers have the problem" \
+    "Accessibility, Analytics, Backend, Checkout, Customer feedback, Design, Documentation, Frontend, Performance, Release 2, Security, Translation" > "$root/website-relaunch/a2b3.md"
+  shoot "$scene" "$root" false
+}
+
 scene() {
   case "$1" in
     board|edge) fixture "$1" ;;
@@ -95,7 +105,9 @@ scene() {
     sidebar) sidebar sidebar true 0 ;;
     projects) sidebar projects true 30 ;;
     projects-collapsed) sidebar projects-collapsed false 30 ;;
-    all|filter|no-result) view "$1" ;;
+    all|filter|no-result|task) view "$1" ;;
+    task-narrow) view task-narrow 900 ;;
+    task-long) task task-long ;;
     narrow-tag) tag narrow-tag 872 ;;
     narrow)
       view narrow-800 792
@@ -108,5 +120,5 @@ scene() {
   esac
 }
 
-[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed all filter no-result narrow narrow-tag
+[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed all filter no-result narrow narrow-tag task task-narrow task-long
 for name in "$@"; do scene "$name"; done

@@ -38,6 +38,7 @@ nonisolated private struct TonePair: Sendable {
     let light: Tone, dark: Tone
 
     static let page = TonePair(0xf8f8f8, 0x141415)
+    static let card = TonePair(0xffffff, 0x1d1d1f)
     static let ink = TonePair(0x171717, 0xededed)
 
     init(_ light: UInt32, _ dark: UInt32) {
@@ -64,7 +65,7 @@ nonisolated private struct TonePair: Sendable {
 extension Color {
     static let side = TonePair(0xeeeeef, 0x0f0f10).color()
     static let page = TonePair.page.color()
-    static let card = TonePair(0xffffff, 0x1d1d1f).color()
+    static let card = TonePair.card.color()
     static let raised = TonePair(0xe4e4e6, 0x2a2a2d).color()
     static let field = TonePair(0xf1f1f2, 0x232325).color()
     static let hairline = TonePair.ink.color(opacity: 0.1)
@@ -115,5 +116,6 @@ extension StatusColor {
 
     var color: Color { tones.color() }
     var ink: Color { tones.mixed(0.62, with: .ink).color() }
+    var tint: Color { tones.mixed(0.18, with: .card).color() }
     var wash: Color { tones.mixed(0.09, with: .page).color() }
 }

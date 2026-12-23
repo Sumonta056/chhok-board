@@ -4,20 +4,51 @@ import SwiftUI
 struct RootView: View {
     @Environment(BoardModel.self) private var model
     @Environment(WindowState.self) private var window
+    @AppStorage(PanelWidth.key) private var panelWidth = PanelWidth.standard
 
     var body: some View {
         @Bindable var window = window
-        HStack(spacing: 0) {
-            Sidebar()
+        GeometryReader { size in
+            HStack(spacing: 0) {
+                Sidebar()
+                GeometryReader { area in
+                    page(area: area.size.width, isOverlay: size.size.width < PanelWidth.overlayLimit)
+                }
+            }
+        }
+        .overlay(alignment: .bottom) { WindowMessages() }
+        .background(Color.page)
+        .task { if Snapshot.folder == nil { await model.start() } }
+        .sheet(isPresented: $window.showsNewProject) { NewProjectSheet() }
+    }
+
+    private func page(area: Double, isOverlay: Bool) -> some View {
+        let width = PanelWidth(area: area).shown(panelWidth)
+        return ZStack(alignment: .trailing) {
             VStack(spacing: 0) {
                 if !model.projects.isEmpty { BoardToolbar(newTask: { window.startQuickAdd(in: model) }) }
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .padding(.trailing, openTask == nil || isOverlay ? 0 : width)
+            if let (key, task) = openTask {
+                ZStack(alignment: .leading) {
+                    PanelGrip(area: area, width: $panelWidth)
+                        .zIndex(1)
+                    TaskPanel(key: key, task: task)
+                        .id(key)
+                }
+                .frame(width: width)
+                .background {
+                    if isOverlay { Color.card.shadow(color: .black.opacity(0.12), radius: 12, y: 8) }
+                }
+            }
         }
-        .background(Color.page)
-        .task { if Snapshot.folder == nil { await model.start() } }
-        .sheet(isPresented: $window.showsNewProject) { NewProjectSheet() }
+    }
+
+    private var openTask: (TaskKey, BoardTask)? {
+        guard let key = model.openTask, let task = model.tasks[key] else { return nil }
+        return (key, task)
     }
 
     @ViewBuilder private var content: some View {

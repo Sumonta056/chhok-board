@@ -33,7 +33,7 @@ struct NewProjectSheet: View {
     private var fields: some View {
         Grid(alignment: .leading, horizontalSpacing: Space.md, verticalSpacing: Space.md) {
             GridRow {
-                FieldLabel("Name")
+                FieldLabel("Name", width: 112)
                 DraftField(
                     name: "Project name", prompt: "Project name", text: $name, focusRequest: focusRequest, isFocused: $isNameFocused
                 )
@@ -43,11 +43,11 @@ struct NewProjectSheet: View {
                     .focusRing(radius: 8, isShown: isNameFocused)
             }
             GridRow(alignment: .top) {
-                FieldLabel("Icon", height: 36)
+                FieldLabel("Icon", width: 112, height: 36)
                 IconGrid(selection: $icon)
             }
             GridRow {
-                FieldLabel("Linked repository")
+                FieldLabel("Linked repository", width: 112)
                 LinkedFolderField(folder: $folder)
             }
         }
@@ -87,24 +87,6 @@ struct NewProjectSheet: View {
                 close()
             }
         }
-    }
-}
-
-private struct FieldLabel: View {
-    private let text: String
-    private let height: Double
-
-    init(_ text: String, height: Double = 32) {
-        self.text = text
-        self.height = height
-    }
-
-    var body: some View {
-        Text(text)
-            .text(13, line: 20)
-            .foregroundStyle(Color.second)
-            .frame(width: 112, height: height, alignment: .leading)
-            .accessibilityHidden(true)
     }
 }
 

@@ -48,9 +48,11 @@ enum Snapshot {
 
     private static func arrange(_ model: BoardModel, for scene: String) {
         switch scene {
-        case "board":
+        case "task", "task-narrow":
             let shown = TaskKey(project: "chhok-board", id: "w3f6")
             if model.tasks[shown] != nil { model.openTask = shown }
+        case "task-long":
+            model.openTask = model.tasks.keys.first
         case "all", "all-narrow":
             model.page = .all
         case "filter":
