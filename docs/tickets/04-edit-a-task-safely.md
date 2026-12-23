@@ -4,7 +4,7 @@
 
 **Blocked by:** 03: Create projects and tasks
 
-**Status:** todo
+**Status:** done
 
 **Test cases:** [04-edit-a-task-safely](../../.claude/test-cases/04-edit-a-task-safely.md)
 
@@ -12,16 +12,16 @@
 
 ## Done when
 
-- [ ] The panel opens 704 points wide, and the person can change the width by mouse and by keyboard. The app remembers it
-- [ ] Each change is in the file in less than one second
-- [ ] A change to one field changes only its lines in the file. Unknown keys stay the same
-- [ ] When the person and an Agent change different fields, the file has both changes
-- [ ] When both change the same field, the app keeps the file as it is and does not lose the text of the person in memory
-- [ ] Text that the person types during a save is not lost
-- [ ] When the person opens a different Task with the focus in a field, the text goes to the first Task
-- [ ] An empty title is refused, and the last title stays
-- [ ] The app saves all changes before it closes, and it asks when a save fails
-- [ ] The app never overwrites a file that it cannot read
+- [x] The panel opens 704 points wide, and the person can change the width by mouse and by keyboard. The app remembers it
+- [x] Each change is in the file in less than one second
+- [x] A change to one field changes only its lines in the file. Unknown keys stay the same
+- [x] When the person and an Agent change different fields, the file has both changes
+- [x] When both change the same field, the app keeps the file as it is and does not lose the text of the person in memory
+- [x] Text that the person types during a save is not lost
+- [x] When the person opens a different Task with the focus in a field, the text goes to the first Task
+- [x] An empty title is refused, and the last title stays
+- [x] The app saves all changes before it closes, and it asks when a save fails
+- [x] The app never overwrites a file that it cannot read
 
 ## Stages
 
