@@ -682,6 +682,30 @@ private let faults = [
         #expect(board.read(path) == original.replacingOccurrences(of: "Task t1", with: "Theirs") + "\nTheirs\n")
     }
 
+    @Test("T04-56 A second conflict in the same field has the last text of the person and the last value on disk")
+    func secondConflictInTheSameField() async throws {
+        let model = try await makeModel(board)
+        model.edit(key) { $0.title = "Mine" }
+        try changeOnDisk("title: Task t1", "title: Theirs")
+        await model.flush()
+        try #require(model.conflicts[key]?.mine.title == "Mine")
+
+        model.edit(key) { $0.title = "Mine too" }
+        try changeOnDisk("title: Theirs", "title: Theirs too")
+        await model.flush()
+
+        let conflict = try #require(model.conflicts[key])
+        #expect(model.conflicts.count == 1)
+        #expect(conflict.fields == [.title])
+        #expect(conflict.mine.title == "Mine too")
+        #expect(conflict.mineText.contains("title: Mine too\n"))
+        #expect(conflict.theirs.title == "Theirs too")
+        #expect(model.tasks[key]?.title == "Theirs too")
+        #expect(model.saveError == nil)
+        #expect(!model.hasUnsavedEdits)
+        #expect(board.read(path) == original.replacingOccurrences(of: "Task t1", with: "Theirs too"))
+    }
+
     @Test("T04-52 There are unsaved edits after an edit and after a failed save, but not after the start or a good save")
     func unsavedEdits() async throws {
         let model = try await makeModel(board)

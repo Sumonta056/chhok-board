@@ -102,6 +102,21 @@ private let original = "---\ntitle: Task t1\nstatus: To Do\norder: 1000\n---\n"
         #expect(board.read(path) == original)
     }
 
+    @Test("T04-55 A line break in the Tags becomes a space, and the file can be read", arguments: [
+        ("Bug\ndesign", ["Bug design"]),
+        ("Bug\r\ndesign, files", ["Bug design", "files"]),
+        ("Bug,\ndesign\n", ["Bug", "design"]),
+        ("Bug\u{2028}design", ["Bug design"]),
+        ("\n,\r\n", []),
+    ] as [(String, [String])])
+    func lineBreakInTheTags(_ text: String, _ expected: [String]) async throws {
+        let model = try await makeModel(board)
+        model.setTags(text, for: key)
+        #expect(model.tasks[key]?.tags == expected)
+        try await expectSaved(model)
+        #expect(model.tasks[key]?.tags == expected)
+    }
+
     @Test("T04-20 A new Due Date has the Reminder time 09:00, and both go away with the date")
     func dueDateIsSetChangedAndRemoved() async throws {
         let first = try #require(Day("2026-12-25"))
@@ -220,6 +235,35 @@ private let original = "---\ntitle: Task t1\nstatus: To Do\norder: 1000\n---\n"
         #expect(cards(model) == [["t1", "t2", "t3", "u1", "z1"], [], []])
         try await expectSaved(model)
         #expect(board.read("home/u1.md") == unknown)
+    }
+
+    @Test("T04-53 The first Status for a Task with an unknown Status is in the file, and the Task goes to the end")
+    func firstStatusForAnUnknownStatus() async throws {
+        let model = try await makeModel(board)
+        board.write(path, original.replacingOccurrences(of: "To Do", with: "Waiting"))
+        await model.reload()
+        try #require(model.hasUnknownStatus(key))
+        try #require(cards(model) == [["t1", "t2", "t3"], [], []])
+
+        model.setStatus("To Do", for: key)
+        #expect(!model.hasUnknownStatus(key))
+        #expect(cards(model) == [["t2", "t3", "t1"], [], []])
+        try await expectSaved(model)
+        #expect(cards(model) == [["t2", "t3", "t1"], [], []])
+        #expect(board.read(path).contains("status: To Do\n"))
+    }
+
+    @Test("T04-54 A Status that the Project does not have changes nothing", arguments: ["Blocked", "done", "", " Done"])
+    func statusThatTheProjectDoesNotHave(_ name: String) async throws {
+        let model = try await makeModel(board)
+        let tasks = model.tasks
+        let before = board.items()
+        model.setStatus(name, for: key)
+        #expect(model.tasks == tasks)
+        #expect(!model.hasUnsavedEdits)
+        await model.flush()
+        #expect(model.saveError == nil)
+        #expect(board.items() == before)
     }
 
     @Test("T04-21 Only the Task of the correct Project moves when another Project has the same IDs")
