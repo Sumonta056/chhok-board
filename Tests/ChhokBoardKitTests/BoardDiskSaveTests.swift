@@ -326,4 +326,82 @@ private let edits = [
         #expect(outcome == SaveOutcome(task: mine, conflict: nil))
         #expect(board.read(path) == windows.replacingOccurrences(of: "Old text", with: "One\r\nTwo"))
     }
+
+    private func expectRefusal(_ mine: BoardTask, base: BoardTask) async throws {
+        let before = board.items()
+        let error = await #expect(throws: (any Error).self) {
+            try await disk.save(mine, base: base, in: "home")
+        }
+        #expect(isReadable(try #require(error)))
+        #expect(board.items() == before)
+    }
+
+    @Test("T04-09 A removed file is written again also when the person changed nothing")
+    func removedFileWithoutAChangeIsWrittenAgain() async throws {
+        let base = try await open()
+        try removeFile()
+        #expect(try await disk.save(base, base: base, in: "home") == SaveOutcome(task: base, conflict: nil))
+        #expect(try await load() == base)
+    }
+
+    @Test("T04-35 An empty title is an error, and the file does not change",
+          arguments: ["", "   ", "\t", "\n"], [false, true])
+    func emptyTitleIsRefused(_ title: String, _ isRemoved: Bool) async throws {
+        let base = try await open()
+        if isRemoved { try removeFile() }
+        try await expectRefusal(changed(base) { $0.title = title }, base: base)
+    }
+
+    @Test("T04-36 A position that is not a finite number is an error, and the file does not change",
+          arguments: [Double.nan, .infinity, -.infinity], [false, true])
+    func positionMustBeFinite(_ order: Double, _ isRemoved: Bool) async throws {
+        let base = try await open()
+        if isRemoved { try removeFile() }
+        try await expectRefusal(changed(base) { $0.order = order }, base: base)
+    }
+
+    @Test("T04-37 A save without a change does not add a Status or correct the header ID", arguments: [
+        "---\ntitle: One\n---\n\nText\n",
+        "---\ntitle: One\nstatus:\n---\n",
+        "---\nid: zz\ntitle: One\nstatus: To Do\n---\n",
+        "---\nid: zz\ntitle: One\n---\n",
+    ])
+    func headerIsNotCorrectedWithoutAChange(_ text: String) async throws {
+        let base = try await open(text)
+        let before = board.items()
+        #expect(try await disk.save(base, base: base, in: "home") == SaveOutcome(task: base, conflict: nil))
+        #expect(board.items() == before)
+    }
+
+    @Test("T04-38 A read-only Task file is an error and does not change, and the save works when it is writable again")
+    func readOnlyFileIsNotReplaced() async throws {
+        let base = try await open()
+        let mine = changed(base) { $0.title = "Two" }
+        board.setPermissions(0o444, of: path)
+        try await expectRefusal(mine, base: base)
+
+        board.setPermissions(0o644, of: path)
+        #expect(try await disk.save(mine, base: base, in: "home") == SaveOutcome(task: mine, conflict: nil))
+        #expect(try await load() == mine)
+    }
+
+    @Test("T04-39 A Description with Windows line ends is the same after the save and after a reload",
+          arguments: ["\n", "\r\n"], [false, true])
+    func windowsTextFromTheClipboard(_ lineEnd: String, _ isRemoved: Bool) async throws {
+        let base = try await open(example.replacingOccurrences(of: "\n", with: lineEnd))
+        if isRemoved { try removeFile() }
+        let mine = changed(base) { $0.description = "One\r\n\r\nTwo\r\n" }
+        let outcome = try await disk.save(mine, base: base, in: "home")
+        #expect(outcome.conflict == nil)
+        #expect(outcome.task == changed(base) { $0.description = "One\n\nTwo\n" })
+        #expect(try await load() == outcome.task)
+    }
+
+    @Test("T04-40 A removed Project folder is an error, and the save makes no new folder")
+    func removedProjectFolderIsNotMadeAgain() async throws {
+        let base = try await open()
+        try FileManager.default.removeItem(at: board.root.appending(path: "home"))
+        try await expectRefusal(changed(base) { $0.title = "Two" }, base: base)
+        #expect(board.names(in: "") == [])
+    }
 }
