@@ -38,3 +38,9 @@ Ticket: [04-edit-a-task-safely](../../docs/tickets/04-edit-a-task-safely.md)
 | T04-32 | auto | Both sides change different entries of the checklist | A conflict in the checklist, and the disk value stays |
 | T04-33 | auto | All eight fields change on both sides | Seven fields reported in the sequence of `TaskField`, and the position of the person wins |
 | T04-34 | auto | An Agent changes a field, and the person changes it and then sets it back before the save | No conflict, and the change of the Agent stays |
+| T04-35 | auto | Save with an empty title, directly on the disk | An error, and the file does not change |
+| T04-36 | auto | Save with a position that is not a finite number | An error, and the file does not change |
+| T04-37 | auto | Save without a change, when the file has no Status or has a different header ID | The file date does not change |
+| T04-38 | auto | One edit in a Task file that is read-only (mode 0444) | A save error, and the file does not change |
+| T04-39 | auto | Description with Windows line ends from the clipboard | The Task after the save is the same as after a reload |
+| T04-40 | auto | The Project folder is removed during an edit | A save error, no new folder, and the edit stays in memory |
