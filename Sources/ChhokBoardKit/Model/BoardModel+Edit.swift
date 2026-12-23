@@ -24,6 +24,39 @@ extension BoardModel {
         startSaveTimer()
     }
 
+    public func setTitle(_ text: String, for key: TaskKey) {
+        let title = text.singleLine
+        guard !title.isEmpty else { return }
+        edit(key) { $0.title = title }
+    }
+
+    public func setTags(_ text: String, for key: TaskKey) {
+        var seen: Set<String> = []
+        let tags = text.split(separator: ",")
+            .map { String($0).singleLine }
+            .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+        edit(key) { $0.tags = tags }
+    }
+
+    public func setDue(_ day: Day?, for key: TaskKey) {
+        edit(key) { task in
+            task.due = day.map { Due(day: $0, remind: task.due?.remind ?? .morning) }
+        }
+    }
+
+    public func setRemind(_ time: ClockTime, for key: TaskKey) {
+        edit(key) { $0.due?.remind = time }
+    }
+
+    public func setStatus(_ name: String, for key: TaskKey) {
+        guard let task = tasks[key], task.status != name, project(key.project)?.status(named: name) != nil else { return }
+        let orders = BoardOrder.place(key.id, before: nil, in: cards(in: name, of: key.project))
+        edit(key) { $0.status = name }
+        for (id, order) in orders {
+            edit(TaskKey(project: key.project, id: id)) { $0.order = order }
+        }
+    }
+
     public func flush() async {
         let previous = lastFlush
         let flush = Task {

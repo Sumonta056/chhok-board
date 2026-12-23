@@ -26,6 +26,7 @@ public final class BoardModel {
     public var openTask: TaskKey?
     public var quickAdd: QuickAdd?
     public var filter = BoardFilter()
+    public var notice: Notice?
 
     public internal(set) var conflicts: [TaskKey: TaskConflict] = [:]
 
@@ -75,6 +76,13 @@ public final class BoardModel {
 
     private var firstPage: Page {
         projects.first.map { .project($0.id) } ?? .all
+    }
+
+    func cards(in status: String, of id: String) -> [BoardTask] {
+        guard let project = project(id) else { return [] }
+        return tasks
+            .filter { $0.key.project == id && (project.status(named: $0.value.status) ?? project.statuses[0]).name == status }
+            .map(\.value)
     }
 
     func project(_ id: String) -> BoardProject? {
