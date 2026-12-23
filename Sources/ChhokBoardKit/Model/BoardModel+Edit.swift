@@ -4,6 +4,8 @@ struct TaskDraft {
 }
 
 extension BoardModel {
+    public var hasUnsavedEdits: Bool { !drafts.isEmpty }
+
     public var saveError: String? {
         guard !saveErrors.isEmpty else { return nil }
         return saveErrors
