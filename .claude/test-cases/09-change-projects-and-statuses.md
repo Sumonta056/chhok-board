@@ -33,3 +33,12 @@ Ticket: [09-change-projects-and-statuses](../../docs/tickets/09-change-projects-
 | T09-27 | auto | Reorder so that a different Status is first, with a Task that has no `status` key | The Task file does not change, and the Task shows in the new first Status |
 | T09-28 | auto | Agent changes `project.md` before the person saves a change to a different field | Both changes are in the file |
 | T09-29 | auto | Each Status error as text | One clear sentence for each error |
+| T09-30 | auto | An error in a Project change, after a part of the change | The file and the board stay as they were |
+| T09-31 | auto | A refused rename, remove or Project name, or a Project that does not exist | An error, and the files and the board stay as they were |
+| T09-32 | auto | Change, rename and remove one after the other | The board shows each change at once. The page, the open Task and the filter stay |
+| T09-33 | auto | Remove a Status with an unsaved edit in one of its Tasks | The edit and the new Status are both saved. A Task that just left the Status does not move |
+| T09-34 | auto | Remove a Status while a filter hides some of its Tasks | The hidden Tasks move too |
+| T09-35 | auto | A conflict in a different field, just before a rename or remove | The Status changes, and the conflict keeps both versions |
+| T09-36 | auto | The person types during a rename or remove | The text and the new Status are both saved, and the board shows the new Status at once |
+| T09-37 | auto | A rename or remove stops at a read-only Task, then the same change again | An error first, then the board is correct |
+| T09-38 | auto | Number of Tasks in a Status, with a filter, with an unknown Status and with a Task without a `status` key | Exactly the Tasks that a remove moves |
