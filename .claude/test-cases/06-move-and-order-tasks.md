@@ -28,3 +28,5 @@ Ticket: [06-move-and-order-tasks](../../docs/tickets/06-move-and-order-tasks.md)
 | T06-22 | auto | Task with an unknown Status, dropped at its own position in the first column | The file gets the Status of the first column |
 | T06-23 | auto | With a filter, drop a Task at its own visible position | No file changes, and the hidden Tasks keep their position |
 | T06-24 | auto | Agent changes the Status on disk while a move to a different Status is not saved | The app reports a conflict, and no Task is lost |
+| T06-25 | auto | Keyboard move of a Task that the filter hides | Nothing changes |
+| T06-26 | manual | Hold Option and an arrow key so that the key repeats | The card stops at the edge, and the focus stays on it |
