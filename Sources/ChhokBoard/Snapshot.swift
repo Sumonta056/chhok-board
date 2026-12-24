@@ -35,7 +35,9 @@ enum Snapshot {
             }
             for appearance in [Appearance.light, .dark] {
                 NSApp.appearance = appearance.value
+                if let notice = notice(for: name) { model.notice = notice }
                 let data = try await settledImage(of: window)
+                if notice(for: name) != nil, model.notice == nil { throw Failure(description: "no notice") }
                 if state.showsNewProject, window.attachedSheet == nil { throw Failure(description: "no sheet") }
                 try data.write(to: folder.appending(path: "\(name)-\(appearance.rawValue).png"))
             }
@@ -64,6 +66,14 @@ enum Snapshot {
             model.filter.search = "no such task"
         default:
             break
+        }
+    }
+
+    private static func notice(for scene: String) -> Notice? {
+        switch scene {
+        case "trash", "trash-narrow": Notice(text: "Task moved to the Trash") {}
+        case "trash-failed": Notice(text: "The task was not moved to the Trash, because its last changes are not saved")
+        default: nil
         }
     }
 
