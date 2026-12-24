@@ -5,8 +5,7 @@ struct ColumnView: View {
     let column: Column
     let project: BoardProject
     let focusedCard: FocusState<TaskKey?>.Binding
-    @Binding var movedCard: TaskKey?
-    let moveCard: (TaskKey, BoardModel.Direction) -> Void
+    let actions: CardActions
 
     @Environment(BoardModel.self) private var model
     @Environment(WindowState.self) private var window
@@ -63,8 +62,8 @@ struct ColumnView: View {
             ForEach(column.tasks) { task in
                 let key = TaskKey(project: project.id, id: task.id)
                 CardView(
-                    key: key, task: task, selected: model.openTask == key, focusedCard: focusedCard
-                ) { moveCard(key, $0) }
+                    key: key, task: task, selected: model.openTask == key, focusedCard: focusedCard, actions: actions
+                )
                     .overlay(alignment: .top) {
                         if isTarget, next == task.id {
                             LandingLine(color: column.status.color)
@@ -74,11 +73,7 @@ struct ColumnView: View {
                     }
                     .zIndex(model.openTask == key ? 1 : 0)
                     .onGeometryChange(for: Span.self) { Span($0.frame(in: .named(Self.space))) } action: { frames[task.id] = $0 }
-                    .task {
-                        guard movedCard == key else { return }
-                        focusedCard.wrappedValue = key
-                        movedCard = nil
-                    }
+                    .task { actions.show(key) }
                     .onDisappear { frames[task.id] = nil }
             }
         }

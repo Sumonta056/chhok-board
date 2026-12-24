@@ -69,11 +69,15 @@ enum Snapshot {
     }
 
     private static func arrange(_ drag: CardDrag, for scene: String) {
-        guard scene == "drag" || scene == "drag-end" else { return }
+        switch scene {
+        case "drag", "drag-empty":
+            drag.place = CardDrag.Place(status: "In Progress", y: 320)
+        case "drag-end":
+            drag.place = CardDrag.Place(status: "Done", y: .greatestFiniteMagnitude)
+        default:
+            return
+        }
         drag.card = TaskKey(project: "chhok-board", id: "k7m2")
-        drag.place = scene == "drag"
-            ? CardDrag.Place(status: "In Progress", y: 320)
-            : CardDrag.Place(status: "Done", y: .greatestFiniteMagnitude)
     }
 
     private static func window() async throws -> NSWindow {

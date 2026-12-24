@@ -1,13 +1,25 @@
 import ChhokBoardKit
 import SwiftUI
 
+struct CardActions {
+    let open: (TaskKey) -> Void
+    let show: (TaskKey) -> Void
+    let move: (TaskKey, BoardModel.Direction) -> Void
+    let press: (TaskKey, BoardModel.Direction) -> Void
+}
+
+private struct MovedCard {
+    let key: TaskKey
+    var isShown = false
+}
+
 struct BoardView: View {
     let project: BoardProject
 
     @Environment(BoardModel.self) private var model
     @Environment(WindowState.self) private var window
     @FocusState private var focusedCard: TaskKey?
-    @State private var movedCard: TaskKey?
+    @State private var movedCard: MovedCard?
     @State private var moveCount = 0
 
     var body: some View {
@@ -17,8 +29,8 @@ struct BoardView: View {
                     HStack(spacing: Space.lg) {
                         ForEach(model.columns(of: project.id)) { column in
                             ColumnView(
-                                column: column, project: project, focusedCard: $focusedCard, movedCard: $movedCard,
-                                moveCard: move
+                                column: column, project: project, focusedCard: $focusedCard,
+                                actions: CardActions(open: open, show: show, move: move, press: press)
                             )
                             .frame(width: columnWidth(in: area.size.width))
                         }
@@ -31,9 +43,19 @@ struct BoardView: View {
                     if let status = model.quickAdd?.status { reader.scrollTo(status) }
                 }
                 .task(id: moveCount) {
-                    if moveCount > 0, let card = movedCard ?? focusedCard { reader.scrollTo(card.id) }
+                    guard moveCount > 0 else { return }
+                    if let card = movedCard?.key ?? focusedCard { reader.scrollTo(card.id) }
+                    try? await Task.sleep(for: .seconds(1))
+                    if !Task.isCancelled { movedCard = nil }
                 }
             }
+        }
+        .onChange(of: focusedCard) { keepFocus() }
+        .onChange(of: model.openTask) {
+            if model.openTask != movedCard?.key { movedCard = nil }
+        }
+        .onChange(of: isMovedCardGone) {
+            if isMovedCardGone { movedCard = nil }
         }
         .dragContainer(for: DraggedCard.self, itemID: \.key) { (key: TaskKey) in
             window.drag.card = key
@@ -54,11 +76,48 @@ struct BoardView: View {
         }
     }
 
+    private var isMovedCardGone: Bool {
+        movedCard.map { column(of: $0.key) == nil } ?? false
+    }
+
+    private func open(_ key: TaskKey) {
+        if movedCard != nil { focusedCard = key }
+        movedCard = nil
+        model.openTask = key
+    }
+
+    private func show(_ key: TaskKey) {
+        guard movedCard?.key == key else { return }
+        movedCard?.isShown = true
+        focusedCard = key
+    }
+
+    private func keepFocus() {
+        guard let movedCard else { return }
+        if focusedCard == movedCard.key {
+            self.movedCard = nil
+        } else if movedCard.isShown {
+            focusedCard = movedCard.key
+        }
+    }
+
+    private func press(_ key: TaskKey, _ direction: BoardModel.Direction) {
+        if let movedCard {
+            move(movedCard.key, direction)
+        } else if focusedCard == key {
+            move(key, direction)
+        }
+    }
+
     private func move(_ key: TaskKey, _ direction: BoardModel.Direction) {
         let old = column(of: key)
         model.nudge(key, direction)
         guard let column = column(of: key) else { return }
-        if column.id == old?.id { focusedCard = key } else { movedCard = key }
+        if column.id != old?.id {
+            movedCard = MovedCard(key: key)
+        } else if movedCard == nil {
+            focusedCard = key
+        }
         moveCount += 1
         guard let index = column.tasks.firstIndex(where: { $0.id == key.id }) else { return }
         AccessibilityNotification.Announcement(

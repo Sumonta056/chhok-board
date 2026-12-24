@@ -6,7 +6,7 @@ struct CardView: View {
     private let task: BoardTask
     private let selected: Bool
     private let focusedCard: FocusState<TaskKey?>.Binding
-    private let move: (BoardModel.Direction) -> Void
+    private let actions: CardActions
 
     @Environment(BoardModel.self) private var model
     @Environment(WindowState.self) private var window
@@ -16,13 +16,13 @@ struct CardView: View {
 
     init(
         key: TaskKey, task: BoardTask, selected: Bool, focusedCard: FocusState<TaskKey?>.Binding,
-        move: @escaping (BoardModel.Direction) -> Void
+        actions: CardActions
     ) {
         self.key = key
         self.task = task
         self.selected = selected
         self.focusedCard = focusedCard
-        self.move = move
+        self.actions = actions
     }
 
     var body: some View {
@@ -52,7 +52,7 @@ struct CardView: View {
             open()
             return .handled
         }
-        .onKeyPress(keys: Set(Self.directions.keys), phases: [.down, .repeat], action: move)
+        .onKeyPress(keys: Set(Self.directions.keys), phases: [.down, .repeat], action: press)
         .draggable(containerItemID: key)
         .opacity(window.drag.card == key ? 0.4 : 1)
         .onHover { isHovered = $0 }
@@ -60,10 +60,10 @@ struct CardView: View {
         .accessibilityLabel(task.title)
         .accessibilityValue(spokenDetails)
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityAction(named: "Move up") { move(.up) }
-        .accessibilityAction(named: "Move down") { move(.down) }
-        .accessibilityAction(named: "Move left") { move(.left) }
-        .accessibilityAction(named: "Move right") { move(.right) }
+        .accessibilityAction(named: "Move up") { actions.move(key, .up) }
+        .accessibilityAction(named: "Move down") { actions.move(key, .down) }
+        .accessibilityAction(named: "Move left") { actions.move(key, .left) }
+        .accessibilityAction(named: "Move right") { actions.move(key, .right) }
     }
 
     private static let directions: [KeyEquivalent: BoardModel.Direction] = [
@@ -71,14 +71,14 @@ struct CardView: View {
     ]
 
     private func open() {
-        model.openTask = key
+        actions.open(key)
     }
 
-    private func move(_ press: KeyPress) -> KeyPress.Result {
+    private func press(_ press: KeyPress) -> KeyPress.Result {
         guard press.modifiers.contains(.option), press.modifiers.isDisjoint(with: [.command, .control, .shift]),
               let direction = Self.directions[press.key] else { return .ignored }
-        showsFocus = true
-        move(direction)
+        if focusedCard.wrappedValue == key { showsFocus = true }
+        actions.press(key, direction)
         return .handled
     }
 
