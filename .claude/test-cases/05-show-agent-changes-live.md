@@ -49,3 +49,7 @@ Ticket: [05-show-agent-changes-live](../../docs/tickets/05-show-agent-changes-li
 | T05-43 | auto | The person types a new Task, and an Agent renames that Status | The field shows in the first Status with the typed title |
 | T05-44 | snapshot | On All Projects, `project.md` of the open Task is broken | The panel stays, and the Status does not look like an unknown Status |
 | T05-45 | auto | The last Task with the filtered Tag loses it, while a different file has a permanent problem | The filter goes back to all Tags. It stays only while a file or Project that had this Tag is broken |
+| T05-46 | auto | The Central Folder moves away while the app runs, and a symbolic link to it comes back in its place | The error goes away, and later changes show live again, also changes through the link path |
+| T05-47 | auto | An Agent changes text before, after or around the cursor or the selection of a text that is open | The rule gives the place beside the same text. It is never inside a letter or an emoji |
+| T05-48 | manual | The cursor is in the middle of the Description, all edits are saved, and an Agent adds a line at the end or at the start | The new text shows, the cursor stays beside the same text, and the next letters go there |
+| T05-49 | auto | The filtered Tag is in a broken file with a different letter case, or the person removes the last filtered Tag while `project.md` is broken | The filter stays in the first case and goes away in the second case |
