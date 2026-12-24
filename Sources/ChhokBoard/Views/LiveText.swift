@@ -73,9 +73,7 @@ struct LiveText<Content: View>: View {
     private func leave() {
         showNewest()
         first = newest() ?? value
-        guard typed.text != first else { return }
-        if typed.text.contains("\r\n") { undoManager?.removeAllActions() }
-        typed = TypedText(first)
+        if typed.text.plainLineEnds != first { typed = TypedText(first) }
     }
 }
 

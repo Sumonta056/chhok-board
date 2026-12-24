@@ -32,8 +32,7 @@ extension BoardModel {
     }
 
     public func setDescription(_ text: String, for key: TaskKey) {
-        let description = String(text.map { $0 == "\r\n" || $0 == "\r" ? "\n" : $0 })
-        edit(key) { $0.description = description }
+        edit(key) { $0.description = text.plainLineEnds }
     }
 
     public func setTags(_ text: String, for key: TaskKey) {
