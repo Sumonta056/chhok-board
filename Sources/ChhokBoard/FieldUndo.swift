@@ -13,7 +13,7 @@ final class FieldUndo: NSObject {
         guard let manager = notification.object as? UndoManager else { return }
         NSApp.windows
             .compactMap { $0.firstResponder as? NSTextView }
-            .first { $0.isFieldEditor && $0.undoManager === manager }?
+            .first { $0.undoManager === manager }?
             .didChangeText()
     }
 }

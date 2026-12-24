@@ -31,7 +31,7 @@ public enum FolderWatcher {
         }
     }
 
-    private static func realPath(of root: URL) -> String {
+    static func realPath(of root: URL) -> String {
         guard let path = realpath(root.path, nil) else { return root.path }
         defer { free(path) }
         return String(cString: path)

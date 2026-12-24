@@ -45,6 +45,7 @@ public final class BoardModel {
     var lastFlush: Task<Void, Never>?
     let changes: @Sendable (URL) -> AsyncStream<Void>
     var watch: Task<Void, Never>?
+    var watchedPath: String?
     var runningReload: Task<Void, Never>?
     var needsReload = false
     var retriedSnapshot: BoardSnapshot?

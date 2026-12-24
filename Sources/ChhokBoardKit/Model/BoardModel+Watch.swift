@@ -13,6 +13,7 @@ extension BoardModel {
         let isReady = (try? await disk.prepareRoot()) != nil
         guard isReady || watch == nil else { return }
         watch?.cancel()
+        watchedPath = FolderWatcher.realPath(of: disk.root)
         let changes = changes(disk.root)
         watch = Task { [weak self] in
             for await _ in changes { await self?.reload() }
@@ -49,9 +50,17 @@ extension BoardModel {
     private func reloadUntilCurrent() async {
         while needsReload {
             needsReload = false
-            if await load() { leaveRemovedFiles() }
+            if watch != nil, loadError != nil || isRootMoved { await watchFolder() }
+            if await load() {
+                leaveRemovedFiles()
+                if watch != nil, isRootMoved { needsReload = true }
+            }
         }
         runningReload = nil
+    }
+
+    private var isRootMoved: Bool {
+        FolderWatcher.realPath(of: disk.root) != watchedPath
     }
 
     private func leaveRemovedFiles() {

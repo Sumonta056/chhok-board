@@ -227,8 +227,10 @@ private struct TagsField: View {
         LiveText(value: text(task), isFocused: isFocused) { new, _ in
             model.setTags(new, for: key)
             return model.tasks[key].map(text)
-        } content: { text in
-            TextField("Tags", text: text, prompt: Text("Bug, Design").foregroundStyle(Color.muted), axis: .vertical)
+        } content: { text, selection in
+            TextField(
+                "Tags", text: text, selection: selection, prompt: Text("Bug, Design").foregroundStyle(Color.muted), axis: .vertical
+            )
                 .textFieldStyle(.plain)
                 .text(14, line: 20)
                 .foregroundStyle(Color.ink)
