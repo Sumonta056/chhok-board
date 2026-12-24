@@ -25,6 +25,18 @@ import Testing
         return isDone()
     }
 
+    private func expect(
+        _ isDone: () -> Bool, while holds: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation
+    ) async throws {
+        var isKept = true
+        let ends = try await waits {
+            isKept = isKept && holds()
+            return isDone()
+        }
+        #expect(ends, "The expected state did not come", sourceLocation: sourceLocation)
+        #expect(isKept, "The open work did not stay the same during the wait", sourceLocation: sourceLocation)
+    }
+
     private func writeTask(_ id: String, title: String, status: String = "To Do", more: String = "") {
         board.write("home/\(id).md", "---\ntitle: \(title)\nstatus: \(status)\n\(more)---\n")
     }
@@ -428,6 +440,129 @@ import Testing
         #expect(model.openTask == key)
         #expect(model.conflicts.isEmpty)
         #expect(board.read("home/t1.md").contains("title: \(title)\n"))
+    }
+
+    @Test(
+        "T05-36 The page and the typed title of a new Task stay while project.md is half-written",
+        arguments: [true, false], ["---\nname: Ho", ""]
+    )
+    func quickAddDuringAHalfWrittenProjectFile(_ isOnlyProject: Bool, _ text: String) async throws {
+        if !isOnlyProject { board.write("aside/project.md", "---\nname: Aside\n---\n") }
+        let model = try await watchedModel()
+        model.page = .project("home")
+        model.startQuickAdd(to: "In Progress", in: "home")
+        model.quickAdd?.title = "Call mom"
+        let isKept = {
+            model.page == .project("home")
+                && model.projects.contains { $0.id == "home" }
+                && model.columns(of: "home").map(\.status.name) == ["To Do", "In Progress", "Done"]
+                && model.quickAdd?.title == "Call mom"
+                && model.quickAdd?.status == "In Progress"
+        }
+
+        board.write("home/project.md", text)
+        try await expect({ model.problems.map(\.path) == ["home/project.md"] }, while: isKept)
+        board.write("work/project.md", "---\nname: Work\n---\n")
+        try await expect({ model.projects.contains { $0.id == "work" } }, while: isKept)
+        #expect(model.problems.map(\.path) == ["home/project.md"])
+
+        board.write("home/project.md", "---\nname: Home\nicon: server\n---\n")
+        try await expect({ model.projects.first { $0.id == "home" }?.icon == "server" }, while: isKept)
+        #expect(model.problems.isEmpty)
+        #expect(model.projects.count { $0.id == "home" } == 1)
+        await model.submitQuickAdd()
+        #expect(model.quickAdd == nil)
+        #expect(model.columns(of: "home")[1].tasks.map(\.title) == ["Call mom"])
+    }
+
+    @Test(
+        "T05-37 The last good version of the open Task stays while its file or project.md is half-written",
+        arguments: ["home/t1.md", "home/project.md"], [Page.project("home"), .all]
+    )
+    func lastGoodVersionOfTheOpenTask(_ path: String, _ page: Page) async throws {
+        let model = try await watchedModel()
+        model.page = page
+        model.openTask = key
+        let good = try #require(model.tasks[key])
+        let isKept = {
+            model.tasks[key] == good && model.openTask == key && model.page == page && model.notice == nil
+        }
+
+        board.write(path, "---\ntitle: Hal")
+        try await expect({ model.problems.map(\.path) == [path] }, while: isKept)
+        board.write("work/project.md", "---\nname: Work\n---\n")
+        try await expect({ model.projects.contains { $0.id == "work" } }, while: isKept)
+        #expect(model.problems.map(\.path) == [path])
+
+        writeTask("t1", title: "Complete", status: "Done")
+        board.write("home/project.md", "---\nname: Home\n---\n")
+        try await expect({ model.problems.isEmpty && model.tasks[key]?.title == "Complete" }, while: {
+            model.tasks[key] != nil && model.openTask == key && model.page == page && model.notice == nil
+        })
+        #expect(model.columns(of: "home").map { $0.tasks.map(\.id) } == [["t2", "t3"], [], ["t1"]])
+        #expect(!model.hasUnsavedEdits)
+    }
+
+    @Test("T05-37 Text that the person types while the file is half-written is saved when the file is complete")
+    func editDuringAHalfWrittenFile() async throws {
+        let model = try await watchedModel()
+        model.openTask = key
+        board.write("home/t1.md", "---\ntitle: Hal")
+        #expect(try await waits { model.problems.map(\.path) == ["home/t1.md"] })
+        model.setDescription("My text\n", for: key)
+        #expect(model.tasks[key]?.description == "My text\n")
+
+        writeTask("t1", title: "Complete", more: "order: 1000\n")
+        #expect(try await waits { model.problems.isEmpty })
+        await model.flush()
+        #expect(model.tasks[key]?.title == "Complete")
+        #expect(model.tasks[key]?.description == "My text\n")
+        #expect(model.conflicts.isEmpty)
+        #expect(model.saveError == nil)
+        #expect(board.read("home/t1.md").contains("title: Complete\n"))
+        #expect(board.read("home/t1.md").contains("My text\n"))
+    }
+
+    @Test(
+        "T05-37 T05-09 The open Task closes with a message when its half-written file or Project is removed",
+        arguments: [("home/t1.md", "home/t1.md"), ("home/project.md", "home")]
+    )
+    func removedAfterAHalfWrittenFile(_ path: String, _ removed: String) async throws {
+        board.write("work/project.md", "---\nname: Work\n---\n")
+        let model = try await watchedModel()
+        model.page = .project("home")
+        model.openTask = key
+        board.write(path, "---\ntitle: Hal")
+        #expect(try await waits { model.problems.map(\.path) == [path] })
+        try #require(model.openTask == key)
+
+        try FileManager.default.moveItem(
+            at: board.root.appending(path: removed), to: elsewhere.root.appending(path: "removed")
+        )
+        #expect(try await waits { model.openTask == nil })
+        #expect(model.notice?.text == removedText)
+        #expect(model.tasks[key] == nil)
+        #expect(model.problems.isEmpty)
+        #expect(model.page == .project(removed == "home" ? "work" : "home"))
+        #expect(model.projects.map(\.id) == (removed == "home" ? ["work"] : ["home", "work"]))
+    }
+
+    @Test("T05-37 A half-written file of a Task or a Project that is not open leaves the board until it is complete")
+    func halfWrittenFilesThatAreNotOpen() async throws {
+        let model = try await modelWithWork()
+        model.page = .project("home")
+        model.openTask = key
+        board.write("home/t2.md", "---\ntitle: Hal")
+        board.write("work/project.md", "---\nname: Wo")
+        #expect(try await waits { model.problems.map(\.path) == ["home/t2.md", "work/project.md"] })
+        #expect(model.projects.map(\.id) == ["home"])
+        #expect(Set(model.tasks.keys.map(\.id)) == ["t1", "t3"])
+        #expect(model.openTask == key)
+
+        writeTask("t2", title: "Complete")
+        board.write("work/project.md", "---\nname: Work\n---\n")
+        #expect(try await waits { model.problems.isEmpty && model.tasks.count == 4 })
+        #expect(model.projects.map(\.id) == ["home", "work"])
     }
 
     private func modelWithWork() async throws -> BoardModel {
