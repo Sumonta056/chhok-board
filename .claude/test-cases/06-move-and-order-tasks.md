@@ -30,3 +30,5 @@ Ticket: [06-move-and-order-tasks](../../docs/tickets/06-move-and-order-tasks.md)
 | T06-24 | auto | Agent changes the Status on disk while a move to a different Status is not saved | The app reports a conflict, and no Task is lost |
 | T06-25 | auto | Keyboard move of a Task that the filter hides | Nothing changes |
 | T06-26 | manual | Hold Option and an arrow key so that the key repeats | The card stops at the edge, and the focus stays on it |
+| T06-27 | auto | Pointer less than 40 points from the top edge, from the bottom edge, and between them | Scroll up, scroll down and no scroll |
+| T06-28 | auto | Drop below the last loaded card of a long column, and below the last card of all | Before the next card that is not loaded, and at the end |
