@@ -26,3 +26,7 @@ Ticket: [07-move-tasks-to-the-trash-with-undo](../../docs/tickets/07-move-tasks-
 | T07-20 | auto | Only the Attachments were removed from the Trash, then restore | A message, and the Task file stays in the Trash |
 | T07-21 | auto | An Agent removed the Task file, but `attachments/<id>` still exists | No crash, the card goes away, and the Attachments stay in the folder |
 | T07-22 | auto | The names on disk have a different letter case | All files go to the Trash and come back with the same names |
+| T07-23 | auto | Undo two times for the same Task, one after the other and at the same time | The Task comes back one time, and no false error shows |
+| T07-24 | auto | Move the same Task to the Trash two times, one after the other and at the same time | One item in the Trash, one notice with Undo, and no false error |
+| T07-25 | auto | The Tag filter is on, and the last Task with this Tag goes to the Trash | The filter goes back to all Tags, the same as in T04-65 |
+| T07-26 | auto | The unsaved edit of the Task cannot be saved, and the person moves the Task to the Trash | Nothing goes to the Trash. The Task stays open with its edit, and a message shows |
