@@ -1,5 +1,6 @@
 @testable import ChhokBoardKit
 import Foundation
+import Synchronization
 import Testing
 
 private let projectText = """
@@ -42,6 +43,78 @@ private let brokenTexts = [
     "---\ntitle: Broken\nstatus: To Do\n<<<<<<< HEAD\n---\n",
     "---\ntitle: Broken\nstatus: To Do\ndue: tomorrow\n---\n",
 ]
+
+private let agentProjectText = projectText
+    .replacingOccurrences(of: "name: Home", with: "name: Name of the Agent")
+    .replacingOccurrences(of: "  - Done |", with: "  - Review | teal\n  - Done |")
+
+private struct DiskChange: Sendable, CustomTestStringConvertible {
+    let testDescription: String
+    let status: String
+    let result: @Sendable (String) -> String
+    let run: @Sendable (BoardDisk) async throws -> Void
+}
+
+private let diskChanges = [
+    DiskChange(
+        testDescription: "rename", status: "Next",
+        result: { $0.replacingOccurrences(of: "- To Do |", with: "- Next |") },
+        run: { try await $0.renameStatus("To Do", to: "Next", in: "home") }
+    ),
+    DiskChange(
+        testDescription: "remove", status: "Done",
+        result: { $0.replacingOccurrences(of: "  - To Do | blue\n", with: "") },
+        run: { try await $0.removeStatus("To Do", movingTasksTo: "Done", in: "home") }
+    ),
+]
+
+private final class QuickAgent: Sendable {
+    private let folder: URL
+    private let text: String
+    private let start: timespec
+    private let isStopped = Mutex(false)
+    private let queue = DispatchQueue(label: "Agent", qos: .userInteractive)
+
+    init(folder: URL, text: String) {
+        self.folder = folder
+        self.text = text
+        start = Self.changeTime(of: folder)
+    }
+
+    func stop() {
+        isStopped.withLock { $0 = true }
+    }
+
+    func writesBeforeTheLastTask() async -> Bool {
+        await withCheckedContinuation { done in
+            queue.async { done.resume(returning: self.writeAfterTheFirstChange()) }
+        }
+    }
+
+    private func writeAfterTheFirstChange() -> Bool {
+        while true {
+            let isLast = isStopped.withLock { $0 }
+            let now = Self.changeTime(of: folder)
+            if now.tv_sec != start.tv_sec || now.tv_nsec != start.tv_nsec { break }
+            if isLast { return false }
+        }
+        do {
+            try Data(text.utf8).write(to: folder.appending(path: "project.md"), options: .atomic)
+            return try FileManager.default.contentsOfDirectory(atPath: folder.path).contains { name in
+                name.hasPrefix("t") && (try? String(contentsOf: folder.appending(path: name), encoding: .utf8))?
+                    .contains("status: To Do\norder") == true
+            }
+        } catch {
+            return false
+        }
+    }
+
+    private static func changeTime(of folder: URL) -> timespec {
+        var info = stat()
+        stat(folder.path, &info)
+        return info.st_mtimespec
+    }
+}
 
 @Suite struct BoardDiskStatusTests {
     private let board = TemporaryBoard()
@@ -516,5 +589,112 @@ private let brokenTexts = [
     func statusErrorsAreDifferent() {
         let errors: [StatusError] = [.emptyName, .duplicateName, .badCharacter, .lastOpen, .lastClosed]
         #expect(Set(errors.map(\.localizedDescription)).count == errors.count)
+    }
+
+    private func changeWhileAnAgentWrites(_ text: String, _ change: DiskChange) async throws -> (any Error)? {
+        var last: (any Error)?
+        for _ in 1...5 {
+            board.write("home/project.md", projectText)
+            for number in 1000..<1300 { board.write("home/t\(number).md", taskText("Task", "To Do")) }
+            let agent = QuickAgent(folder: board.root.appending(path: "home"), text: text)
+            async let isInTime = agent.writesBeforeTheLastTask()
+            last = nil
+            do { try await change.run(disk) } catch { last = error }
+            agent.stop()
+            if await isInTime { return last }
+        }
+        try #require(Bool(false), "The Agent did not write before the last Task file in 5 tries. Last error: \(String(describing: last))")
+        return last
+    }
+
+    @Test("T09-44 The changes of an Agent during a rename or a remove stay in the Project file", arguments: diskChanges)
+    fileprivate func agentChangesTheProjectDuringTheChange(_ change: DiskChange) async throws {
+        let error = try await changeWhileAnAgentWrites(agentProjectText, change)
+        #expect(error == nil)
+        #expect(board.read("home/project.md") == change.result(agentProjectText))
+        let snapshot = try await disk.load()
+        #expect(snapshot.tasks.count == 300)
+        #expect(Set(snapshot.tasks.values.map(\.status)) == [change.status])
+    }
+
+    @Test("T09-44 When an Agent removes or renames the Status during the change, there is an error, and its Project file stays",
+          arguments: diskChanges, [
+              agentProjectText.replacingOccurrences(of: "  - To Do | blue\n", with: ""),
+              agentProjectText.replacingOccurrences(of: "- To Do |", with: "- Ideas |"),
+          ])
+    fileprivate func agentTakesTheStatusAway(_ change: DiskChange, _ text: String) async throws {
+        let error = try await changeWhileAnAgentWrites(text, change)
+        #expect(isReadable(try #require(error)))
+        #expect(board.read("home/project.md") == text)
+    }
+
+    @Test("T09-43 An empty Status is removed, and only the Project file changes")
+    func removeAnEmptyStatus() async throws {
+        _ = try await open()
+        try FileManager.default.removeItem(at: board.root.appending(path: "home/c3.md"))
+        board.write("home/a0.md", "---\ntitle: Broken\nstatus: In Progress\ndue: tomorrow\n---\n")
+        board.write("home/e5.md", taskText("Five", "in progress"))
+        board.write("home/f6.md", "---\ntitle: Six\n---\n")
+        board.write("home/AGENTS.md", taskText("Guide", "In Progress"))
+        board.write("work/c3.md", taskText("Other", "In Progress"))
+        let before = board.items()
+        #expect(try await disk.removeStatusIfEmpty("In Progress", in: "home"))
+        #expect(changedFiles(since: before) == ["home/project.md"])
+        #expect(board.read("home/project.md") == projectText.replacingOccurrences(of: "  - In Progress | amber\n", with: ""))
+    }
+
+    @Test("T09-43 A Status with a Task on disk stays, and no file changes", arguments: ["To Do", "In Progress"])
+    func statusWithATaskStays(_ name: String) async throws {
+        _ = try await open()
+        let before = board.items()
+        #expect(try await !disk.removeStatusIfEmpty(name, in: "home"))
+        #expect(board.items() == before)
+    }
+
+    @Test("T09-43 The first Status with only a Task without a Status stays, and no file changes")
+    func firstStatusWithATaskWithoutAStatusStays() async throws {
+        board.write("home/project.md", projectText)
+        board.write("home/e5.md", "---\ntitle: Five\n---\n")
+        let before = board.items()
+        #expect(try await !disk.removeStatusIfEmpty("To Do", in: "home"))
+        #expect(board.items() == before)
+        #expect(try await disk.removeStatusIfEmpty("In Progress", in: "home"))
+    }
+
+    @Test("T09-43 The remove of the last open or closed Status is an error with and without a Task", arguments: [false, true])
+    func removeTheLastStatusIfEmpty(_ hasTasks: Bool) async throws {
+        board.write("home/project.md", "---\nname: Home\nstatuses:\n  - To Do | blue\n  - Done | green | closed\n---\n")
+        if hasTasks {
+            board.write("home/a1.md", taskText("One", "To Do"))
+            board.write("home/d4.md", taskText("Four", "Done"))
+        }
+        let before = board.items()
+        await #expect(throws: StatusError.lastClosed) { try await disk.removeStatusIfEmpty("Done", in: "home") }
+        await #expect(throws: StatusError.lastOpen) { try await disk.removeStatusIfEmpty("To Do", in: "home") }
+        #expect(board.items() == before)
+    }
+
+    @Test("T09-43 A Status or a Project that does not exist, and a broken Project file, are errors")
+    func removeIfEmptyWithAnError() async throws {
+        _ = try await open()
+        for (name, project) in [("Gone", "home"), ("in progress", "home"), ("To Do", "gone")] {
+            let before = board.items()
+            let error = await #expect(throws: (any Error).self) {
+                try await disk.removeStatusIfEmpty(name, in: project)
+            }
+            #expect(isReadable(try #require(error)))
+            #expect(board.items() == before)
+        }
+        board.write("home/project.md", "---\nname: Home\n<<<<<<< HEAD\n---\n")
+        await #expect(throws: FormatError.badLine(3)) { try await disk.removeStatusIfEmpty("To Do", in: "home") }
+    }
+
+    @Test("T09-43 A Task file that cannot be opened is an error, and the Status stays")
+    func removeIfEmptyWithAnUnreadableTask() async throws {
+        _ = try await open()
+        board.setPermissions(0o000, of: "home/c3.md")
+        defer { board.setPermissions(0o644, of: "home/c3.md") }
+        await #expect(throws: (any Error).self) { try await disk.removeStatusIfEmpty("In Progress", in: "home") }
+        #expect(board.read("home/project.md") == projectText)
     }
 }

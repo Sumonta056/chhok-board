@@ -301,4 +301,41 @@ private let statusChanges = [
         #expect(model.taskCount(of: "Gone", in: "home") == 0)
         #expect(model.taskCount(of: "To Do", in: "gone") == 0)
     }
+
+    @Test("T09-43 A Status that an Agent gives a Task stays, and the number for the question is correct")
+    func agentAddsATaskToAnEmptyStatus() async throws {
+        let model = try await makeModel(board)
+        board.write("home/t4.md", text("t4", status: "In Progress"))
+        board.write("home/t5.md", text("t5", status: "In Progress"))
+        try #require(model.taskCount(of: "In Progress", in: "home") == 0)
+        let before = board.items()
+        #expect(try await !model.removeStatusIfEmpty("In Progress", in: "home"))
+        #expect(model.taskCount(of: "In Progress", in: "home") == 2)
+        #expect(names(model) == ["To Do", "In Progress", "Done"])
+        #expect(board.items() == before)
+    }
+
+    @Test("T09-43 An empty Status goes away on the board, and an error leaves the board as it was")
+    func removeAnEmptyStatus() async throws {
+        let model = try await makeModel(board)
+        #expect(try await model.removeStatusIfEmpty("In Progress", in: "home"))
+        #expect(names(model) == ["To Do", "Done"])
+        #expect(try await onDisk().statuses.map(\.name) == ["To Do", "Done"])
+        await #expect(throws: StatusError.lastClosed) { try await model.removeStatusIfEmpty("Done", in: "home") }
+        #expect(names(model) == ["To Do", "Done"])
+    }
+
+    @Test("T09-43 An unsaved move into the Status keeps it, and an unsaved move out of it makes it empty")
+    func unsavedMoveBeforeTheRemove() async throws {
+        let model = try await makeModel(board)
+        model.setStatus("In Progress", for: key)
+        #expect(try await !model.removeStatusIfEmpty("In Progress", in: "home"))
+        #expect(model.taskCount(of: "In Progress", in: "home") == 1)
+        #expect(!model.hasUnsavedEdits)
+
+        model.setStatus("Done", for: key)
+        #expect(try await model.removeStatusIfEmpty("In Progress", in: "home"))
+        #expect(cards(model) == ["To Do": ["t2", "t3"], "Done": ["t1"]])
+        #expect(board.read("home/t1.md").contains("status: Done\n"))
+    }
 }
