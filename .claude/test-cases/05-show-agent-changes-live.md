@@ -71,3 +71,6 @@ Ticket: [05-show-agent-changes-live](../../docs/tickets/05-show-agent-changes-li
 | T05-65 | auto | The cursor or a selection is in the Title, the Tags or the Description, and an Agent changes text before it. Then Command-Z | The cursor or the selection stays at the same text. Undo does not remove the change of the Agent |
 | T05-66 | auto | Tab, Shift-Tab, Return and Escape in the Title, the Tags and the Description, and the names of the fields for Accessibility | The same as before the app used its own text fields |
 | T05-67 | snapshot | The panel with a short and a long Title, empty fields with their hint, and the focus in a field, in light and dark | The same as before the app used its own text fields |
+| T05-68 | auto | Quit with an unfinished letter while the file cannot be saved, and the person selects `Keep open` | The app asks before it closes, and the letter is still in the field |
+| T05-69 | auto | Quit with an unfinished letter in the search field or in the field for a new Task | The app closes, and no Task file changes |
+| T05-70 | manual | The keys of T05-66 with `Keyboard navigation` on in macOS | Tab and Shift-Tab reach each part of the panel in the order on the screen, and no text changes |
