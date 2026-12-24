@@ -9,11 +9,19 @@ extension BoardModel {
         }
     }
 
+    public func editStatus(_ id: StatusID, _ change: (inout BoardProject, String) throws -> Void) async throws {
+        try await editProject(id.project) { project in
+            let name = try existingName(of: id)
+            guard project.status(named: name) != nil else { throw DiskError.unknownStatus(name) }
+            try change(&project, name)
+        }
+    }
+
     public func renameStatus(_ old: String, to new: String, in project: String) async throws {
         try await changeDisk {
-            try await disk.renameStatus(old, to: new, in: project)
+            let moved = try await disk.renameStatus(old, to: new, in: project)
             recordRename(of: old, to: new.cleanName, in: project)
-            replaceStatus(old, with: new.cleanName, in: project) {
+            replaceStatus(old, with: new.cleanName, in: project, moved: moved) {
                 try $0.renameStatus(old, to: new)
             }
         }
@@ -21,8 +29,8 @@ extension BoardModel {
 
     public func removeStatus(_ name: String, movingTasksTo other: String, in project: String) async throws {
         try await changeDisk {
-            try await disk.removeStatus(name, movingTasksTo: other, in: project)
-            replaceStatus(name, with: other, in: project) { try $0.removeStatus(name) }
+            let moved = try await disk.removeStatus(name, movingTasksTo: other, in: project)
+            replaceStatus(name, with: other, in: project, moved: moved) { try $0.removeStatus(name) }
         }
     }
 
@@ -35,7 +43,7 @@ extension BoardModel {
             }
             guard try await disk.removeStatusIfEmpty(name, in: project) else { return false }
             let other = self.project(project)?.statuses.first { $0.name != name }
-            replaceStatus(name, with: other?.name ?? name, in: project) { try $0.removeStatus(name) }
+            replaceStatus(name, with: other?.name ?? name, in: project, moved: []) { try $0.removeStatus(name) }
             return true
         }
     }
@@ -68,12 +76,13 @@ extension BoardModel {
     }
 
     private func replaceStatus(
-        _ old: String, with new: String, in id: String, change: (inout BoardProject) throws -> Void
+        _ old: String, with new: String, in id: String, moved: Set<String>,
+        change: (inout BoardProject) throws -> Void
     ) {
         if let index = projects.firstIndex(where: { $0.id == id }) { try? change(&projects[index]) }
         for key in tasks.keys where key.project == id && tasks[key]?.status == old { tasks[key]?.status = new }
         for key in drafts.keys where key.project == id {
-            if drafts[key]?.base.status == old { drafts[key]?.base.status = new }
+            if moved.contains(key.id), drafts[key]?.base.status == old { drafts[key]?.base.status = new }
             if drafts[key]?.mine.status == old { drafts[key]?.mine.status = new }
         }
         if quickAdd?.project == id, quickAdd?.status == old { quickAdd?.status = new }

@@ -9,7 +9,7 @@ struct ProjectSettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var edits = NameEdits()
     @State private var target: StatusID?
-    @State private var waitingToRemove: [StatusID] = []
+    @State private var isRemoving = false
     @State private var errorCount = 0
     @State private var lastError: String?
     @State private var lastWork: Task<Void, Never>?
@@ -26,17 +26,17 @@ struct ProjectSettingsSheet: View {
                     fields(project)
                     statuses(project)
                 }
-                .disabled(window.statusToRemove != nil)
-                if let status = window.statusToRemove { question(status, in: project).id(status) }
+                .disabled(window.statusRemoval.question != nil)
+                if let status = window.statusRemoval.question, !isRemoving { question(status, in: project).id(status) }
             }
             if let error = model.actionError { ErrorNote(message: error) }
             HStack {
                 Spacer()
-                Button("Done", action: close)
+                Button("Done") { if !isSecondClick { close() } }
                     .buttonStyle(AccentButtonStyle())
                     .focusRing(radius: 8)
-                    .keyboardShortcut(window.statusToRemove == nil ? .cancelAction : nil)
-                    .disabled(window.statusToRemove != nil)
+                    .keyboardShortcut(window.statusRemoval.question == nil ? .cancelAction : nil)
+                    .disabled(window.statusRemoval.question != nil)
             }
         }
         .padding(Space.xxl)
@@ -50,7 +50,7 @@ struct ProjectSettingsSheet: View {
         .onAppear { model.actionError = nil }
         .onDisappear {
             model.actionError = nil
-            window.statusToRemove = nil
+            window.statusRemoval = StatusRemoval()
         }
     }
 
@@ -122,6 +122,7 @@ struct ProjectSettingsSheet: View {
             RowButton(name: "Move \(status.name) down", symbol: "chevron.down") { move(row.id, by: 1) }
                 .disabled(row.index == project.statuses.count - 1)
             RowButton(name: "Remove \(status.name)", symbol: "xmark") { askToRemove(row.id) }
+                .disabled(!window.statusRemoval.isFree)
         }
     }
 
@@ -154,7 +155,7 @@ struct ProjectSettingsSheet: View {
                 name: label, value: target.map(model.statusName) ?? "",
                 options: others, selection: Binding { target ?? status } set: { self.target = $0 }
             ) { model.statusName(of: $0) }
-            Button("Cancel", action: askNext)
+            Button("Cancel") { window.statusRemoval.end() }
                 .buttonStyle(FieldButtonStyle())
                 .focusRing(radius: 8)
                 .keyboardShortcut(.cancelAction)
@@ -205,7 +206,7 @@ struct ProjectSettingsSheet: View {
     }
 
     private func change(_ status: StatusID, _ change: @escaping (inout BoardProject, String) throws -> Void) {
-        self.change { try change(&$0, model.existingName(of: status)) }
+        run { report(await attempt { try await model.editStatus(status, change) }) }
     }
 
     private func move(_ status: StatusID, by step: Int) {
@@ -237,24 +238,25 @@ struct ProjectSettingsSheet: View {
         model.actionError = edits.error
     }
 
+    private var isSecondClick: Bool {
+        guard let event = NSApp.currentEvent, event.type == .leftMouseUp else { return false }
+        return event.clickCount > 1
+    }
+
     private func askToRemove(_ status: StatusID) {
+        guard !isSecondClick, window.statusRemoval.start(status) else { return }
         _ = edits.discard(.status(status))
         run {
-            guard window.statusToRemove == nil else { return waitingToRemove.append(status) }
             var isRemoved = false
             let error = await attempt {
                 isRemoved = try await model.removeStatusIfEmpty(model.existingName(of: status), in: id)
             }
-            report(error)
-            guard error == nil, !isRemoved else { return askNext() }
             let name = model.statusName(of: status)
-            if model.taskCount(of: name, in: id) > 0 {
-                target = nil
-                window.statusToRemove = status
-            } else {
-                report(reasonToStay(name))
-                askNext()
-            }
+            let isKept = error == nil && !isRemoved
+            let asks = isKept && model.taskCount(of: name, in: id) > 0
+            if asks { target = nil }
+            report(isKept && !asks ? reasonToStay(name) : error)
+            window.statusRemoval.finishCheck(asks: asks)
         }
     }
 
@@ -266,20 +268,18 @@ struct ProjectSettingsSheet: View {
         return text
     }
 
-    private func askNext() {
-        window.statusToRemove = nil
-        if !waitingToRemove.isEmpty { askToRemove(waitingToRemove.removeFirst()) }
-    }
-
     private func remove(_ status: StatusID, movingTasksTo other: StatusID) {
+        guard !isRemoving else { return }
+        isRemoving = true
         run {
             report(await attempt {
                 try await model.removeStatus(
                     model.existingName(of: status), movingTasksTo: model.existingName(of: other), in: id
                 )
             })
+            window.statusRemoval.end()
+            isRemoving = false
         }
-        askNext()
     }
 
     private func close() {
@@ -287,7 +287,7 @@ struct ProjectSettingsSheet: View {
         let count = errorCount
         run {
             if errorCount > count, model.actionError == nil { model.actionError = lastError }
-            if edits.unsavedFields.isEmpty, errorCount == count, window.statusToRemove == nil { dismiss() }
+            if edits.unsavedFields.isEmpty, errorCount == count, window.statusRemoval.question == nil { dismiss() }
         }
     }
 }

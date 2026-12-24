@@ -18,24 +18,28 @@ extension BoardDisk {
         try file.replaceText(with: ProjectFile.encode(project, over: text))
     }
 
-    public func renameStatus(_ old: String, to new: String, in project: String) throws {
+    @discardableResult
+    public func renameStatus(_ old: String, to new: String, in project: String) throws -> Set<String> {
         let folder = try projectFolder(project)
         let start = try readProject(project, in: folder)
         var changed = start
         try changed.rename(old, to: new)
-        guard changed != start, let index = start.statuses.firstIndex(where: { $0.name == old }) else { return }
+        guard changed != start, let index = start.statuses.firstIndex(where: { $0.name == old }) else { return [] }
         let name = changed.statuses[index].name
-        try moveTasks(from: old, to: name, defaultStatus: start.statuses[0].name, in: folder)
+        let moved = try moveTasks(from: old, to: name, defaultStatus: start.statuses[0].name, in: folder)
         try update(project, in: folder) { try $0.rename(old, to: new) }
+        return moved
     }
 
-    public func removeStatus(_ name: String, movingTasksTo other: String, in project: String) throws {
+    @discardableResult
+    public func removeStatus(_ name: String, movingTasksTo other: String, in project: String) throws -> Set<String> {
         let folder = try projectFolder(project)
         let start = try readProject(project, in: folder)
         var changed = start
         try changed.remove(name, movingTasksTo: other)
-        try moveTasks(from: name, to: other, defaultStatus: start.statuses[0].name, in: folder)
+        let moved = try moveTasks(from: name, to: other, defaultStatus: start.statuses[0].name, in: folder)
         try update(project, in: folder) { try $0.remove(name, movingTasksTo: other) }
+        return moved
     }
 
     public func removeStatusIfEmpty(_ name: String, in project: String) throws -> Bool {
@@ -60,13 +64,16 @@ extension BoardDisk {
         try file.replaceText(with: ProjectFile.encode(project, over: text))
     }
 
-    private func moveTasks(from old: String, to new: String, defaultStatus: String, in folder: URL) throws {
+    private func moveTasks(from old: String, to new: String, defaultStatus: String, in folder: URL) throws -> Set<String> {
+        var moved: Set<String> = []
         try readTasks(in: folder, defaultStatus: defaultStatus) { file, text, task in
             guard task.status == old else { return }
             var task = task
             task.status = new
             try file.replaceText(with: TaskFile.encode(task, over: text))
+            moved.insert(task.id)
         }
+        return moved
     }
 
     private func readTasks(
