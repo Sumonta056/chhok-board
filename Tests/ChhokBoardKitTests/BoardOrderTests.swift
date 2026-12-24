@@ -285,6 +285,35 @@ struct BoardOrderTests {
         #expect(BoardOrder.slot(at: y, frames: [cards[0]], dragging: "a") == nil)
     }
 
+    @Test("T06-27 The column scrolls when the pointer is less than 40 points from an edge", arguments: [
+        (100.0, -1.0), (139.9, -1), (140, 0), (300, 0), (460, 0), (460.1, 1), (500, 1),
+    ])
+    func scrollsNearAnEdge(_ y: Double, _ expected: Double) {
+        #expect(BoardOrder.scrollDirection(at: y, top: 100, bottom: 500) == expected)
+    }
+
+    @Test("T06-28 A drop below the last loaded card goes before the next card that is not loaded", arguments: [
+        ("x", ["a", "b", "c", "d", "e"], "d"),
+        ("a", ["a", "b", "c", "d", "e"], "d"),
+        ("c", ["a", "b", "c", "d", "e"], "d"),
+        ("d", ["a", "b", "c", "d", "e"], "e"),
+        ("d", ["a", "b", "c", "d"], nil),
+        ("x", ["z", "a", "b", "c", "d"], "d"),
+    ] as [(String, [String], String?)])
+    func dropsBeforeTheNextCardThatIsNotLoaded(_ id: String, _ column: [String], _ expected: String?) {
+        #expect(BoardOrder.slot(at: 900, frames: cards, dragging: id, in: column) == expected)
+    }
+
+    @Test("T06-28 A drop below the last card of all goes to the end", arguments: ["x", "a", "c"])
+    func dropsAtTheEndOfAFullyLoadedColumn(_ id: String) {
+        #expect(BoardOrder.slot(at: 900, frames: cards, dragging: id, in: ["a", "b", "c"]) == nil)
+    }
+
+    @Test("T06-28 A drop above a loaded card goes before that card")
+    func dropsBeforeALoadedCard() {
+        #expect(BoardOrder.slot(at: 104, frames: cards, dragging: "x", in: ["z", "a", "b", "c", "d"]) == "b")
+    }
+
     private func checkPlace(_ placement: Placement, sourceLocation: SourceLocation = #_sourceLocation) {
         let tasks = column(placement.orders)
         let orders = BoardOrder.place(placement.id, before: placement.next, in: tasks)
