@@ -11,9 +11,11 @@ final class FieldUndo: NSObject {
 
     @objc private func announceChange(_ notification: Notification) {
         guard let manager = notification.object as? UndoManager else { return }
-        NSApp.windows
-            .compactMap { $0.firstResponder as? NSTextView }
-            .first { $0.undoManager === manager }?
-            .didChangeText()
+        for window in NSApp.windows { announce(manager, in: window.contentView) }
+    }
+
+    private func announce(_ manager: UndoManager, in view: NSView?) {
+        if let view = view as? NSTextView, view.undoManager === manager { view.didChangeText() }
+        for view in view?.subviews ?? [] { announce(manager, in: view) }
     }
 }
