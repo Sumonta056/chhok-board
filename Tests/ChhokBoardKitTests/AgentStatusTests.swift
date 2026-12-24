@@ -76,6 +76,13 @@ private let rowEdits = [
         board.write("home/\(id).md", text(id, status: "To Do", extra: "<<<<<<< HEAD\n"))
     }
 
+    private func modelWithABrokenFile(title: String? = nil) async throws -> BoardModel {
+        let model = try await makeModel(board)
+        breakFile("t1")
+        if let title { model.edit(key) { $0.title = title } }
+        return model
+    }
+
     private func removeFile(_ id: String) throws {
         try FileManager.default.removeItem(at: board.root.appending(path: "home/\(id).md"))
     }
@@ -256,6 +263,125 @@ private let rowEdits = [
         #expect(conflict.mine.status == "Doing")
         #expect(conflict.theirs.status == "Done")
         #expect(board.read("home/t1.md").contains("status: Done\n"))
+    }
+
+    @Test("T09-59 After two renames a broken file gets the last name, whichever of the names its repair has",
+          arguments: ["To Do", "Next", "Later"])
+    func repairWithEachName(_ name: String) async throws {
+        let model = try await modelWithABrokenFile(title: "Mine")
+        try await changesWithTasks[1].run(model)
+        board.write("home/t1.md", text("t1", status: name))
+        await model.flush()
+
+        #expect(board.read("home/t1.md") == text("t1", title: "Mine", status: "Later"))
+        #expect(model.tasks[key]?.status == "Later")
+        expectSaved(model)
+    }
+
+    @Test("T09-59 A repair that has the title of the person but the old Status still gets the new Status",
+          arguments: changesWithTasks)
+    fileprivate func repairWithTheSameTitle(_ change: StatusChange) async throws {
+        let model = try await modelWithABrokenFile(title: "Mine")
+        try await change.run(model)
+        board.write("home/t1.md", text("t1", title: "Mine", status: "To Do"))
+        await model.flush()
+
+        #expect(board.read("home/t1.md") == text("t1", title: "Mine", status: change.result))
+        #expect(model.tasks[key]?.status == change.result)
+        expectSaved(model)
+    }
+
+    @Test("T09-55 T09-59 After a rename and a rename back, a broken file gets the first name, or the Status that the person selected",
+          arguments: ["To Do", "Next"], [false, true])
+    func renameBack(_ name: String, _ isMoved: Bool) async throws {
+        let model = try await modelWithABrokenFile(title: "Mine")
+        if isMoved { model.setStatus("Done", for: key) }
+        try await model.renameStatus("To Do", to: "Next", in: "home")
+        try await model.renameStatus("Next", to: "To Do", in: "home")
+        board.write("home/t1.md", text("t1", status: name))
+        await model.flush()
+
+        let status = isMoved ? "Done" : "To Do"
+        #expect(board.read("home/t1.md").contains("title: Mine\nstatus: \(status)\n"))
+        #expect(model.tasks[key]?.status == status)
+        expectSaved(model)
+    }
+
+    @Test("T09-58 An old name that a new Status has now means the new Status")
+    func newStatusHasTheOldName() async throws {
+        let model = try await modelWithABrokenFile(title: "Mine")
+        try await model.renameStatus("To Do", to: "Next", in: "home")
+        try await model.editProject("home") { try $0.addStatus("To Do") }
+        board.write("home/t1.md", text("t1", status: "To Do"))
+        await model.flush()
+
+        #expect(board.read("home/t1.md") == text("t1", title: "Mine", status: "To Do"))
+        #expect(model.tasks[key]?.status == "To Do")
+        #expect(!model.hasUnknownStatus(key))
+        expectSaved(model)
+    }
+
+    @Test("T09-58 An old name that a new Status has now is a conflict when the person also moved the Task")
+    func newStatusHasTheOldNameAfterAMove() async throws {
+        let model = try await modelWithABrokenFile(title: "Mine")
+        model.setStatus("Done", for: key)
+        try await model.renameStatus("To Do", to: "Next", in: "home")
+        try await model.editProject("home") { try $0.addStatus("To Do") }
+        board.write("home/t1.md", text("t1", status: "To Do"))
+        await model.flush()
+
+        let conflict = try #require(model.conflicts[key])
+        #expect(conflict.fields == [.status])
+        #expect(conflict.mine.status == "Done")
+        #expect(conflict.theirs.status == "To Do")
+        #expect(board.read("home/t1.md").contains("title: Mine\nstatus: To Do\n"))
+    }
+
+    @Test("T09-55 T09-57 A move to the Status that then takes the Tasks of the removed Status is saved after the repair or the remove of the file",
+          arguments: [false, true])
+    func moveToTheTargetOfTheRemove(_ isRemoved: Bool) async throws {
+        let model = try await modelWithABrokenFile()
+        model.setStatus("Done", for: key)
+        try await model.removeStatus("To Do", movingTasksTo: "Done", in: "home")
+        if isRemoved { try removeFile("t1") } else { board.write("home/t1.md", text("t1", status: "To Do")) }
+        await model.flush()
+
+        try #require(board.names(in: "home").contains("t1.md"))
+        #expect(board.read("home/t1.md").contains("title: Task t1\nstatus: Done\n"))
+        #expect(model.tasks[key]?.status == "Done")
+        expectSaved(model)
+    }
+
+    @Test("T09-55 A second move after a move to the target during a remove is saved with no conflict")
+    func moveAgainAfterTheRemove() async throws {
+        let held = HeldDisk(board)
+        let model = try await makeModel(board, disk: held.disk)
+        let remove = StatusChange(testDescription: "remove", result: "Done") {
+            try await $0.removeStatus("To Do", movingTasksTo: "Done", in: "home")
+        }
+        try await run(remove, on: model, held) { model.setStatus("Done", for: key) }
+        model.setStatus("In Progress", for: key)
+        await model.flush()
+
+        #expect(board.read("home/t1.md").contains("status: In Progress\n"))
+        #expect(model.tasks[key]?.status == "In Progress")
+        expectSaved(model)
+    }
+
+    @Test("T09-59 After the save, the old name in a file is an unknown Status again, and the app does not change it")
+    func oldNameAfterTheSave() async throws {
+        let model = try await modelWithABrokenFile(title: "Mine")
+        try await model.renameStatus("To Do", to: "Next", in: "home")
+        board.write("home/t1.md", text("t1", status: "To Do"))
+        await model.flush()
+        try #require(board.read("home/t1.md") == text("t1", title: "Mine", status: "Next"))
+
+        model.edit(key) { $0.title = "Again" }
+        board.write("home/t1.md", text("t1", title: "Mine", status: "To Do"))
+        await model.flush()
+        #expect(board.read("home/t1.md") == text("t1", title: "Again", status: "To Do"))
+        #expect(model.hasUnknownStatus(key))
+        expectSaved(model)
     }
 
     @Test("T09-60 An edit of a row that an Agent renamed before the reload is an error, and the next edit of the new row works",
