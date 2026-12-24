@@ -112,7 +112,7 @@ public actor BoardDisk {
         return SaveOutcome(task: merged, conflict: conflict)
     }
 
-    private func projectFolder(_ project: String) throws -> URL {
+    func projectFolder(_ project: String) throws -> URL {
         guard let folder = try DiskItem.list(root, where: { $0 == project }).first(where: { $0.type == .directory })
         else { throw DiskError.unknownProject(project) }
         return folder.url
@@ -209,7 +209,7 @@ public actor BoardDisk {
     }
 }
 
-private struct DiskItem {
+struct DiskItem {
     let name: String
     let url: URL
     let type: URLFileResourceType?
