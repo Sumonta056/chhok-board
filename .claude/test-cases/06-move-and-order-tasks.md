@@ -32,3 +32,5 @@ Ticket: [06-move-and-order-tasks](../../docs/tickets/06-move-and-order-tasks.md)
 | T06-26 | manual | Hold Option and an arrow key so that the key repeats | The card stops at the edge, and the focus stays on it |
 | T06-27 | auto | Pointer less than 40 points from the top edge, from the bottom edge, and between them | Scroll up, scroll down and no scroll |
 | T06-28 | auto | Drop below the last loaded card of a long column, and below the last card of all | Before the next card that is not loaded, and at the end |
+| T06-29 | manual | Option and an arrow key again, before the moved card has the focus | The same Task moves, or nothing changes. A different Task never moves |
+| T06-30 | snapshot | Landing line in an empty column | Same as the prototype |
