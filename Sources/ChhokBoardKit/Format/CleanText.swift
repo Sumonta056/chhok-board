@@ -9,11 +9,9 @@ extension String {
     }
 
     public var cleanName: String {
-        guard unicodeScalars.contains(where: { !$0.isBlank && !$0.properties.isDefaultIgnorableCodePoint }),
-              let first = unicodeScalars.firstIndex(where: { !$0.isRemovedAtEnds }),
-              let last = unicodeScalars.lastIndex(where: { !$0.isRemovedAtEnds })
-        else { return "" }
-        return String(unicodeScalars[first...last])
+        var scalars = unicodeScalars.drop { $0.isHiddenAtEnds }
+        while let last = scalars.last, last.isHiddenAtEnds, !scalars.endsWithSignOfASymbol { scalars.removeLast() }
+        return String(scalars)
     }
 
     public var homeRelativePath: String {
@@ -31,13 +29,25 @@ extension String {
     }
 }
 
-private extension Unicode.Scalar {
-    var isBlank: Bool {
-        properties.isWhitespace && !CharacterSet.newlines.contains(self)
+private extension Substring.UnicodeScalarView {
+    var endsWithSignOfASymbol: Bool {
+        guard let last else { return false }
+        if last.properties.isVariationSelector {
+            guard let base = dropLast().last else { return false }
+            return base.isSymbolicEmoji || base.properties.isUnifiedIdeograph
+        }
+        guard last == "\u{E007F}" else { return false }
+        let tags = dropLast().reversed().prefix { ("\u{E0020}"..."\u{E007E}").contains($0) }
+        return !tags.isEmpty && dropLast(tags.count + 1).last?.isSymbolicEmoji == true
     }
+}
 
-    var isRemovedAtEnds: Bool {
-        let isPartOfEmoji = properties.isVariationSelector || (0xE0020...0xE007F).contains(value)
-        return isBlank || properties.isDefaultIgnorableCodePoint && !isPartOfEmoji
+private extension Unicode.Scalar {
+    var isSymbolicEmoji: Bool { properties.isEmoji && !isASCII }
+
+    var isHiddenAtEnds: Bool {
+        guard !CharacterSet.newlines.contains(self) else { return false }
+        return properties.isWhitespace || properties.isDefaultIgnorableCodePoint
+            || properties.generalCategory == .control || self == "\u{2800}"
     }
 }

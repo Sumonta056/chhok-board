@@ -7,8 +7,17 @@ extension BoardModel {
     public var hasUnsavedEdits: Bool { !drafts.isEmpty }
 
     public var saveError: String? {
-        guard !saveErrors.isEmpty else { return nil }
-        return saveErrors
+        saveError(of: Array(saveErrors.keys))
+    }
+
+    public func saveError(ofTasksLeaving status: String, in project: String) -> String? {
+        saveError(of: drafts.filter { $0.key.project == project && $0.value.base.status == status }.map(\.key))
+    }
+
+    private func saveError(of keys: [TaskKey]) -> String? {
+        let errors = saveErrors.filter { keys.contains($0.key) }
+        guard !errors.isEmpty else { return nil }
+        return errors
             .map { key, message in "“\(tasks[key]?.title ?? key.id)”: \(message)" }
             .sorted()
             .joined(separator: "\n")

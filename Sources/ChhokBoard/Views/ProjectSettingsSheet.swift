@@ -9,6 +9,9 @@ struct ProjectSettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var edits = NameEdits()
     @State private var target: StatusID?
+    @State private var waitingToRemove: [StatusID] = []
+    @State private var errorCount = 0
+    @State private var lastError: String?
     @State private var lastWork: Task<Void, Never>?
     @FocusState private var focus: NameEdits.Field?
 
@@ -24,7 +27,7 @@ struct ProjectSettingsSheet: View {
                     statuses(project)
                 }
                 .disabled(window.statusToRemove != nil)
-                if let status = window.statusToRemove { question(status, in: project) }
+                if let status = window.statusToRemove { question(status, in: project).id(status) }
             }
             if let error = model.actionError { ErrorNote(message: error) }
             HStack {
@@ -41,6 +44,7 @@ struct ProjectSettingsSheet: View {
         .background(Color.card)
         .onChange(of: focus) { old, _ in
             if let old { save(old) }
+            if old != .newStatus { edits.forgetSentName() }
         }
         .onChange(of: model.project(id) == nil) { dismiss() }
         .onAppear { model.actionError = nil }
@@ -138,6 +142,7 @@ struct ProjectSettingsSheet: View {
 
     private func question(_ status: StatusID, in project: BoardProject) -> some View {
         let others = rows(of: project).map(\.id).filter { $0 != status }
+        let target = target.flatMap { others.contains($0) ? $0 : nil } ?? others.first
         let count = model.taskCount(of: model.statusName(of: status), in: id)
         let label = count == 1 ? "Move 1 task to" : "Move \(count) tasks to"
         return HStack(spacing: Space.sm) {
@@ -147,9 +152,9 @@ struct ProjectSettingsSheet: View {
                 .fixedSize()
             ChoiceMenu(
                 name: label, value: target.map(model.statusName) ?? "",
-                options: others, selection: Binding { target ?? status } set: { target = $0 }
+                options: others, selection: Binding { target ?? status } set: { self.target = $0 }
             ) { model.statusName(of: $0) }
-            Button("Cancel") { window.statusToRemove = nil }
+            Button("Cancel", action: askNext)
                 .buttonStyle(FieldButtonStyle())
                 .focusRing(radius: 8)
                 .keyboardShortcut(.cancelAction)
@@ -161,7 +166,6 @@ struct ProjectSettingsSheet: View {
         .padding(Space.md)
         .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.hairline) }
         .accessibilityElement(children: .contain)
-        .onAppear { target = others.first }
     }
 
     private func text(of field: NameEdits.Field, value: String) -> Binding<String> {
@@ -188,15 +192,20 @@ struct ProjectSettingsSheet: View {
         }
     }
 
-    private func change(_ change: @escaping (inout BoardProject) throws -> Void) {
-        run {
-            let error = await attempt { try await model.editProject(id, change) }
-            model.actionError = error ?? edits.error
+    private func report(_ error: String?) {
+        if let error {
+            errorCount += 1
+            lastError = error
         }
+        model.actionError = error ?? edits.error
+    }
+
+    private func change(_ change: @escaping (inout BoardProject) throws -> Void) {
+        run { report(await attempt { try await model.editProject(id, change) }) }
     }
 
     private func change(_ status: StatusID, _ change: @escaping (inout BoardProject, String) throws -> Void) {
-        self.change { try change(&$0, model.statusName(of: status)) }
+        self.change { try change(&$0, model.existingName(of: status)) }
     }
 
     private func move(_ status: StatusID, by step: Int) {
@@ -209,15 +218,17 @@ struct ProjectSettingsSheet: View {
     private func save(_ field: NameEdits.Field, isRequested: Bool = false) {
         guard let text = edits.send(field, isRequested: isRequested) else { return }
         run {
+            var isGone = false
             let error = await attempt {
                 switch field {
                 case .project: try await model.editProject(id) { $0.name = text }
-                case .status(let status): try await model.renameStatus(model.statusName(of: status), to: text, in: id)
+                case .status(let status): try await model.renameStatus(model.existingName(of: status), to: text, in: id)
                 case .newStatus: try await model.editProject(id) { try $0.addStatus(text) }
                 }
             }
-            edits.finish(field, text: text, error: error)
-            model.actionError = error ?? edits.error
+            if case .status(let status) = field { isGone = !model.hasStatus(status) }
+            edits.finish(field, text: text, error: error, isGone: isGone)
+            report(error)
         }
     }
 
@@ -229,30 +240,55 @@ struct ProjectSettingsSheet: View {
     private func askToRemove(_ status: StatusID) {
         _ = edits.discard(.status(status))
         run {
+            guard window.statusToRemove == nil else { return waitingToRemove.append(status) }
             var isRemoved = false
             let error = await attempt {
-                isRemoved = try await model.removeStatusIfEmpty(model.statusName(of: status), in: id)
+                isRemoved = try await model.removeStatusIfEmpty(model.existingName(of: status), in: id)
             }
-            model.actionError = error ?? edits.error
-            if error == nil, !isRemoved { window.statusToRemove = status }
+            report(error)
+            guard error == nil, !isRemoved else { return askNext() }
+            let name = model.statusName(of: status)
+            if model.taskCount(of: name, in: id) > 0 {
+                target = nil
+                window.statusToRemove = status
+            } else {
+                report(reasonToStay(name))
+                askNext()
+            }
         }
     }
 
-    private func remove(_ status: StatusID, movingTasksTo other: StatusID) {
+    private func reasonToStay(_ name: String) -> String {
+        let text = model.saveError(ofTasksLeaving: name, in: id)
+            .map { "The Status stays, because a Task cannot be saved: \($0)" }
+            ?? "The Status stays, because the file of a Task still has it."
+        AccessibilityNotification.Announcement(text).post()
+        return text
+    }
+
+    private func askNext() {
         window.statusToRemove = nil
+        if !waitingToRemove.isEmpty { askToRemove(waitingToRemove.removeFirst()) }
+    }
+
+    private func remove(_ status: StatusID, movingTasksTo other: StatusID) {
         run {
-            let error = await attempt {
+            report(await attempt {
                 try await model.removeStatus(
-                    model.statusName(of: status), movingTasksTo: model.statusName(of: other), in: id
+                    model.existingName(of: status), movingTasksTo: model.existingName(of: other), in: id
                 )
-            }
-            model.actionError = error ?? edits.error
+            })
         }
+        askNext()
     }
 
     private func close() {
         for field in edits.unsavedFields { save(field) }
-        run { if edits.unsavedFields.isEmpty { dismiss() } }
+        let count = errorCount
+        run {
+            if errorCount > count, model.actionError == nil { model.actionError = lastError }
+            if edits.unsavedFields.isEmpty, errorCount == count, window.statusToRemove == nil { dismiss() }
+        }
     }
 }
 

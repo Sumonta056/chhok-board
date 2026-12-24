@@ -28,6 +28,11 @@ extension BoardModel {
 
     public func removeStatusIfEmpty(_ name: String, in project: String) async throws -> Bool {
         try await changeDisk {
+            if drafts.contains(where: { $0.key.project == project && $0.value.mine.status == name }) {
+                var rest = self.project(project)
+                try rest?.removeStatus(name)
+                return false
+            }
             guard try await disk.removeStatusIfEmpty(name, in: project) else { return false }
             let other = self.project(project)?.statuses.first { $0.name != name }
             replaceStatus(name, with: other?.name ?? name, in: project) { try $0.removeStatus(name) }

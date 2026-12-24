@@ -10,6 +10,7 @@ public struct NameEdits: Sendable {
     }
 
     private var edits: [Field: Edit] = [:]
+    private var hasJustSentNewStatus = false
 
     public init() {}
 
@@ -26,19 +27,29 @@ public struct NameEdits: Sendable {
     }
 
     public mutating func type(_ text: String, in field: Field) {
+        hasJustSentNewStatus = false
         edits[field] = Edit(text: text, sent: edits[field]?.sent)
     }
 
+    public mutating func forgetSentName() {
+        hasJustSentNewStatus = false
+    }
+
     public mutating func send(_ field: Field, isRequested: Bool) -> String? {
-        guard let edit = edits[field] else { return field == .newStatus && isRequested ? "" : nil }
+        defer { if isRequested { hasJustSentNewStatus = false } }
+        guard let edit = edits[field] else {
+            return field == .newStatus && isRequested && !hasJustSentNewStatus ? "" : nil
+        }
         guard edit.sent != edit.text, isRequested || unsavedFields.contains(field) else { return nil }
         edits[field]?.sent = edit.text
+        if field == .newStatus { hasJustSentNewStatus = true }
         return edit.text
     }
 
-    public mutating func finish(_ field: Field, text: String, error: String?) {
+    public mutating func finish(_ field: Field, text: String, error: String?, isGone: Bool = false) {
+        if field == .newStatus, error != nil { hasJustSentNewStatus = false }
         guard let edit = edits[field] else { return }
-        if error == nil, edit.text == text {
+        if error == nil ? edit.text == text : isGone {
             edits[field] = nil
             return
         }
