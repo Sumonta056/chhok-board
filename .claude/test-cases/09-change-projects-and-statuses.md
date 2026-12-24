@@ -42,3 +42,7 @@ Ticket: [09-change-projects-and-statuses](../../docs/tickets/09-change-projects-
 | T09-36 | auto | The person types during a rename or remove | The text and the new Status are both saved, and the board shows the new Status at once |
 | T09-37 | auto | A rename or remove stops at a read-only Task, then the same change again | An error first, then the board is correct |
 | T09-38 | auto | Number of Tasks in a Status, with a filter, with an unknown Status and with a Task without a `status` key | Exactly the Tasks that a remove moves |
+| T09-39 | manual | `Add status` on the board, then type at once | The text goes into the new field, and Escape closes it |
+| T09-40 | manual | Change the color of a Status in the settings sheet | The circle, the column and `project.md` have the new color |
+| T09-41 | manual | The color menu with VoiceOver | It has a name and a value, and it opens |
+| T09-42 | snapshot | `Add status` on the board, with an error | The sentence is complete, in light and dark mode |
