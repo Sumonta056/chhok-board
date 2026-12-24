@@ -51,6 +51,149 @@ private let agentChanges = [
     ),
 ]
 
+private struct UnknownCase: Sendable, CustomTestStringConvertible {
+    let testDescription: String
+    let known: [Double?]
+    let unknown: [String: Double?]
+    let expected: [String]
+    let action: @MainActor @Sendable (BoardModel) -> Void
+}
+
+@MainActor
+private func move(_ id: String, before next: String?, in model: BoardModel) {
+    model.move(TaskKey(project: "home", id: id), to: "To Do", before: next)
+}
+
+@MainActor
+private func nudge(_ id: String, _ direction: BoardModel.Direction, in model: BoardModel) {
+    model.nudge(TaskKey(project: "home", id: id), direction)
+}
+
+private let possiblePlaces = [
+    UnknownCase(
+        testDescription: "Above an unknown Task without an order",
+        known: [1000, 2000, 3000], unknown: ["u1": nil], expected: ["t1", "t2", "t3", "p1", "u1"],
+        action: { move("p1", before: "u1", in: $0) }
+    ),
+    UnknownCase(
+        testDescription: "Above an unknown Task when no file has an order",
+        known: [nil, nil, nil], unknown: ["u1": nil], expected: ["t1", "t2", "t3", "p1", "u1"],
+        action: { move("p1", before: "u1", in: $0) }
+    ),
+    UnknownCase(
+        testDescription: "To the top when no file has an order",
+        known: [nil, nil, nil], unknown: ["u1": nil], expected: ["t2", "t1", "t3", "u1"],
+        action: { move("t2", before: "t1", in: $0) }
+    ),
+    UnknownCase(
+        testDescription: "Down with the keyboard when no file has an order",
+        known: [nil, nil, nil], unknown: ["u1": nil, "u2": nil], expected: ["t2", "t1", "t3", "u1", "u2"],
+        action: { nudge("t1", .down, in: $0) }
+    ),
+    UnknownCase(
+        testDescription: "Above an unknown Task between two Tasks",
+        known: [1000, 2000, 3000], unknown: ["u1": 1500], expected: ["t1", "p1", "u1", "t2", "t3"],
+        action: { move("p1", before: "u1", in: $0) }
+    ),
+    UnknownCase(
+        testDescription: "Below an unknown Task between two Tasks",
+        known: [1000, 2000, 3000], unknown: ["u1": 1500], expected: ["t1", "u1", "t3", "t2"],
+        action: { move("t3", before: "t2", in: $0) }
+    ),
+    UnknownCase(
+        testDescription: "Above an unknown Task at the top",
+        known: [1000, 2000, 3000], unknown: ["u1": 500], expected: ["p1", "u1", "t1", "t2", "t3"],
+        action: { move("p1", before: "u1", in: $0) }
+    ),
+    UnknownCase(
+        testDescription: "Left with the keyboard, below an unknown Task with an order",
+        known: [1000, 2000, 3000], unknown: ["u1": 4000], expected: ["t1", "t2", "t3", "u1", "p1"],
+        action: { nudge("p1", .left, in: $0) }
+    ),
+    UnknownCase(
+        testDescription: "Left with the keyboard, below an unknown Task with a very large order",
+        known: [1000, 2000, 3000], unknown: ["u1": 1e17], expected: ["t1", "t2", "t3", "u1", "p1"],
+        action: { nudge("p1", .left, in: $0) }
+    ),
+    UnknownCase(
+        testDescription: "Below an unknown Task without space",
+        known: [1000, 1000.0002, 3000], unknown: ["u1": 1000.0001], expected: ["t1", "u1", "p1", "t2", "t3"],
+        action: { move("p1", before: "t2", in: $0) }
+    ),
+    UnknownCase(
+        testDescription: "Above an unknown Task without space",
+        known: [1000, 1000.0002, 3000], unknown: ["u1": 1000.0001], expected: ["t1", "p1", "u1", "t2", "t3"],
+        action: { move("p1", before: "u1", in: $0) }
+    ),
+    UnknownCase(
+        testDescription: "Above an unknown Task when all orders are equal",
+        known: [7, 7, 7], unknown: ["u1": 7], expected: ["t2", "t1", "t3", "u1"],
+        action: { move("t2", before: "t1", in: $0) }
+    ),
+    UnknownCase(
+        testDescription: "Below an unknown Task when all orders are equal",
+        known: [7, 7, 7], unknown: ["s1": 7], expected: ["s1", "t3", "t1", "t2"],
+        action: { move("t3", before: "t1", in: $0) }
+    ),
+    UnknownCase(
+        testDescription: "Between Tasks without an order, below an unknown Task with an order",
+        known: [1000, nil, nil], unknown: ["u1": 9000], expected: ["t1", "u1", "t2", "p1", "t3"],
+        action: { move("p1", before: "t3", in: $0) }
+    ),
+    UnknownCase(
+        testDescription: "Up with the keyboard when a filter hides the unknown Task",
+        known: [nil, nil, nil], unknown: ["u1": nil], expected: ["t1", "t3", "t2", "u1"],
+        action: {
+            $0.filter = BoardFilter(search: "Task t")
+            nudge("t3", .up, in: $0)
+            $0.filter = BoardFilter()
+        }
+    ),
+]
+
+private let impossiblePlaces = [
+    UnknownCase(
+        testDescription: "Left with the keyboard, below an unknown Task without an order",
+        known: [1000, 2000, 3000], unknown: ["u1": nil], expected: ["t1", "t2", "t3", "p1"],
+        action: { nudge("p1", .left, in: $0) }
+    ),
+    UnknownCase(
+        testDescription: "Left with the keyboard when no file has an order",
+        known: [nil, nil, nil], unknown: ["u1": nil], expected: ["t1", "t2", "t3", "p1"],
+        action: { nudge("p1", .left, in: $0) }
+    ),
+    UnknownCase(
+        testDescription: "To the end, below an unknown Task without an order",
+        known: [1000, 2000, 3000], unknown: ["u1": nil], expected: ["t2", "t3", "t1"],
+        action: { move("t1", before: nil, in: $0) }
+    ),
+    UnknownCase(
+        testDescription: "Down with the keyboard, below an unknown Task without an order",
+        known: [1000, 2000, 3000], unknown: ["u1": nil], expected: ["t1", "t2", "t3"],
+        action: { nudge("t3", .down, in: $0) }
+    ),
+    UnknownCase(
+        testDescription: "Between two unknown Tasks without an order",
+        known: [1000, 2000, 3000], unknown: ["u1": nil, "u2": nil], expected: ["t1", "t2", "t3", "p1"],
+        action: { move("p1", before: "u2", in: $0) }
+    ),
+    UnknownCase(
+        testDescription: "Between two unknown Tasks with equal orders",
+        known: [1000, 2000, 3000], unknown: ["u1": 1500, "u2": 1500], expected: ["t1", "p1", "t2", "t3"],
+        action: { move("p1", before: "u2", in: $0) }
+    ),
+    UnknownCase(
+        testDescription: "Below an unknown Task that is first when no file has an order",
+        known: [nil, nil, nil], unknown: ["s1": nil], expected: ["t3", "t1", "t2"],
+        action: { move("t3", before: "t1", in: $0) }
+    ),
+    UnknownCase(
+        testDescription: "Below an unknown Task with the largest order",
+        known: [1000, 2000, 3000], unknown: ["u1": .greatestFiniteMagnitude], expected: ["t1", "t2", "t3", "p1"],
+        action: { nudge("p1", .left, in: $0) }
+    ),
+]
+
 @MainActor
 @Suite struct BoardMoveTests {
     private let board = TemporaryBoard()
@@ -246,12 +389,13 @@ private let agentChanges = [
         #expect(board.read("home/u1.md").contains("\nstatus: \(status)\n"))
     }
 
-    @Test("T06-07 A move beside a Task with an unknown Status does not change that Status", arguments: [4000, nil])
+    @Test("T06-07 A move beside a Task with an unknown Status does not change its file", arguments: [4000, nil])
     func movesBesideATaskWithAnUnknownStatus(_ order: Double?) async throws {
         let model = try await makeModel(adding: ["home/u1.md": text("u1", "Blocked", order)])
+        let before = board.read("home/u1.md")
         model.move(key("t1"), to: "To Do", before: "u1")
         try await checkEverywhere(model, [["t2", "t3", "t1", "u1"], [], []])
-        #expect(board.read("home/u1.md").contains("\nstatus: Blocked\n"))
+        #expect(board.read("home/u1.md") == before)
     }
 
     @Test("T06-08 The order is correct after 100 moves to the same position", arguments: [0, 1, 2])
@@ -581,6 +725,56 @@ private let agentChanges = [
         try await checkNudgeChangesNothing(model, key("p2"), direction)
         model.filter = BoardFilter()
         #expect(cards(model) == [["t1", "t2", "t3"], ["p1", "p2", "p3"], ["d1"]])
+    }
+
+    @Test("T06-32 A move beside an unknown Status gets its exact place without a change of that file", arguments: possiblePlaces)
+    private func movesToThePossiblePlace(_ example: UnknownCase) async throws {
+        try await checkMoveBesideUnknownTasks(example) { $0 }
+    }
+
+    @Test("T06-32 A move to a place that needs a change of an unknown Task goes among the known Tasks", arguments: impossiblePlaces)
+    private func movesAmongTheKnownTasks(_ example: UnknownCase) async throws {
+        try await checkMoveBesideUnknownTasks(example) { ids in ids.filter { example.unknown[$0] == nil } }
+    }
+
+    @Test("T06-32 A move of an unknown Task does not change the file of a different unknown Task", arguments: [
+        ([1000, 2000, 3000], nil), ([nil, nil, nil], nil), ([1000, 2000, 3000], 4000), ([7, 7, 7], 7),
+    ] as [([Double?], Double?)])
+    func movesAnUnknownTaskBesideAnUnknownTask(_ known: [Double?], _ order: Double?) async throws {
+        let model = try await makeModelWithUnknownTasks(known, ["u1": order, "u2": order])
+        try #require(cards(model)[0] == ["t1", "t2", "t3", "u1", "u2"])
+        let before = board.read("home/u1.md")
+        model.move(key("u2"), to: "To Do", before: "t1")
+        try await checkEverywhere(model, [["u2", "t1", "t2", "t3", "u1"], ["p1"], []])
+        #expect(board.read("home/u1.md") == before)
+        #expect(board.read("home/u2.md").contains("\nstatus: To Do\n"))
+        #expect(model.tasks[key("u2")]?.order != nil)
+    }
+
+    private func checkMoveBesideUnknownTasks(
+        _ example: UnknownCase, shown: ([String]) -> [String]
+    ) async throws {
+        let model = try await makeModelWithUnknownTasks(example.known, example.unknown)
+        let before = contents()
+        example.action(model)
+        #expect(shown(cards(model)[0]) == example.expected)
+        await model.flush()
+        #expect(model.saveError == nil)
+        for board in [model, try await restarted()] {
+            #expect(shown(cards(board)[0]) == example.expected)
+            #expect(board.tasks.count == 4 + example.unknown.count)
+        }
+        let changed = changedFiles(since: before)
+        for id in example.unknown.keys { #expect(!changed.contains("home/\(id).md")) }
+    }
+
+    private func makeModelWithUnknownTasks(
+        _ known: [Double?], _ unknown: [String: Double?]
+    ) async throws -> BoardModel {
+        var files = ["home/p1.md": text("p1", "In Progress", 1000)]
+        for (index, order) in known.enumerated() { files["home/t\(index + 1).md"] = text("t\(index + 1)", "To Do", order) }
+        for (id, order) in unknown { files["home/\(id).md"] = text(id, "Blocked", order) }
+        return try await makeModel(adding: files)
     }
 
     private func makeModelWithThreeColumns(adding files: [String: String] = [:]) async throws -> BoardModel {
