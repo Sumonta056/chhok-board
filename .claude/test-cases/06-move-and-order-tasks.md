@@ -34,3 +34,6 @@ Ticket: [06-move-and-order-tasks](../../docs/tickets/06-move-and-order-tasks.md)
 | T06-28 | auto | Drop below the last loaded card of a long column, and below the last card of all | Before the next card that is not loaded, and at the end |
 | T06-29 | manual | Option and an arrow key again, before the moved card has the focus | The same Task moves, or nothing changes. A different Task never moves |
 | T06-30 | snapshot | Landing line in an empty column | Same as the prototype |
+| T06-31 | snapshot | Search, clear the search, then drag to the same place as in T06-14 | The landing line is in the same place as without the search |
+| T06-32 | auto | Move beside a Task with an unknown Status, with and without orders in the files | The file of that Task never changes (D17). The other Tasks keep their order. When the exact place needs a change of that file, the moved Task goes to its place among the other Tasks |
+| T06-33 | manual | Drag after a fast scroll to the end and back, and after a keyboard move to a different column and back | The Task lands at the pointer |
