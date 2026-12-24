@@ -30,3 +30,7 @@ Ticket: [07-move-tasks-to-the-trash-with-undo](../../docs/tickets/07-move-tasks-
 | T07-24 | auto | Move the same Task to the Trash two times, one after the other and at the same time | One item in the Trash, one notice with Undo, and no false error |
 | T07-25 | auto | The Tag filter is on, and the last Task with this Tag goes to the Trash | The filter goes back to all Tags, the same as in T04-65 |
 | T07-26 | auto | The unsaved edit of the Task cannot be saved, and the person moves the Task to the Trash | Nothing goes to the Trash. The Task stays open with its edit, and a message shows |
+| T07-27 | manual | Open the New Project window and close it with Cancel, with Escape and after a new Project. Then open a Task and press Command-Delete | The Task goes to the Trash, and `Move to Trash` is on in the menu |
+| T07-28 | manual | Quit the app while a Task with an Attachment goes to the Trash | The app finishes the move before it closes. The file and the Attachments are at the same place |
+| T07-29 | auto | `project.md` was removed before Undo, and the Project folder still exists | The files go back to the folder, and a message says that the file is back but the Project cannot be read |
+| T07-30 | auto | Undo of a Task that the filter hides, a trash that fails after an Agent changed the board, and a failed trash where a file cannot go back to the folder | The filter is cleared, the board shows the files on the disk, and the message says that the file is in the Trash |
