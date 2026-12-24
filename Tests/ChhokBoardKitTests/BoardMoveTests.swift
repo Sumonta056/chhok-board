@@ -334,4 +334,101 @@ private let agentChanges = [
             #expect(board.openCount(of: "home") == 2)
         }
     }
+
+    @Test("T06-20 A move to a Status that the Project does not have changes nothing", arguments: [
+        "Blocked", "Later", "in progress", "",
+    ], [("t2", "t1"), ("t1", nil), ("u1", "t1"), ("u1", nil)] as [(String, String?)])
+    func movesToAMissingStatus(_ status: String, _ move: (String, String?)) async throws {
+        let model = try await makeModel(adding: ["home/u1.md": text("u1", "Blocked", nil)])
+        let tasks = model.tasks
+        let before = board.items()
+        model.move(key(move.0), to: status, before: move.1)
+        #expect(model.tasks == tasks)
+        #expect(!model.hasUnsavedEdits)
+        try await checkEverywhere(model, [["t1", "t2", "t3", "u1"], [], []])
+        #expect(board.items() == before)
+    }
+
+    @Test("T06-21 A move of a Task that does not exist changes nothing and makes no file", arguments: [
+        TaskKey(project: "home", id: "x1"), TaskKey(project: "work", id: "t1"),
+    ], [("To Do", "t1"), ("To Do", nil), ("Done", nil)] as [(String, String?)])
+    func movesAMissingTask(_ missing: TaskKey, _ target: (String, String?)) async throws {
+        let model = try await makeModel(adding: Dictionary(uniqueKeysWithValues: ["t1", "t2", "t3"].map {
+            ("home/\($0).md", text($0, "To Do", nil))
+        }))
+        let tasks = model.tasks
+        let before = board.items()
+        model.move(missing, to: target.0, before: target.1)
+        #expect(model.tasks == tasks)
+        #expect(!model.hasUnsavedEdits)
+        try await checkEverywhere(model, [["t1", "t2", "t3"], [], []])
+        #expect(board.items() == before)
+    }
+
+    @Test("T06-22 A Task with an unknown Status gets the Status of the first column at its own position", arguments: [
+        (500, "u1", ["u1", "t1", "t2", "t3"]),
+        (500, "t1", ["u1", "t1", "t2", "t3"]),
+        (1500, "u1", ["t1", "u1", "t2", "t3"]),
+        (1500, "t2", ["t1", "u1", "t2", "t3"]),
+        (4000, "u1", ["t1", "t2", "t3", "u1"]),
+        (4000, nil, ["t1", "t2", "t3", "u1"]),
+        (nil, nil, ["t1", "t2", "t3", "u1"]),
+    ] as [(Double?, String?, [String])])
+    func dropsAnUnknownStatusAtItsOwnPosition(
+        _ order: Double?, _ next: String?, _ expected: [String]
+    ) async throws {
+        let model = try await makeModel(adding: ["home/u1.md": text("u1", "Blocked", order)])
+        try #require(cards(model) == [expected, [], []])
+        let before = contents()
+        model.move(key("u1"), to: "To Do", before: next)
+        #expect(!model.hasUnknownStatus(key("u1")))
+        try await checkEverywhere(model, [expected, [], []])
+        #expect(board.read("home/u1.md").contains("\nstatus: To Do\n"))
+        #expect(changedFiles(since: before) == ["home/u1.md"])
+    }
+
+    @Test("T06-23 A drop at its own visible position with a filter changes no file", arguments: [
+        ("t2", "t2"), ("t2", "t4"), ("t4", "t4"), ("t4", nil),
+    ] as [(String, String?)], [true, false])
+    func dropsAtItsOwnVisiblePosition(_ move: (String, String?), _ hasOrder: Bool) async throws {
+        let ids = ["t1", "t2", "t3", "t4", "t5"]
+        var files: [String: String] = [:]
+        for (index, id) in ids.enumerated() {
+            let file = text(id, "To Do", hasOrder ? Double(index + 1) * 1000 : nil)
+            let isVisible = ["t2", "t4"].contains(id)
+            files["home/\(id).md"] = isVisible ? file.replacing("status:", with: "priority: high\nstatus:") : file
+        }
+        let model = try await makeModel(adding: files)
+        model.filter = BoardFilter(priority: .high)
+        try #require(cards(model) == [["t2", "t4"], [], []])
+        let before = board.items()
+
+        model.move(key(move.0), to: "To Do", before: move.1)
+        #expect(!model.hasUnsavedEdits)
+        #expect(cards(model) == [["t2", "t4"], [], []])
+        model.filter = BoardFilter()
+        try await checkEverywhere(model, [ids, [], []])
+        #expect(board.items() == before)
+    }
+
+    @Test("T06-24 A Status that an Agent changes before the move is saved is a conflict", arguments: [true, false])
+    func agentChangesTheStatusBeforeTheSave(_ reloads: Bool) async throws {
+        let model = try await ChhokBoardKitTests.makeModel(board)
+        model.move(key("t2"), to: "Done", before: nil)
+        let mine = try #require(model.tasks[key("t2")])
+        board.write("home/t2.md", text("t2", "In Progress", 2000))
+        if reloads { await model.reload() }
+        await model.flush()
+
+        let conflict = try #require(model.conflicts[key("t2")])
+        #expect(conflict.key == key("t2"))
+        #expect(conflict.fields == [.status])
+        #expect(conflict.mine == mine)
+        #expect(conflict.mine.status == "Done")
+        #expect(conflict.theirs.status == "In Progress")
+        #expect(conflict.mineText.contains("\nstatus: Done\n"))
+        try await checkEverywhere(model, [["t1", "t3"], ["t2"], []])
+        #expect(board.read("home/t2.md").contains("\nstatus: In Progress\n"))
+        #expect(model.conflicts == [key("t2"): conflict])
+    }
 }
