@@ -24,6 +24,20 @@ extension BoardModel {
         notice = Notice(id: UUID(), text: "The file of this task was removed", undo: nil)
     }
 
+    func keepOpenWork(in snapshot: inout BoardSnapshot) {
+        if case .project(let id) = page, isBroken(id), let project = project(id) {
+            snapshot.projects.append(project)
+            snapshot.projects.sortInFinderOrder()
+            for key in tasks.keys where key.project == id { keep(key, in: &snapshot) }
+        }
+        if let openTask, isBroken(openTask) { keep(openTask, in: &snapshot) }
+    }
+
+    private func keep(_ key: TaskKey, in snapshot: inout BoardSnapshot) {
+        snapshot.tasks[key] = tasks[key]
+        snapshot.attachments[key] = attachments[key]
+    }
+
     private func reloadUntilCurrent() async {
         while needsReload {
             needsReload = false
@@ -40,11 +54,15 @@ extension BoardModel {
     }
 
     private func isRemoved(_ key: TaskKey) -> Bool {
-        tasks[key] == nil && !hasProblem(at: "\(key.project)/\(key.id).md") && !isBroken(key.project)
+        tasks[key] == nil && !isBroken(key)
     }
 
     private func isRemoved(_ project: String) -> Bool {
         self.project(project) == nil && !isBroken(project)
+    }
+
+    private func isBroken(_ key: TaskKey) -> Bool {
+        hasProblem(at: "\(key.project)/\(key.id).md") || isBroken(key.project)
     }
 
     private func isBroken(_ project: String) -> Bool {

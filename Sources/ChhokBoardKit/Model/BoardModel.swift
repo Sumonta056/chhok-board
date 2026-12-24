@@ -105,11 +105,12 @@ public final class BoardModel {
 
     func load() async -> Bool {
         do {
-            let snapshot = try await loadAfterSaves()
+            var snapshot = try await loadAfterSaves()
+            problems = snapshot.problems
+            keepOpenWork(in: &snapshot)
             projects = snapshot.projects
             tasks = snapshot.tasks.merging(drafts.mapValues(\.mine)) { _, mine in mine }
             attachments = snapshot.attachments
-            problems = snapshot.problems
             loadError = nil
             updateTagFilter()
             return true
