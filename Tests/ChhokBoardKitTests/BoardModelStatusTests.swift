@@ -21,7 +21,7 @@ private let statusChanges = [
 ]
 
 @MainActor
-@Suite(.timeLimit(.minutes(1))) struct BoardModelStatusTests {
+@Suite(.mainActorLimit, .timeLimit(.minutes(1))) struct BoardModelStatusTests {
     private let board = TemporaryBoard()
     private let key = TaskKey(project: "home", id: "t1")
 

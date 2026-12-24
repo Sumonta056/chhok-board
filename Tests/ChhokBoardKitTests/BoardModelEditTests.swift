@@ -12,7 +12,7 @@ final class HeldDisk: Sendable {
         self.isBusy = isBusy
         disk = BoardDisk(root: board.root, newID: { [gate] used in
             busy.yield()
-            _ = gate.wait(timeout: .now() + 20)
+            if gate.wait(timeout: .now() + 20) == .timedOut { Issue.record("The test did not release the disk in time") }
             return BoardTask.newID(avoiding: used)
         })
     }
@@ -54,7 +54,7 @@ private let faults = [
 ]
 
 @MainActor
-@Suite(.serialized, .timeLimit(.minutes(1))) struct BoardModelEditTests {
+@Suite(.mainActorLimit, .serialized, .timeLimit(.minutes(1))) struct BoardModelEditTests {
     private let board = TemporaryBoard()
     private let path = "home/t1.md"
     private let key = TaskKey(project: "home", id: "t1")

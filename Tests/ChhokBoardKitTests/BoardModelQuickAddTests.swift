@@ -13,7 +13,7 @@ private final class SlowID: Sendable {
 
     func make(_ used: Set<String>) -> String {
         asked.yield()
-        _ = gate.wait(timeout: .now() + 20)
+        if gate.wait(timeout: .now() + 20) == .timedOut { Issue.record("The test did not release the disk in time") }
         return BoardTask.newID(avoiding: used)
     }
 
@@ -47,7 +47,7 @@ private final class SaveStep {
 }
 
 @MainActor
-@Suite struct BoardModelQuickAddTests {
+@Suite(.mainActorLimit) struct BoardModelQuickAddTests {
     private let board = TemporaryBoard()
 
     private func makeTwoProjects() async throws -> BoardModel {

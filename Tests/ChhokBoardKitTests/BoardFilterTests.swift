@@ -130,7 +130,7 @@ import Testing
 }
 
 @MainActor
-@Suite struct BoardSectionsTests {
+@Suite(.mainActorLimit) struct BoardSectionsTests {
     private let board = TemporaryBoard()
 
     private func started() async throws -> BoardModel {

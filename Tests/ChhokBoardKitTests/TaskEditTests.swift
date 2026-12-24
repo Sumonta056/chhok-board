@@ -5,7 +5,7 @@ import Testing
 private let original = "---\ntitle: Task t1\nstatus: To Do\norder: 1000\n---\n"
 
 @MainActor
-@Suite struct TaskEditTests {
+@Suite(.mainActorLimit) struct TaskEditTests {
     private let board = TemporaryBoard()
     private let path = "home/t1.md"
     private let key = TaskKey(project: "home", id: "t1")
