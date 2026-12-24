@@ -568,6 +568,21 @@ private let agentChanges = [
         try await checkNudgeChangesNothing(model, missing, direction)
     }
 
+    @Test("T06-25 A keyboard move of a Task that the filter hides changes nothing", arguments: [
+        .up, .down, .left, .right,
+    ] as [BoardModel.Direction])
+    func nudgeOfAHiddenTask(_ direction: BoardModel.Direction) async throws {
+        let model = try await makeModelWithThreeColumns(adding: [
+            "home/p2.md": text("p2", "In Progress", 2000).replacing("Task p2", with: "Hidden"),
+            "home/p3.md": text("p3", "In Progress", 3000),
+        ])
+        model.filter = BoardFilter(search: "Task")
+        try #require(cards(model) == [["t1", "t2", "t3"], ["p1", "p3"], ["d1"]])
+        try await checkNudgeChangesNothing(model, key("p2"), direction)
+        model.filter = BoardFilter()
+        #expect(cards(model) == [["t1", "t2", "t3"], ["p1", "p2", "p3"], ["d1"]])
+    }
+
     private func makeModelWithThreeColumns(adding files: [String: String] = [:]) async throws -> BoardModel {
         try await makeModel(adding: files.merging([
             "home/p1.md": text("p1", "In Progress", 1000),
