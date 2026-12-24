@@ -38,3 +38,4 @@ Ticket: [05-show-agent-changes-live](../../docs/tickets/05-show-agent-changes-li
 | T05-32 | auto | An Agent removes the Project folder of the open Task or of the open page | The Task closes with the message, and a different page opens |
 | T05-33 | auto | The person adds a Task while a reload runs | The new Task shows and stays open, without a message |
 | T05-34 | auto | The model is released | Its watch ends |
+| T05-35 | auto | `project.md` of the open page is half-written for a moment while a Task is open | No message about a removed file, and the page and the Task are open when the file is complete |
