@@ -8,7 +8,7 @@ extension BoardDisk {
 
         var project = project
         if project.name != old.name {
-            project.name = project.name.singleLine
+            project.name = project.name.singleLine.cleanName
             guard !project.name.isEmpty else { throw DiskError.emptyProjectName }
         }
         if project.repository != old.repository {
@@ -20,41 +20,90 @@ extension BoardDisk {
 
     public func renameStatus(_ old: String, to new: String, in project: String) throws {
         let folder = try projectFolder(project)
-        var project = try readProject(project, in: folder)
-        guard let index = project.statuses.firstIndex(where: { $0.name == old })
-        else { throw DiskError.unknownStatus(old) }
-        try project.renameStatus(old, to: new)
-        let name = project.statuses[index].name
-        guard name != old else { return }
-        try moveTasks(from: old, to: name, defaultStatus: project.statuses[0].name, in: folder)
-        try save(project)
+        let start = try readProject(project, in: folder)
+        var changed = start
+        try changed.rename(old, to: new)
+        guard changed != start, let index = start.statuses.firstIndex(where: { $0.name == old }) else { return }
+        let name = changed.statuses[index].name
+        try moveTasks(from: old, to: name, defaultStatus: start.statuses[0].name, in: folder)
+        try update(project, in: folder) { try $0.rename(old, to: new) }
     }
 
     public func removeStatus(_ name: String, movingTasksTo other: String, in project: String) throws {
         let folder = try projectFolder(project)
-        var project = try readProject(project, in: folder)
-        guard project.status(named: name) != nil else { throw DiskError.unknownStatus(name) }
-        let defaultStatus = project.statuses[0].name
-        try project.removeStatus(name)
-        guard let other = project.status(named: other) else { throw DiskError.unknownStatus(other) }
-        try moveTasks(from: name, to: other.name, defaultStatus: defaultStatus, in: folder)
-        try save(project)
+        let start = try readProject(project, in: folder)
+        var changed = start
+        try changed.remove(name, movingTasksTo: other)
+        try moveTasks(from: name, to: other, defaultStatus: start.statuses[0].name, in: folder)
+        try update(project, in: folder) { try $0.remove(name, movingTasksTo: other) }
+    }
+
+    public func removeStatusIfEmpty(_ name: String, in project: String) throws -> Bool {
+        let folder = try projectFolder(project)
+        let start = try readProject(project, in: folder)
+        var changed = start
+        try changed.remove(name)
+        var isEmpty = true
+        try readTasks(in: folder, defaultStatus: start.statuses[0].name) { _, _, task in
+            if task.status == name { isEmpty = false }
+        }
+        guard isEmpty else { return false }
+        try update(project, in: folder) { try $0.remove(name) }
+        return true
+    }
+
+    private func update(_ project: String, in folder: URL, _ change: (inout BoardProject) throws -> Void) throws {
+        let file = try projectFile(of: project, in: folder)
+        let text = try file.text()
+        var project = try ProjectFile.decode(text, id: project)
+        try change(&project)
+        try file.replaceText(with: ProjectFile.encode(project, over: text))
     }
 
     private func moveTasks(from old: String, to new: String, defaultStatus: String, in folder: URL) throws {
+        try readTasks(in: folder, defaultStatus: defaultStatus) { file, text, task in
+            guard task.status == old else { return }
+            var task = task
+            task.status = new
+            try file.replaceText(with: TaskFile.encode(task, over: text))
+        }
+    }
+
+    private func readTasks(
+        in folder: URL, defaultStatus: String, _ action: (DiskItem, String, BoardTask) throws -> Void
+    ) throws {
         for file in try DiskItem.list(folder) where file.isTaskFile {
             let text: String
-            var task: BoardTask
+            let task: BoardTask
             do {
                 text = try file.text()
                 task = try TaskFile.decode(text, id: String(file.name.dropLast(3)), defaultStatus: defaultStatus)
             } catch let error where error is FormatError || error is DiskError {
                 continue
             }
-            guard task.status == old else { continue }
-            task.status = new
-            try file.replaceText(with: TaskFile.encode(task, over: text))
+            try action(file, text, task)
         }
+    }
+}
+
+private extension BoardProject {
+    mutating func rename(_ old: String, to new: String) throws {
+        try check(old)
+        try renameStatus(old, to: new)
+    }
+
+    mutating func remove(_ name: String) throws {
+        try check(name)
+        try removeStatus(name)
+    }
+
+    mutating func remove(_ name: String, movingTasksTo other: String) throws {
+        try remove(name)
+        try check(other)
+    }
+
+    private func check(_ name: String) throws {
+        guard status(named: name) != nil else { throw DiskError.unknownStatus(name) }
     }
 }
 

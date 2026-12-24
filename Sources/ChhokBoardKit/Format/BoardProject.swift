@@ -117,12 +117,12 @@ public struct BoardProject: Equatable, Identifiable, Sendable {
     }
 
     private static func usableName(_ text: String, others: [BoardStatus]) throws(StatusError) -> String {
-        let name = text.trimmingCharacters(in: BoardStatus.blanks)
+        let name = text.cleanName
         if name.isEmpty { throw .emptyName }
         if name.unicodeScalars.contains(where: { $0 == "|" || CharacterSet.newlines.contains($0) }) {
             throw .badCharacter
         }
-        if others.contains(where: { $0.hasSameName(as: name) }) { throw .duplicateName }
+        if others.contains(where: { $0.name.cleanName.lowercased() == name.lowercased() }) { throw .duplicateName }
         return name
     }
 

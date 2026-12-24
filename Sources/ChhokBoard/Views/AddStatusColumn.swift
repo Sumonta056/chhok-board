@@ -69,7 +69,7 @@ private struct NewStatusField: View {
     }
 
     private func add() {
-        guard !isSaving, let name = window.newStatus?.name, !name.singleLine.isEmpty else { return }
+        guard !isSaving, let name = window.newStatus?.name else { return }
         isSaving = true
         Task {
             do {

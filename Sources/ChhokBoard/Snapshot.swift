@@ -77,7 +77,7 @@ enum Snapshot {
         state.showsProjectSettings = scene.hasPrefix("project-settings")
         guard state.showsProjectSettings, case .project(let project) = model.page else { return }
         try await Task.sleep(for: .milliseconds(500))
-        if scene == "project-settings-remove" { state.statusToRemove = "To Do" }
+        if scene == "project-settings-remove" { state.statusToRemove = model.statusID(of: "To Do", in: project) }
         do {
             switch scene {
             case "project-settings-empty": try await model.renameStatus("To Do", to: " ", in: project)

@@ -1,6 +1,6 @@
 extension BoardModel {
     public func addProject(named name: String, icon: String, repository: String?) async {
-        guard !name.singleLine.isEmpty else { return }
+        guard !name.singleLine.cleanName.isEmpty else { return }
         do {
             let project = try await disk.createProject(named: name, icon: icon, repository: repository)
             if !projects.contains(where: { $0.id == project.id }) {

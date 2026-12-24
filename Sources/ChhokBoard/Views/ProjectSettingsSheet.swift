@@ -7,10 +7,10 @@ struct ProjectSettingsSheet: View {
     @Environment(BoardModel.self) private var model
     @Environment(WindowState.self) private var window
     @Environment(\.dismiss) private var dismiss
-    @State private var edit: NameEdit?
-    @State private var target = ""
+    @State private var edits = NameEdits()
+    @State private var target: StatusID?
     @State private var lastWork: Task<Void, Never>?
-    @FocusState private var focus: NameEdit.Field?
+    @FocusState private var focus: NameEdits.Field?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xl) {
@@ -40,7 +40,7 @@ struct ProjectSettingsSheet: View {
         .frame(width: 560)
         .background(Color.card)
         .onChange(of: focus) { old, _ in
-            if let old { run { await commit(old) } }
+            if let old { save(old) }
         }
         .onChange(of: model.project(id) == nil) { dismiss() }
         .onAppear { model.actionError = nil }
@@ -73,8 +73,8 @@ struct ProjectSettingsSheet: View {
                 .accessibilityAddTraits(.isHeader)
             ScrollView {
                 VStack(spacing: Space.sm) {
-                    ForEach(Array(project.statuses.enumerated()), id: \.element.id) { index, status in
-                        row(status, at: index, in: project)
+                    ForEach(rows(of: project)) { row in
+                        view(of: row, in: project)
                     }
                 }
                 .padding(Space.xs)
@@ -83,22 +83,29 @@ struct ProjectSettingsSheet: View {
             .frame(height: min(Double(project.statuses.count) * 40, 260))
             .padding(-Space.xs)
             HStack(spacing: Space.sm) {
-                nameField("New status", for: .new, value: "")
-                Button("Add status") { run { await commit(.new, isRequested: true) } }
+                nameField("New status", for: .newStatus, value: "")
+                Button("Add status") { save(.newStatus, isRequested: true) }
                     .buttonStyle(FieldButtonStyle())
                     .focusRing(radius: 8)
             }
         }
     }
 
-    private func row(_ status: BoardStatus, at index: Int, in project: BoardProject) -> some View {
-        HStack(spacing: Space.sm) {
+    private func rows(of project: BoardProject) -> [StatusRow] {
+        project.statuses.enumerated().map { index, status in
+            StatusRow(id: model.statusID(of: status.name, in: id), index: index, status: status)
+        }
+    }
+
+    private func view(of row: StatusRow, in project: BoardProject) -> some View {
+        let status = row.status
+        return HStack(spacing: Space.sm) {
             ColorMenu(status: status, project: project) { color in
-                change { $0.setColor(color, for: status.name) }
+                change(row.id) { $0.setColor(color, for: $1) }
             }
-            nameField("Status name", for: .status(status.name), value: status.name)
+            nameField("Status name", for: .status(row.id), value: status.name)
             Toggle("Closed", isOn: Binding { status.closed } set: { closed in
-                change { try $0.setClosed(closed, for: status.name) }
+                change(row.id) { try $0.setClosed(closed, for: $1) }
             })
             .toggleStyle(.checkbox)
             .tint(.accent)
@@ -106,21 +113,21 @@ struct ProjectSettingsSheet: View {
             .foregroundStyle(Color.second)
             .help("Tasks in a closed status are finished")
             .accessibilityLabel("\(status.name) is closed")
-            RowButton(name: "Move \(status.name) up", symbol: "chevron.up") { move(status.name, by: -1) }
-                .disabled(index == 0)
-            RowButton(name: "Move \(status.name) down", symbol: "chevron.down") { move(status.name, by: 1) }
-                .disabled(index == project.statuses.count - 1)
-            RowButton(name: "Remove \(status.name)", symbol: "xmark") { askToRemove(status.name) }
+            RowButton(name: "Move \(status.name) up", symbol: "chevron.up") { move(row.id, by: -1) }
+                .disabled(row.index == 0)
+            RowButton(name: "Move \(status.name) down", symbol: "chevron.down") { move(row.id, by: 1) }
+                .disabled(row.index == project.statuses.count - 1)
+            RowButton(name: "Remove \(status.name)", symbol: "xmark") { askToRemove(row.id) }
         }
     }
 
-    private func nameField(_ name: String, for field: NameEdit.Field, value: String) -> some View {
+    private func nameField(_ name: String, for field: NameEdits.Field, value: String) -> some View {
         TextField(name, text: text(of: field, value: value), prompt: Text(name).foregroundStyle(Color.muted))
             .textFieldStyle(.plain)
             .font(.ui(14))
             .foregroundStyle(Color.ink)
             .focused($focus, equals: field)
-            .onSubmit { run { await commit(field, isRequested: true) } }
+            .onSubmit { save(field, isRequested: true) }
             .onExitCommand { discard(field) }
             .accessibilityLabel(name)
             .padding(.horizontal, Space.sm)
@@ -129,8 +136,9 @@ struct ProjectSettingsSheet: View {
             .focusRing(radius: 8, isShown: focus == field)
     }
 
-    private func question(_ status: String, in project: BoardProject) -> some View {
-        let count = model.taskCount(of: status, in: id)
+    private func question(_ status: StatusID, in project: BoardProject) -> some View {
+        let others = rows(of: project).map(\.id).filter { $0 != status }
+        let count = model.taskCount(of: model.statusName(of: status), in: id)
         let label = count == 1 ? "Move 1 task to" : "Move \(count) tasks to"
         return HStack(spacing: Space.sm) {
             Text(label)
@@ -138,14 +146,14 @@ struct ProjectSettingsSheet: View {
                 .foregroundStyle(Color.ink)
                 .fixedSize()
             ChoiceMenu(
-                name: label, value: target,
-                options: project.statuses.map(\.name).filter { $0 != status }, selection: $target
-            ) { $0 }
+                name: label, value: target.map(model.statusName) ?? "",
+                options: others, selection: Binding { target ?? status } set: { target = $0 }
+            ) { model.statusName(of: $0) }
             Button("Cancel") { window.statusToRemove = nil }
                 .buttonStyle(FieldButtonStyle())
                 .focusRing(radius: 8)
                 .keyboardShortcut(.cancelAction)
-            Button("Remove status") { remove(status, movingTasksTo: target) }
+            Button("Remove status") { if let target { remove(status, movingTasksTo: target) } }
                 .buttonStyle(AccentButtonStyle())
                 .focusRing(radius: 8)
                 .keyboardShortcut(.defaultAction)
@@ -153,12 +161,12 @@ struct ProjectSettingsSheet: View {
         .padding(Space.md)
         .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.hairline) }
         .accessibilityElement(children: .contain)
-        .onAppear { target = project.statuses.first { $0.name != status }?.name ?? "" }
+        .onAppear { target = others.first }
     }
 
-    private func text(of field: NameEdit.Field, value: String) -> Binding<String> {
-        Binding { edit?.field == field ? edit?.text ?? value : value } set: { text in
-            if text != value || edit?.field == field { edit = NameEdit(field: field, text: text) }
+    private func text(of field: NameEdits.Field, value: String) -> Binding<String> {
+        Binding { edits.text(of: field) ?? value } set: { text in
+            if text != edits.text(of: field) ?? value { edits.type(text, in: field) }
         }
     }
 
@@ -170,92 +178,88 @@ struct ProjectSettingsSheet: View {
         }
     }
 
-    private func attempt(_ step: () async throws -> Void) async -> Bool {
+    private func attempt(_ step: () async throws -> Void) async -> String? {
         do {
             try await step()
-            model.actionError = nil
-            return true
+            return nil
         } catch {
-            model.actionError = error.localizedDescription
             AccessibilityNotification.Announcement(error.localizedDescription).post()
-            return false
+            return error.localizedDescription
         }
     }
 
     private func change(_ change: @escaping (inout BoardProject) throws -> Void) {
-        run { _ = await attempt { try await model.editProject(id, change) } }
+        run {
+            let error = await attempt { try await model.editProject(id, change) }
+            model.actionError = error ?? edits.error
+        }
     }
 
-    private func move(_ name: String, by step: Int) {
-        change { project in
+    private func change(_ status: StatusID, _ change: @escaping (inout BoardProject, String) throws -> Void) {
+        self.change { try change(&$0, model.statusName(of: status)) }
+    }
+
+    private func move(_ status: StatusID, by step: Int) {
+        change(status) { project, name in
             guard let index = project.statuses.firstIndex(where: { $0.name == name }) else { return }
             project.moveStatus(from: index, to: index + step)
         }
     }
 
-    @discardableResult
-    private func commit(_ field: NameEdit.Field, isRequested: Bool = false) async -> Bool {
-        let sent = edit?.field == field ? edit : nil
-        let text = sent?.text ?? ""
-        if field == .new, text.singleLine.isEmpty, !isRequested { return true }
-        guard sent != nil || field == .new else { return true }
-        let index = model.project(id)?.statuses.firstIndex { field == .status($0.name) }
-        let isDone = await attempt {
-            switch field {
-            case .project: try await model.editProject(id) { $0.name = text }
-            case .status(let name): try await model.renameStatus(name, to: text, in: id)
-            case .new: try await model.editProject(id) { try $0.addStatus(text) }
-            }
-        }
-        if isDone, edit == sent { edit = nil }
-        if isDone, isRequested, focus == nil || focus == field, let index,
-           let statuses = model.project(id)?.statuses, statuses.indices.contains(index) {
-            focus = .status(statuses[index].name)
-        }
-        return isDone
-    }
-
-    private func discard(_ field: NameEdit.Field) {
-        guard edit?.field == field else { return close() }
-        edit = nil
-        model.actionError = nil
-    }
-
-    private func askToRemove(_ name: String) {
-        if edit?.field == .status(name) { edit = nil }
+    private func save(_ field: NameEdits.Field, isRequested: Bool = false) {
+        guard let text = edits.send(field, isRequested: isRequested) else { return }
         run {
-            guard await attempt({
-                var project = model.project(id)
-                try project?.removeStatus(name)
-            }) else { return }
-            if model.taskCount(of: name, in: id) > 0 {
-                window.statusToRemove = name
-            } else if let other = model.project(id)?.statuses.first(where: { $0.name != name }) {
-                remove(name, movingTasksTo: other.name)
+            let error = await attempt {
+                switch field {
+                case .project: try await model.editProject(id) { $0.name = text }
+                case .status(let status): try await model.renameStatus(model.statusName(of: status), to: text, in: id)
+                case .newStatus: try await model.editProject(id) { try $0.addStatus(text) }
+                }
             }
+            edits.finish(field, text: text, error: error)
+            model.actionError = error ?? edits.error
         }
     }
 
-    private func remove(_ name: String, movingTasksTo other: String) {
+    private func discard(_ field: NameEdits.Field) {
+        guard edits.discard(field) else { return close() }
+        model.actionError = edits.error
+    }
+
+    private func askToRemove(_ status: StatusID) {
+        _ = edits.discard(.status(status))
+        run {
+            var isRemoved = false
+            let error = await attempt {
+                isRemoved = try await model.removeStatusIfEmpty(model.statusName(of: status), in: id)
+            }
+            model.actionError = error ?? edits.error
+            if error == nil, !isRemoved { window.statusToRemove = status }
+        }
+    }
+
+    private func remove(_ status: StatusID, movingTasksTo other: StatusID) {
         window.statusToRemove = nil
-        run { _ = await attempt { try await model.removeStatus(name, movingTasksTo: other, in: id) } }
+        run {
+            let error = await attempt {
+                try await model.removeStatus(
+                    model.statusName(of: status), movingTasksTo: model.statusName(of: other), in: id
+                )
+            }
+            model.actionError = error ?? edits.error
+        }
     }
 
     private func close() {
-        run {
-            if let field = edit?.field, await !commit(field) { return }
-            dismiss()
-        }
+        for field in edits.unsavedFields { save(field) }
+        run { if edits.unsavedFields.isEmpty { dismiss() } }
     }
 }
 
-private struct NameEdit: Equatable {
-    enum Field: Hashable {
-        case project, status(String), new
-    }
-
-    let field: Field
-    let text: String
+private struct StatusRow: Identifiable {
+    let id: StatusID
+    let index: Int
+    let status: BoardStatus
 }
 
 private struct RowButton: View {

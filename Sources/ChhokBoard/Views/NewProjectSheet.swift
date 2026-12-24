@@ -64,7 +64,7 @@ struct NewProjectSheet: View {
                 .buttonStyle(AccentButtonStyle())
                 .focusRing(radius: 8)
                 .keyboardShortcut(.defaultAction)
-                .disabled(name.singleLine.isEmpty)
+                .disabled(name.singleLine.cleanName.isEmpty)
         }
     }
 

@@ -12,7 +12,8 @@ extension BoardModel {
     public func renameStatus(_ old: String, to new: String, in project: String) async throws {
         try await changeDisk {
             try await disk.renameStatus(old, to: new, in: project)
-            replaceStatus(old, with: new.trimmingCharacters(in: BoardStatus.blanks), in: project) {
+            recordRename(of: old, to: new.cleanName, in: project)
+            replaceStatus(old, with: new.cleanName, in: project) {
                 try $0.renameStatus(old, to: new)
             }
         }
@@ -25,12 +26,21 @@ extension BoardModel {
         }
     }
 
+    public func removeStatusIfEmpty(_ name: String, in project: String) async throws -> Bool {
+        try await changeDisk {
+            guard try await disk.removeStatusIfEmpty(name, in: project) else { return false }
+            let other = self.project(project)?.statuses.first { $0.name != name }
+            replaceStatus(name, with: other?.name ?? name, in: project) { try $0.removeStatus(name) }
+            return true
+        }
+    }
+
     public func taskCount(of status: String, in project: String) -> Int {
         guard self.project(project)?.status(named: status) != nil else { return 0 }
         return tasks.count { $0.key.project == project && $0.value.status == status }
     }
 
-    private func changeDisk(_ change: () async throws -> Void) async throws {
+    private func changeDisk<Result>(_ change: () async throws -> Result) async throws -> Result {
         let previous = lastFlush
         let (isBusy, end) = AsyncStream<Never>.makeStream()
         lastFlush = Task { for await _ in isBusy {} }
@@ -38,12 +48,13 @@ extension BoardModel {
         await previous?.value
         await saveDrafts()
         do {
-            try await change()
+            let result = try await change()
+            await reloadAfterChange()
+            return result
         } catch {
             await reloadAfterChange()
             throw error
         }
-        await reloadAfterChange()
     }
 
     private func reloadAfterChange() async {

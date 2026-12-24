@@ -37,7 +37,7 @@ public actor BoardDisk {
     }
 
     public func createProject(named name: String, icon: String, repository: String?) throws -> BoardProject {
-        let name = name.singleLine
+        let name = name.singleLine.cleanName
         guard !name.isEmpty else { throw DiskError.emptyProjectName }
         try prepareRoot()
         let id = try makeProjectFolder(for: name)
