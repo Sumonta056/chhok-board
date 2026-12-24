@@ -46,3 +46,8 @@ Ticket: [09-change-projects-and-statuses](../../docs/tickets/09-change-projects-
 | T09-40 | manual | Change the color of a Status in the settings sheet | The circle, the column and `project.md` have the new color |
 | T09-41 | manual | The color menu with VoiceOver | It has a name and a value, and it opens |
 | T09-42 | snapshot | `Add status` on the board, with an error | The sentence is complete, in light and dark mode |
+| T09-43 | auto | An Agent adds a Task to a Status that is empty on the board, then the person removes this Status | The Status stays, no Task moves, and the app asks with the correct number |
+| T09-44 | auto | An Agent changes the name and adds a Status in `project.md` during a rename or remove | The changes of the Agent and the rename or remove are all in the file |
+| T09-45 | manual | Type names in three Status fields fast, while the first rename still runs | All three names are saved. A color, close or move change that waits behind a rename applies to the renamed Status |
+| T09-46 | auto | A name that only looks empty, or that is equal except for such signs at its ends | Refused, the same as an empty or an equal name |
+| T09-47 | manual | `Add status` on the board with an empty name, then Return | One sentence shows, the same as in the settings sheet |
