@@ -809,4 +809,29 @@ private let unreadableProjectText = "The file of the task is back, but the Proje
         #expect(model.openTask == (isAnotherOpen ? second : nil))
         #expect(model.notice?.text.contains("“t1.md” is in the Trash.") == true)
     }
+
+    @Test("T07-33 While VoiceOver is on, a second Task replaces the notice, and Undo removes it")
+    func noticeOfASecondTaskWithVoiceOver() async throws {
+        let model = try await started()
+        let timer = NoticeTimer()
+        _ = try await moveToTrash(key, in: model)
+        let first = try #require(model.notice)
+        timer.show(first, in: model, isVoiceOverOn: true)
+        try await timer.finishAll()
+        #expect(model.notice?.id == first.id)
+
+        let undo = try await moveToTrash(second, in: model)
+        let next = try #require(model.notice)
+        #expect(next.id != first.id)
+        timer.show(next, in: model, isVoiceOverOn: true)
+        try await timer.finishAll()
+        #expect(model.notice?.id == next.id)
+
+        model.closeNotice(next)
+        await undo()
+        try await timer.finishAll()
+        #expect(model.notice == nil)
+        #expect(model.openTask == second)
+        #expect(Set(model.tasks.keys) == [second, third])
+    }
 }
