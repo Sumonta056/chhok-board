@@ -6,42 +6,37 @@ import SwiftUI
 struct LiveText<Content: View>: View {
     private let value: String
     private let isFocused: Bool
-    private let send: (String, String) -> String?
-    private let content: (Binding<String>, Binding<TextSelection?>) -> Content
+    private let newest: () -> String?
+    private let send: (String, String) -> Void
+    private let content: (Binding<String>) -> Content
 
     @Environment(\.undoManager) private var undoManager
-    @State private var text: String
-    @State private var selection: TextSelection?
-    @State private var accepted: String
+    @State private var typed: TypedText
     @State private var first: String
-    @State private var waiting: (old: String, new: String)?
-    @State private var cursorMoves = 0
+    @State private var anchor = NSView()
 
     init(
-        value: String, isFocused: Bool, send: @escaping (_ text: String, _ first: String) -> String?,
-        @ViewBuilder content: @escaping (Binding<String>, Binding<TextSelection?>) -> Content
+        value: String, isFocused: Bool, newest: @escaping () -> String?, send: @escaping (_ text: String, _ first: String) -> Void,
+        @ViewBuilder content: @escaping (Binding<String>) -> Content
     ) {
         self.value = value
         self.isFocused = isFocused
+        self.newest = newest
         self.send = send
         self.content = content
-        _text = State(initialValue: value)
-        _accepted = State(initialValue: value)
+        _typed = State(initialValue: TypedText(value))
         _first = State(initialValue: value)
     }
 
     var body: some View {
-        content(Binding { shownText } set: { type($0) }, $selection)
-            .onChange(of: value) {
-                if value != accepted { showValue() }
-            }
-            .onChange(of: text) { showWaiting() }
-            .onChange(of: cursorMoves) { showWaiting() }
-            .onReceive(Self.cursorMove) { _ in
-                if waiting != nil, unfinished == nil { cursorMoves += 1 }
+        content(Binding { unfinished?.string ?? typed.text } set: { type($0) })
+            .background(Anchor(view: anchor))
+            .onChange(of: value) { showNewest() }
+            .onReceive(Self.cursorMove) { move in
+                if let editor, editor === move.object as? NSTextView { showNewest() }
             }
             .onChange(of: isFocused) {
-                if !isFocused { showValue() }
+                if !isFocused { leave() }
             }
     }
 
@@ -49,58 +44,56 @@ struct LiveText<Content: View>: View {
         NotificationCenter.default.publisher(for: NSTextView.didChangeSelectionNotification).receive(on: DispatchQueue.main)
     }
 
-    private var shownText: String {
-        guard let unfinished, !unfinished.isFieldEditor else { return text }
-        return unfinished.string
+    private var editor: NSTextView? {
+        guard let editor = anchor.window?.firstResponder as? NSTextView else { return nil }
+        let top = NSPoint(x: editor.bounds.midX, y: editor.bounds.minY + 1)
+        return anchor.bounds.contains(anchor.convert(top, from: editor)) ? editor : nil
     }
 
     private var unfinished: NSTextView? {
-        guard isFocused else { return nil }
-        return NSApp.windows
-            .compactMap { $0.isSheet ? nil : $0.firstResponder as? NSTextView }
-            .first { $0.hasMarkedText() }
+        editor.flatMap { $0.hasMarkedText() ? $0 : nil }
     }
 
     private func type(_ new: String) {
-        guard new != text else { return }
-        text = new
-        if let (old, agent) = waiting { waiting = (new, TextPlace.merged(new, over: old, into: agent).text) }
-        accepted = send(waiting?.new ?? new, first) ?? accepted
-    }
-
-    private func showValue() {
-        accepted = value
-        first = value
-        guard unfinished == nil else {
-            waiting = (text, value)
-            return
+        guard new != typed.text else { return }
+        typed.type(new, newest: newest() ?? value) {
+            send($0, first)
+            return newest()
         }
-        waiting = nil
-        guard text != value else { return }
-        show(value, selection: isFocused ? selection?.offsets(in: text).map { TextPlace.moved($0, from: text, to: value) } : nil)
     }
 
-    private func showWaiting() {
-        guard let (old, new) = waiting, unfinished == nil else { return }
-        waiting = nil
-        show(new, selection: selection?.offsets(in: old).map { TextPlace.moved($0, from: old, to: new) })
-    }
-
-    private func show(_ new: String, selection range: Range<Int>?) {
-        let new = NSString(string: new) as String
-        selection = range.map { TextSelection(offsets: $0, in: new) }
-        text = new
+    private func showNewest() {
+        let view = editor?.string ?? typed.text
+        guard let new = typed.show(newest() ?? value, over: view, isUnfinished: unfinished != nil) else { return }
+        first = new
+        editor?.show(new)
         undoManager?.removeAllActions()
+    }
+
+    private func leave() {
+        showNewest()
+        first = newest() ?? value
+        guard typed.text != first else { return }
+        if typed.text.contains("\r\n") { undoManager?.removeAllActions() }
+        typed = TypedText(first)
     }
 }
 
-private extension TextSelection {
-    init(offsets: Range<Int>, in text: String) {
-        self.init(range: String.Index(utf16Offset: offsets.lowerBound, in: text)..<String.Index(utf16Offset: offsets.upperBound, in: text))
-    }
+private struct Anchor: NSViewRepresentable {
+    let view: NSView
 
-    func offsets(in text: String) -> Range<Int>? {
-        guard case .selection(let range) = indices, range.upperBound <= text.endIndex else { return nil }
-        return range.lowerBound.utf16Offset(in: text)..<range.upperBound.utf16Offset(in: text)
+    func makeNSView(context: Context) -> NSView { view }
+
+    func updateNSView(_ view: NSView, context: Context) {}
+}
+
+private extension NSTextView {
+    func show(_ new: String) {
+        let selected = selectedRange()
+        let place = TextPlace.moved(selected.location..<NSMaxRange(selected), from: string, to: new)
+        string = new
+        didChangeText()
+        undoManager?.removeAllActions()
+        setSelectedRange(NSRange(location: place.lowerBound, length: place.count))
     }
 }

@@ -96,11 +96,12 @@ private struct TitleField: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        LiveText(value: task.title, isFocused: isFocused) { text, first in
+        LiveText(value: task.title, isFocused: isFocused) {
+            model.tasks[key]?.title
+        } send: { text, first in
             model.setTitle(text, for: key, first: first)
-            return model.tasks[key]?.title
-        } content: { text, selection in
-            TextField("Title", text: text, selection: selection, axis: .vertical)
+        } content: { text in
+            TextField("Title", text: text, axis: .vertical)
                 .textFieldStyle(.plain)
                 .text(20, line: 28, .semibold)
                 .foregroundStyle(Color.ink)
@@ -120,11 +121,12 @@ private struct DescriptionField: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        LiveText(value: task.description, isFocused: isFocused) { text, _ in
+        LiveText(value: task.description, isFocused: isFocused) {
+            model.tasks[key]?.description
+        } send: { text, _ in
             model.setDescription(text, for: key)
-            return model.tasks[key]?.description
-        } content: { text, selection in
-            TextEditor(text: text, selection: selection)
+        } content: { text in
+            TextEditor(text: text)
                 .textEditorStyle(.plain)
                 .text(14, line: 22)
                 .foregroundStyle(Color.ink)

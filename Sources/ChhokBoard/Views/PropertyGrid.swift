@@ -224,12 +224,13 @@ private struct TagsField: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        LiveText(value: text(task), isFocused: isFocused) { new, _ in
+        LiveText(value: text(task), isFocused: isFocused) {
+            model.tasks[key].map(text)
+        } send: { new, _ in
             model.setTags(new, for: key)
-            return model.tasks[key].map(text)
-        } content: { text, selection in
+        } content: { text in
             TextField(
-                "Tags", text: text, selection: selection, prompt: Text("Bug, Design").foregroundStyle(Color.muted), axis: .vertical
+                "Tags", text: text, prompt: Text("Bug, Design").foregroundStyle(Color.muted), axis: .vertical
             )
                 .textFieldStyle(.plain)
                 .text(14, line: 20)
