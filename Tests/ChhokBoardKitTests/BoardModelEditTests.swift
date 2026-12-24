@@ -2,7 +2,7 @@
 import Foundation
 import Testing
 
-private final class HeldDisk: Sendable {
+final class HeldDisk: Sendable {
     let disk: BoardDisk
     private let isBusy: AsyncStream<Void>
     private let gate = DispatchSemaphore(value: 0)
