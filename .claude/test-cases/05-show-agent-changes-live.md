@@ -42,3 +42,9 @@ Ticket: [05-show-agent-changes-live](../../docs/tickets/05-show-agent-changes-li
 | T05-36 | auto | `project.md` of the open page is half-written for a moment while the person types a new Task | The page stays, and the typed title stays in the field |
 | T05-37 | auto | The file of the open Task, or its `project.md`, is half-written for a moment | The board keeps the last good version of the open Task, so the panel and the cursor stay. The problem shows until the file is complete |
 | T05-38 | auto | `project.md` of the open page is half-written for a moment | All cards and the open counts of that Project stay |
+| T05-39 | snapshot | The Central Folder is gone while a Board and a Task are open | The error shows, and the Board and the Task stay visible |
+| T05-40 | auto | A save failed because the folder was gone or the file was half-written, and then it is good again | The app saves the edit by itself, and the error goes away |
+| T05-41 | auto | An Agent removes the Project folder of the open Task, with an unsaved edit | The page, the panel and the text stay, the save error shows, and the app does not make the folder again. When the folder comes back, the edit is saved |
+| T05-42 | auto | A Tag filter is on, and the only file with this Tag is half-written for a moment | The filter stays |
+| T05-43 | auto | The person types a new Task, and an Agent renames that Status | The field shows in the first Status with the typed title |
+| T05-44 | snapshot | On All Projects, `project.md` of the open Task is broken | The panel stays, and the Status does not look like an unknown Status |
