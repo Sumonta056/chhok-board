@@ -209,12 +209,13 @@ private let rowEdits = [
     }
 
     @Test("T09-59 A broken file that is repaired with the old Status gets the new Status and the title",
-          arguments: changesWithTasks)
-    fileprivate func repairWithTheOldStatus(_ change: StatusChange) async throws {
+          arguments: changesWithTasks, [false, true])
+    fileprivate func repairWithTheOldStatus(_ change: StatusChange, _ isEditedAfterTheChange: Bool) async throws {
         let model = try await makeModel(board)
         breakFile("t1")
-        model.edit(key) { $0.title = "Mine" }
+        model.edit(key) { $0.title = isEditedAfterTheChange ? "Draft" : "Mine" }
         try await change.run(model)
+        if isEditedAfterTheChange { model.edit(key) { $0.title = "Mine" } }
         board.write("home/t1.md", text("t1", status: "To Do"))
         await model.flush()
 
