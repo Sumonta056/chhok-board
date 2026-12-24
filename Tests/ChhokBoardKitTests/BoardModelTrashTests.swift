@@ -11,6 +11,7 @@ private final class TestTrash: Sendable {
         var isHeld = false
         var isBusy = false
         var items: [URL] = []
+        var beforeRefusal: @Sendable () -> Void = {}
     }
 
     private final class Box: Sendable {
@@ -27,7 +28,9 @@ private final class TestTrash: Sendable {
         let box = Box()
         self.folder = folder
         self.box = box
-        disk = BoardDisk(root: board.root, moveToTrash: { url in
+        disk = BoardDisk(root: board.root, newID: { used in
+            used.contains("t1") ? BoardTask.newID(avoiding: used) : "t1"
+        }, moveToTrash: { url in
             let isHeld = box.state.withLock { state in
                 state.isBusy = state.isHeld
                 return state.isHeld
@@ -35,6 +38,7 @@ private final class TestTrash: Sendable {
             if isHeld { _ = box.gate.wait(timeout: .now() + 20) }
             let refusal = box.state.withLock { $0.refusal }
             guard refusal != .all, refusal != .folders || !isFolder(url) else {
+                box.state.withLock { $0.beforeRefusal }()
                 throw CocoaError(.featureUnsupported)
             }
             let parent = folder.root.appending(component: UUID().uuidString)
@@ -52,8 +56,11 @@ private final class TestTrash: Sendable {
         box.state.withLock { $0.items }.filter { exists($0) }
     }
 
-    func refuse(_ refusal: Refusal) {
-        box.state.withLock { $0.refusal = refusal }
+    func refuse(_ refusal: Refusal, after action: @escaping @Sendable () -> Void = {}) {
+        box.state.withLock { state in
+            state.refusal = refusal
+            state.beforeRefusal = action
+        }
     }
 
     func hold() {
@@ -89,6 +96,7 @@ private let original = "---\ntitle: Task t1\nstatus: To Do\norder: 1000\n---\n"
 private let movedText = "Task moved to the Trash"
 private let failedUndoText = "The task could not be restored. It is in the Trash."
 private let emptiedTrashText = "The task could not be restored. It is not in the Trash."
+private let unreadableProjectText = "The file of the task is back, but the Project cannot be read."
 
 @MainActor
 @Suite(.serialized, .timeLimit(.minutes(1))) struct BoardModelTrashTests {
@@ -565,6 +573,7 @@ private let emptiedTrashText = "The task could not be restored. It is not in the
         let model = try await started(hasAttachments: true)
         let before = content()
         let undo = try await moveToTrash(key, in: model)
+        model.notice = nil
         if isAtTheSameTime {
             let first = Task { await undo() }
             let other = Task { await undo() }
@@ -581,7 +590,7 @@ private let emptiedTrashText = "The task could not be restored. It is not in the
             #expect(board.read(path) == original.replacingOccurrences(of: "Task t1", with: "After"))
         }
         #expect(model.openTask == key)
-        #expect(model.notice?.text != failedUndoText)
+        #expect(model.notice?.text == nil)
         #expect(model.saveError == nil)
         #expect(trash.items.isEmpty)
     }
@@ -624,5 +633,125 @@ private let emptiedTrashText = "The task could not be restored. It is not in the
         #expect(model.tasks[key] == nil)
         #expect(model.filter == BoardFilter(search: "task", priority: Priority.none, tag: expected))
         #expect(!model.columns(of: "home").flatMap(\.tasks).isEmpty)
+    }
+
+    @Test("T07-28 The app has unfinished work until all items of the Task are in the Trash", arguments: [false, true])
+    func finishWorkWaitsForTheTrash(isRefused: Bool) async throws {
+        let model = try await started(hasAttachments: true)
+        #expect(!model.hasUnfinishedWork)
+        if isRefused { trash.refuse(.folders) }
+        var isFinished = false
+        var finish: Task<[String], Never>?
+        try await whileTrashIsBusy(with: { await model.trash(key) }) {
+            #expect(model.hasUnfinishedWork)
+            finish = Task {
+                await model.finishWork()
+                isFinished = true
+                #expect(!model.hasUnfinishedWork)
+                return trash.items.map(\.lastPathComponent)
+            }
+            await letOthersRun()
+            #expect(!isFinished)
+        }
+        #expect(await finish?.value == (isRefused ? [] : ["t1.md", "t1"]))
+        #expect(board.names(in: "home").contains("t1.md") == isRefused)
+        #expect(board.names(in: "home/attachments") == (isRefused ? ["t1"] : []))
+    }
+
+    @Test("T07-28 The app has unfinished work until an edit is saved, and a failed save does not block the end",
+          arguments: [false, true])
+    func finishWorkSavesEdits(isBroken: Bool) async throws {
+        let model = try await started()
+        model.edit(key) { $0.title = "Edited" }
+        #expect(model.hasUnfinishedWork)
+        if isBroken { board.write(path, "broken") }
+        await model.finishWork()
+        #expect(model.hasUnfinishedWork == isBroken)
+        #expect(model.hasUnsavedEdits == isBroken)
+        let edited = original.replacingOccurrences(of: "Task t1", with: "Edited")
+        #expect(board.read(path) == (isBroken ? "broken" : edited))
+    }
+
+    @Test("T07-29 Undo without a Project file that can be read puts the files back and says so",
+          arguments: [false, true])
+    func undoWithoutTheProjectFile(isBroken: Bool) async throws {
+        let model = try await started(hasAttachments: true)
+        let project = board.read("home/project.md")
+        let before = content()
+        let undo = try await moveToTrash(key, in: model)
+        if isBroken { board.write("home/project.md", "broken") } else { try remove("home/project.md") }
+        await undo()
+        #expect(model.notice?.text == unreadableProjectText)
+        #expect(model.notice?.undo == nil)
+        #expect(trash.items.isEmpty)
+
+        board.write("home/project.md", project)
+        #expect(content() == before)
+        await model.reload()
+        #expect(model.tasks[key]?.title == "Task t1")
+        #expect(model.attachments[key]?.count == 1)
+    }
+
+    @Test("T07-30 Undo clears a filter that hides the Task, and keeps a filter that shows it", arguments: [
+        ("Other", BoardFilter()), ("t1", BoardFilter(search: "t1")),
+    ])
+    func undoOfAHiddenTask(_ search: String, _ expected: BoardFilter) async throws {
+        let model = try await started()
+        let undo = try await moveToTrash(key, in: model)
+        model.filter = BoardFilter(search: search)
+        await undo()
+        #expect(model.filter == expected)
+        #expect(model.openTask == key)
+        #expect(model.columns(of: "home").flatMap(\.tasks).contains { $0.id == "t1" })
+    }
+
+    @Test("T07-30 After a failed trash the board shows the changes of an Agent")
+    func failedTrashShowsTheDisk() async throws {
+        let model = try await started()
+        board.write("home/t2.md", "---\ntitle: By an Agent\nstatus: Done\n---\n")
+        board.write("home/t4.md", "---\ntitle: New\nstatus: To Do\n---\n")
+        try remove("home/t3.md")
+        trash.refuse(.all)
+        await model.trash(key)
+        try expectNotMoved(model)
+        #expect(model.tasks.mapValues(\.title) == [
+            key: "Task t1", second: "By an Agent", TaskKey(project: "home", id: "t4"): "New",
+        ])
+    }
+
+    @Test("T07-30 When a file cannot go back to the folder, the message says that it is in the Trash",
+          arguments: [false, true])
+    func fileStaysInTheTrash(hasNewFile: Bool) async throws {
+        let model = try await started(hasAttachments: true)
+        trash.refuse(.folders) { [board, path] in
+            if hasNewFile {
+                board.write(path, "---\ntitle: New\nstatus: To Do\n---\n")
+            } else {
+                board.setPermissions(0o500, of: "home")
+            }
+        }
+        defer { board.setPermissions(0o755, of: "home") }
+        await model.trash(key)
+        let notice = try #require(model.notice)
+        #expect(notice.text.contains("“t1.md” is in the Trash."))
+        #expect(notice.undo == nil)
+        #expect(trash.items.map(\.lastPathComponent) == ["t1.md"])
+        #expect(try trash.items.first.map { try String(contentsOf: $0, encoding: .utf8) } == original)
+        #expect(model.tasks[key]?.title == (hasNewFile ? "New" : nil))
+        #expect(board.names(in: folder) == ["x.png"])
+    }
+
+    @Test("T07-30 A new Task with the ID of a trashed Task has no Attachments and no conflict of the old Task")
+    func newTaskWithTheSameID() async throws {
+        let model = try await started(hasAttachments: true)
+        model.edit(key) { $0.title = "Mine" }
+        board.write(path, original.replacingOccurrences(of: "Task t1", with: "Theirs"))
+        await model.flush()
+        try #require(model.conflicts[key] != nil)
+        _ = try await moveToTrash(key, in: model)
+        await model.addTask(titled: "New", status: "To Do", in: "home")
+        try #require(model.tasks[key]?.title == "New")
+        #expect(model.attachments[key] == nil)
+        #expect(model.conflicts[key] == nil)
     }
 }
