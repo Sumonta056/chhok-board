@@ -5,6 +5,7 @@ import SwiftUI
 import Testing
 
 private nonisolated let key = TaskKey(project: "home", id: "t1")
+private nonisolated let other = TaskKey(project: "home", id: "t2")
 private nonisolated let start = "First line\n\nThe quick brown fox jumps\n\nLast line\n"
 
 private struct PanelHost: View {
@@ -17,23 +18,40 @@ private struct PanelHost: View {
     }
 }
 
+private struct BoardHost: View {
+    let model: BoardModel
+
+    var body: some View {
+        RootView()
+            .environment(model)
+            .environment(WindowState())
+            .defaultAppStorage(UserDefaults(suiteName: "ChhokBoardTests-\(UUID().uuidString)") ?? .standard)
+    }
+}
+
 private final class Panel {
     let model: BoardModel
     let window: NSWindow
     private let root: URL
 
-    init() async throws {
+    init(showsBoard: Bool = false) async throws {
         root = FileManager.default.temporaryDirectory.appending(path: "ChhokBoardTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root.appending(path: "home"), withIntermediateDirectories: true)
         try Data("---\nname: Home\n---\n".utf8).write(to: root.appending(path: "home/project.md"))
         model = BoardModel(disk: BoardDisk(root: root), saveDelay: .seconds(60), changes: { _ in AsyncStream { _ in } })
         NSApplication.shared.setActivationPolicy(.prohibited)
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: showsBoard ? 1400 : 600, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         try write(start)
         await model.start()
         try #require(model.tasks[key]?.description == start)
-        window.contentView = NSHostingView(rootView: PanelHost(model: model).environment(model))
+        if showsBoard {
+            model.page = .project(key.project)
+            model.openTask = key
+            window.contentView = NSHostingView(rootView: BoardHost(model: model))
+        } else {
+            window.contentView = NSHostingView(rootView: PanelHost(model: model).environment(model))
+        }
         window.contentView?.layoutSubtreeIfNeeded()
         try #require(await waits { self.editors.first?.string == start })
     }
@@ -45,8 +63,8 @@ private final class Panel {
         try? FileManager.default.removeItem(at: root)
     }
 
-    func write(_ text: String, tags: String = "Bug, Design") throws {
-        try Data("---\ntitle: Alpha beta\nstatus: To Do\ntags: [\(tags)]\norder: 1000\n---\n\n\(text)".utf8)
+    func write(_ text: String, title: String = "Alpha beta", tags: String = "Bug, Design") throws {
+        try Data("---\ntitle: \(title)\nstatus: To Do\ntags: [\(tags)]\norder: 1000\n---\n\n\(text)".utf8)
             .write(to: root.appending(path: "home/t1.md"), options: .atomic)
     }
 
@@ -57,10 +75,32 @@ private final class Panel {
         return editor
     }
 
-    func tagsEditor() async throws -> NSTextView {
+    func tagsEditor() async throws -> NSTextView { try await fieldEditor("Bug") }
+
+    func titleEditor() async throws -> NSTextView { try await fieldEditor("Alpha") }
+
+    func field(_ start: String) throws -> NSTextField {
         let fields: [NSTextField] = views()
-        let field = try #require(fields.first { $0.stringValue.hasPrefix("Bug") })
-        try #require(window.makeFirstResponder(field))
+        return try #require(fields.first { $0.isEditable && $0.stringValue.contains(start) })
+    }
+
+    func moveFocus(to view: NSView) throws {
+        try #require(window.makeFirstResponder(view))
+    }
+
+    func writeOther() throws {
+        try Data("---\ntitle: Other\nstatus: To Do\norder: 2000\n---\n\nOther text\n".utf8)
+            .write(to: root.appending(path: "home/t2.md"), options: .atomic)
+    }
+
+    func savedTasks() async throws -> [TaskKey: BoardTask] {
+        await settle()
+        await model.flush()
+        return try await BoardDisk(root: root).load().tasks
+    }
+
+    private func fieldEditor(_ start: String) async throws -> NSTextView {
+        try moveFocus(to: field(start))
         await settle()
         return try #require(window.firstResponder as? NSTextView)
     }
@@ -96,6 +136,8 @@ private final class Panel {
         #expect(editor.string == text, "The view changes after the save", sourceLocation: sourceLocation)
         #expect(model.conflicts.isEmpty, sourceLocation: sourceLocation)
     }
+
+    var descriptionEditor: NSTextView? { editors.first }
 
     private var editors: [NSTextView] { views().filter { !$0.isFieldEditor } }
 
@@ -220,5 +262,156 @@ private extension NSTextView {
         undo.undo()
         try await panel.expect(start, in: editor)
         #expect(panel.model.tasks[key]?.tags == ["Bug", "Design"])
+    }
+
+    private nonisolated enum Field: String, CustomTestStringConvertible {
+        case title, tags, description
+
+        var testDescription: String { rawValue }
+    }
+
+    private nonisolated enum Moment: String, CaseIterable, CustomTestStringConvertible {
+        case changeFirst, focusFirst, focusTwice
+
+        var testDescription: String { rawValue }
+    }
+
+    @Test("T05-58 Each field shows its own text when an Agent changes the task while the focus moves", arguments: [
+        (Field.title, Field.description), (.description, .title), (.title, .tags), (.tags, .description),
+    ], Moment.allCases)
+    private func focusMoves(_ fields: (from: Field, to: Field), _ moment: Moment) async throws {
+        let panel = try await Panel()
+        defer { panel.close() }
+        let title = try panel.field("Alpha")
+        let tags = try panel.field("Bug")
+        let description = try #require(panel.descriptionEditor)
+        func move(to field: Field) throws {
+            switch field {
+            case .title: try panel.moveFocus(to: title)
+            case .tags: try panel.moveFocus(to: tags)
+            case .description: try panel.moveFocus(to: description)
+            }
+        }
+        func change(_ word: String) {
+            panel.model.edit(key) {
+                $0.title = "\(word) title"
+                $0.tags = [word, "Tag"]
+                $0.description = "\(word) description\n"
+            }
+        }
+        try move(to: fields.from)
+        await panel.settle()
+        if moment == .changeFirst { change("Agent") }
+        try move(to: fields.to)
+        if moment != .changeFirst { change("Agent") }
+        if moment == .focusTwice {
+            await Task.yield()
+            change("Second")
+            try move(to: fields.from)
+        }
+        let word = moment == .focusTwice ? "Second" : "Agent"
+        let task = try #require(panel.model.tasks[key])
+        await panel.settle()
+        for _ in 0..<2 {
+            #expect(title.stringValue == "\(word) title")
+            #expect(tags.stringValue == "\(word), Tag")
+            #expect(description.string == "\(word) description\n")
+            #expect(panel.model.tasks[key] == task, "A field writes a text in the app")
+            try #require(panel.window.makeFirstResponder(nil))
+            await panel.settle()
+        }
+        let saved = try await panel.savedTasks()[key]
+        #expect(saved?.title == "\(word) title")
+        #expect(saved?.tags == [word, "Tag"])
+        #expect(saved?.description == "\(word) description\n")
+    }
+
+    @Test("T05-59 Undo after pasted text with Windows line ends brings the first text back", arguments: [false, true])
+    func undoAfterPastedText(_ leavesTheField: Bool) async throws {
+        let panel = try await Panel()
+        defer { panel.close() }
+        FieldUndo.shared.start()
+        let editor = try await panel.editor()
+        await panel.putCursor(after: "First", in: editor)
+        editor.type(" a\r\nb\r\nc")
+        await panel.settle()
+        await panel.putCursor(after: "jumps", in: editor)
+        editor.type("s")
+        await panel.settle()
+        let typed = "First a\nb\nc line\n\nThe quick brown fox jumpss\n\nLast line\n"
+        try #require(panel.model.tasks[key]?.description == typed)
+        if leavesTheField {
+            try panel.moveFocus(to: panel.field("Alpha"))
+            await panel.settle()
+            _ = try await panel.editor()
+        }
+        let undo = try #require(editor.undoManager)
+        #expect(undo.canUndo, "Undo does not work")
+        for _ in 0..<5 where undo.canUndo { undo.undo() }
+        try await panel.expect(start, in: editor)
+    }
+
+    @Test("T05-59 Undo after pasted text with Windows line ends removes only text that the person typed")
+    func undoKeepsOtherText() async throws {
+        let panel = try await Panel()
+        defer { panel.close() }
+        FieldUndo.shared.start()
+        let editor = try await panel.editor()
+        await panel.putCursor(after: "First", in: editor)
+        editor.type(" a\r\nb\r\nc")
+        await panel.settle()
+        await panel.putCursor(after: "jumps", in: editor)
+        editor.type("s")
+        await panel.settle()
+        try panel.moveFocus(to: panel.field("Alpha"))
+        await panel.settle()
+        _ = try await panel.editor()
+        let undo = try #require(editor.undoManager)
+        for _ in 0..<5 where undo.canUndo { undo.undo() }
+        await panel.settle()
+        let text = editor.string.replacing("\r\n", with: "\n")
+        #expect(text.replacing("First a\nb\nc line", with: "First line").replacing("jumpss", with: "jumps") == start)
+        #expect(panel.model.tasks[key]?.description == text)
+    }
+
+    @Test("T05-59 Undo of the Description works while the Title has the focus")
+    func undoFromTheTitle() async throws {
+        let panel = try await Panel()
+        defer { panel.close() }
+        FieldUndo.shared.start()
+        let editor = try await panel.editor()
+        await panel.putCursor(after: "brown", in: editor)
+        editor.type("s")
+        await panel.settle()
+        _ = try await panel.titleEditor()
+        let undo = try #require(editor.undoManager)
+        try #require(undo.canUndo)
+        undo.undo()
+        try await panel.expect(start, in: editor)
+        #expect(panel.model.tasks[key]?.title == "Alpha beta")
+    }
+
+    @Test("T05-60 An unfinished letter is saved in its own task when another task opens or the panel closes", arguments: [Field.title, .description], [other, nil])
+    private func letterStaysInItsTask(_ field: Field, _ next: TaskKey?) async throws {
+        let panel = try await Panel(showsBoard: true)
+        defer { panel.close() }
+        try panel.writeOther()
+        await panel.model.reload()
+        let before = try #require(panel.model.tasks[other])
+        let editor = field == .title ? try await panel.titleEditor() : try await panel.editor()
+        await panel.putCursor(after: field == .title ? "Alpha" : "brown", in: editor)
+        editor.startLetter("কি")
+        await panel.settle()
+        try #require(editor.hasMarkedText())
+
+        panel.model.openTask = next
+        await panel.settle()
+        #expect(panel.descriptionEditor?.string == next.map { _ in "Other text\n" }, "The panel is not correct")
+        #expect(panel.model.openTask == next)
+        let saved = try await panel.savedTasks()
+        #expect(saved[key]?.title == (field == .title ? "Alphaকি beta" : "Alpha beta"))
+        #expect(saved[key]?.description == (field == .title ? start : start.replacing("brown", with: "brownকি")))
+        #expect(saved[other] == before, "The other task has a change")
+        #expect(panel.model.conflicts.isEmpty)
     }
 }
