@@ -48,3 +48,4 @@ Ticket: [05-show-agent-changes-live](../../docs/tickets/05-show-agent-changes-li
 | T05-42 | auto | A Tag filter is on, and the only file with this Tag is half-written for a moment | The filter stays |
 | T05-43 | auto | The person types a new Task, and an Agent renames that Status | The field shows in the first Status with the typed title |
 | T05-44 | snapshot | On All Projects, `project.md` of the open Task is broken | The panel stays, and the Status does not look like an unknown Status |
+| T05-45 | auto | The last Task with the filtered Tag loses it, while a different file has a permanent problem | The filter goes back to all Tags. It stays only while a file or Project that had this Tag is broken |
