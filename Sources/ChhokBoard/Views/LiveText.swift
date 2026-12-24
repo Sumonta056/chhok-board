@@ -55,8 +55,8 @@ struct LiveText<Content: View>: View {
     private func type(_ new: String) {
         guard new != text else { return }
         text = new
-        let merged = waiting.map { TextPlace.merged(new, over: $0.old, into: $0.new).text }
-        accepted = send(merged ?? new, first) ?? accepted
+        if let (old, agent) = waiting { waiting = (new, TextPlace.merged(new, over: old, into: agent).text) }
+        accepted = send(waiting?.new ?? new, first) ?? accepted
     }
 
     private func showValue() {
@@ -74,12 +74,7 @@ struct LiveText<Content: View>: View {
     private func showWaiting() {
         guard let (old, new) = waiting, unfinished == nil else { return }
         waiting = nil
-        if text == old {
-            show(new, selection: selection?.offsets(in: old).map { TextPlace.moved($0, from: old, to: new) })
-        } else {
-            let merged = TextPlace.merged(text, over: old, into: new)
-            show(merged.text, selection: merged.end..<merged.end)
-        }
+        show(new, selection: selection?.offsets(in: old).map { TextPlace.moved($0, from: old, to: new) })
     }
 
     private func show(_ new: String, selection range: Range<Int>?) {
