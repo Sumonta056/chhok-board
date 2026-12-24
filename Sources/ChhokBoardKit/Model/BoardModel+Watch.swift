@@ -25,10 +25,13 @@ extension BoardModel {
     }
 
     func keepOpenWork(in snapshot: inout BoardSnapshot) {
-        if case .project(let id) = page, isBroken(id), let project = project(id) {
+        if case .project(let id) = page, let project = project(id), !snapshot.projects.contains(where: { $0.id == id }),
+           isBroken(id) || drafts.keys.contains(where: { $0.project == id }) {
             snapshot.projects.append(project)
             snapshot.projects.sortInFinderOrder()
-            for key in tasks.keys where key.project == id { keep(key, in: &snapshot) }
+            if isBroken(id) {
+                for key in tasks.keys where key.project == id { keep(key, in: &snapshot) }
+            }
         }
         if let openTask, isBroken(openTask) { keep(openTask, in: &snapshot) }
     }

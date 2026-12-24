@@ -83,6 +83,16 @@ extension BoardModel {
         await flush.value
     }
 
+    func retryFailedSaves(after snapshot: BoardSnapshot) {
+        guard !saveErrors.isEmpty else {
+            retriedSnapshot = nil
+            return
+        }
+        guard snapshot != retriedSnapshot else { return }
+        retriedSnapshot = snapshot
+        startSaveTimer()
+    }
+
     private func startSaveTimer() {
         guard saveTimer == nil else { return }
         saveTimer = Task { [weak self, saveDelay] in

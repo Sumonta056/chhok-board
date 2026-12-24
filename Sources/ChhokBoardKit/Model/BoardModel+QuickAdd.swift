@@ -2,7 +2,7 @@ import Foundation
 
 public struct QuickAdd: Sendable {
     public let project: String
-    public let status: String
+    public internal(set) var status: String
     public var title: String
     public internal(set) var error: String?
     public internal(set) var isSaving = false
@@ -45,6 +45,12 @@ extension BoardModel {
 
     public func closeQuickAdd() {
         if quickAdd?.isSaving != true { quickAdd = nil }
+    }
+
+    func moveQuickAddToKnownStatus() {
+        guard let draft = quickAdd, let project = project(draft.project), project.status(named: draft.status) == nil,
+              let first = project.statuses.first else { return }
+        quickAdd?.status = first.name
     }
 
     private var openProject: BoardProject? {

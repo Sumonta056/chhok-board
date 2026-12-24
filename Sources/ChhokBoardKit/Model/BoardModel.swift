@@ -47,6 +47,7 @@ public final class BoardModel {
     var watch: Task<Void, Never>?
     var runningReload: Task<Void, Never>?
     var needsReload = false
+    var retriedSnapshot: BoardSnapshot?
 
     public convenience init(disk: BoardDisk, saveDelay: Duration = .milliseconds(500)) {
         self.init(disk: disk, saveDelay: saveDelay, changes: FolderWatcher.changes(in:))
@@ -106,16 +107,19 @@ public final class BoardModel {
     func load() async -> Bool {
         do {
             var snapshot = try await loadAfterSaves()
+            retryFailedSaves(after: snapshot)
             problems = snapshot.problems
             keepOpenWork(in: &snapshot)
             projects = snapshot.projects
             tasks = snapshot.tasks.merging(drafts.mapValues(\.mine)) { _, mine in mine }
             attachments = snapshot.attachments
             loadError = nil
+            moveQuickAddToKnownStatus()
             updateTagFilter()
             return true
         } catch {
             loadError = error.localizedDescription
+            retriedSnapshot = nil
             return false
         }
     }

@@ -130,7 +130,7 @@ scene() {
     problem-list) problems problem-list true 3 ;;
     problem-list-collapsed) problems problem-list-collapsed false 3 ;;
     unknown-status) unknown unknown-status ;;
-    all|filter|no-result|task) view "$1" ;;
+    all|filter|no-result|task|all-broken|folder-gone|folder-gone-edit) view "$1" ;;
     task-narrow) view task-narrow 900 ;;
     task-long) task task-long ;;
     narrow-tag) tag narrow-tag 872 ;;
@@ -145,5 +145,5 @@ scene() {
   esac
 }
 
-[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed problem problem-collapsed problems problems-collapsed problem-list problem-list-collapsed unknown-status all filter no-result narrow narrow-tag task task-narrow task-long
+[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed problem problem-collapsed problems problems-collapsed problem-list problem-list-collapsed unknown-status all-broken folder-gone folder-gone-edit all filter no-result narrow narrow-tag task task-narrow task-long
 for name in "$@"; do scene "$name"; done
