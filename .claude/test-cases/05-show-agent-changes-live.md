@@ -31,3 +31,10 @@ Ticket: [05-show-agent-changes-live](../../docs/tickets/05-show-agent-changes-li
 | T05-25 | auto | The app saves its own edit | No conflict, no notice and no new save |
 | T05-26 | auto | `start` runs again after a failed start | Only one watch is active |
 | T05-27 | auto | A change only inside a `.git` folder in a Project folder | No reload |
+| T05-28 | auto | The file of the open Task is half-written or broken for a moment | No message about a removed file, and the Task is still open when the file is complete |
+| T05-29 | auto | The Central Folder is gone while a Task is open | The error shows. The Task does not close, and there is no message about a removed file |
+| T05-30 | auto | The Central Folder is gone while an edit is not saved, then comes back | The edit stays and is saved |
+| T05-31 | auto | The open Task has only a changed order, and its file is removed | After the save, the panel does not stay open without a Task |
+| T05-32 | auto | An Agent removes the Project folder of the open Task or of the open page | The Task closes with the message, and a different page opens |
+| T05-33 | auto | The person adds a Task while a reload runs | The new Task shows and stays open, without a message |
+| T05-34 | auto | The model is released | Its watch ends |
