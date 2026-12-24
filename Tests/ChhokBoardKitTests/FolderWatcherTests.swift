@@ -3,7 +3,7 @@ import Foundation
 import Synchronization
 import Testing
 
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.timeLimit(.minutes(2)))
 struct FolderWatcherTests {
     @Test("T05-01 A save by a different program with a temporary file and a rename is reported in less than two seconds")
     func reportsASaveByADifferentProgram() async throws {
@@ -71,6 +71,105 @@ struct FolderWatcherTests {
         #expect(try await watched.waits { $0.count > before })
     }
 
+    @Test("T05-19 A change to a Task is reported when .git changes at the same moment")
+    func reportsATaskBetweenGitChanges() async throws {
+        let watched = try await WatchedBoard(files: ["home/a.md", ".git/index"])
+        let before = watched.reports.count
+        for number in 1...40 {
+            watched.board.write(".git/index", "index \(number)")
+            if number == 20 {
+                watched.board.write("home/a.md", "two")
+            }
+        }
+        #expect(try await watched.waits { $0.count > before })
+    }
+
+    @Test(
+        "T05-20 A name that only looks like .git is reported",
+        arguments: [".gitignore", "home/.gitignore", "site.git/a.md", ".github/a.md"]
+    )
+    func reportsNamesSimilarToGit(_ path: String) async throws {
+        let watched = try await WatchedBoard(files: ["home/a.md", path])
+        let before = watched.reports.count
+        watched.board.write(path, "two")
+        #expect(try await watched.waits { $0.count > before })
+    }
+
+    @Test("T05-21 The same watch reports that the Central Folder is removed, comes back and changes")
+    func reportsAReturnedFolder() async throws {
+        let watched = try await WatchedBoard(files: ["home/a.md"])
+        let first = watched.reports.count
+        try FileManager.default.removeItem(at: watched.board.root)
+        #expect(try await watched.waits { $0.count > first && $0.last == 0 })
+        try await watched.settle()
+        let second = watched.reports.count
+        watched.board.write("home/a.md", "back")
+        #expect(try await watched.waits { $0.count > second && $0.last == 1 })
+        try await watched.settle()
+        let third = watched.reports.count
+        watched.board.write("home/a.md", "changed")
+        #expect(try await watched.waits { $0.count > third })
+    }
+
+    @Test("T05-22 Many changes while the reader is busy leave one waiting report")
+    func keepsOneWaitingReport() async throws {
+        let watched = try await WatchedBoard(files: ["home/a.md"])
+        let before = watched.reports.count
+        watched.setBusy(true)
+        watched.board.write("home/a.md", "two")
+        #expect(try await watched.waits { $0.count == before + 1 })
+        for number in 1...10 {
+            watched.board.write("home/t\(number).md", "Task \(number)")
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        try await Task.sleep(for: .seconds(1.5))
+        #expect(watched.reports.count == before + 1)
+        watched.setBusy(false)
+        #expect(try await watched.waits { $0.last == 11 })
+        try await watched.settle()
+        #expect(watched.reports.count == before + 2)
+    }
+
+    @Test("T05-23 A watch that ends while files change does not stop a second watch")
+    func endsOneWatchOnly() async throws {
+        let watched = try await WatchedBoard(files: ["home/a.md"])
+        let root = watched.board.root
+        for number in 1...30 {
+            let reader = Task {
+                for await _ in FolderWatcher.changes(in: root) {}
+            }
+            watched.board.write("home/a.md", "Before \(number)")
+            try await Task.sleep(for: .milliseconds(10))
+            watched.board.write("home/a.md", "During \(number)")
+            reader.cancel()
+            watched.board.write("home/a.md", "After \(number)")
+            await reader.value
+        }
+        try await watched.settle()
+        let before = watched.reports.count
+        watched.board.write("home/a.md", "Last")
+        #expect(try await watched.waits { $0.count > before })
+    }
+
+    @Test("T05-24 A Central Folder behind a symbolic link is watched, and its .git is ignored")
+    func followsASymbolicLink() async throws {
+        let elsewhere = TemporaryBoard()
+        let watched = try await WatchedBoard(
+            files: ["home/a.md", ".git/HEAD"], link: elsewhere.root.appending(path: "link")
+        )
+        try await watched.expectNoReport(of: ".git")
+        withExtendedLifetime(elsewhere) {}
+    }
+
+    @Test(
+        "T05-27 A change only inside a .git folder in a Project folder is not reported",
+        arguments: ["home/.git", "home/attachments/t1/.git"]
+    )
+    func ignoresGitInAProject(_ folder: String) async throws {
+        let watched = try await WatchedBoard(files: ["home/a.md", "\(folder)/HEAD"])
+        try await watched.expectNoReport(of: folder)
+    }
+
     enum FileChange: CaseIterable {
         case new, removed, renamed
 
@@ -91,18 +190,24 @@ private final class WatchedBoard: Sendable {
     private let log: ReportLog
     private let reader: Task<Void, Never>
 
-    init(files: [String]) async throws {
+    init(files: [String], link: URL? = nil) async throws {
         let board = TemporaryBoard()
         let log = ReportLog()
         for file in files {
             board.write(file, "one")
         }
         let home = board.root.appending(path: "home").path
-        let stream = FolderWatcher.changes(in: board.root)
+        if let link {
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: board.root)
+        }
+        let stream = FolderWatcher.changes(in: link ?? board.root)
         reader = Task {
             for await _ in stream {
                 let names = (try? FileManager.default.contentsOfDirectory(atPath: home)) ?? []
                 log.add(names.count { $0.hasSuffix(".md") })
+                while log.isBusy, !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
             }
         }
         self.board = board
@@ -115,6 +220,19 @@ private final class WatchedBoard: Sendable {
     }
 
     var reports: [Int] { log.reports }
+
+    func setBusy(_ isBusy: Bool) {
+        log.setBusy(isBusy)
+    }
+
+    func expectNoReport(of gitFolder: String) async throws {
+        let before = reports.count
+        board.write("\(gitFolder)/HEAD", "ref: refs/heads/other")
+        board.write("\(gitFolder)/objects/ab/cdef", "object")
+        #expect(try await !waits(for: .seconds(2)) { $0.count > before }, "A change in \(gitFolder) was reported")
+        board.write("home/a.md", "two")
+        #expect(try await waits { $0.count > before }, "A change to a Task was not reported")
+    }
 
     func settle() async throws {
         var count = reports.count
@@ -148,8 +266,15 @@ private final class WatchedBoard: Sendable {
 
 private final class ReportLog: Sendable {
     private let entries = Mutex<[Int]>([])
+    private let busy = Mutex(false)
 
     var reports: [Int] { entries.withLock { $0 } }
+
+    var isBusy: Bool { busy.withLock { $0 } }
+
+    func setBusy(_ isBusy: Bool) {
+        busy.withLock { $0 = isBusy }
+    }
 
     func add(_ files: Int) {
         entries.withLock { $0.append(files) }
