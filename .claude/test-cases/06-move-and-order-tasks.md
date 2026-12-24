@@ -23,3 +23,8 @@ Ticket: [06-move-and-order-tasks](../../docs/tickets/06-move-and-order-tasks.md)
 | T06-17 | manual | Drag to a different Project window or app | Nothing changes |
 | T06-18 | manual | Option and arrow keys | The focus stays on the card |
 | T06-19 | manual | VoiceOver actions | The four moves work and are announced |
+| T06-20 | auto | Move to a Status that the Project does not have | No file changes, and the Task stays in its place |
+| T06-21 | auto | Move of a Task that does not exist | Nothing changes, and no file is made |
+| T06-22 | auto | Task with an unknown Status, dropped at its own position in the first column | The file gets the Status of the first column |
+| T06-23 | auto | With a filter, drop a Task at its own visible position | No file changes, and the hidden Tasks keep their position |
+| T06-24 | auto | Agent changes the Status on disk while a move to a different Status is not saved | The app reports a conflict, and no Task is lost |
