@@ -33,10 +33,12 @@ enum Snapshot {
                 try await Task.sleep(for: .milliseconds(500))
                 model.quickAdd?.title = "Show the due date in the list"
             }
+            try await openSettings(for: name, of: model, state: state)
             for appearance in [Appearance.light, .dark] {
                 NSApp.appearance = appearance.value
                 let data = try await settledImage(of: window)
-                if state.showsNewProject, window.attachedSheet == nil { throw Failure(description: "no sheet") }
+                if state.showsNewProject || state.showsProjectSettings, window.attachedSheet == nil { throw Failure(description: "no sheet") }
+                if state.showsIconPicker, popover(of: window) == nil { throw Failure(description: "no popover") }
                 try data.write(to: folder.appending(path: "\(name)-\(appearance.rawValue).png"))
             }
             exit(0)
@@ -65,6 +67,34 @@ enum Snapshot {
         default:
             break
         }
+    }
+
+    private static func openSettings(for scene: String, of model: BoardModel, state: WindowState) async throws {
+        state.showsIconPicker = scene == "icon-picker"
+        state.showsProjectSettings = scene.hasPrefix("project-settings")
+        guard state.showsProjectSettings, case .project(let project) = model.page else { return }
+        try await Task.sleep(for: .milliseconds(500))
+        if scene == "project-settings-remove" { state.statusToRemove = "To Do" }
+        do {
+            switch scene {
+            case "project-settings-empty": try await model.renameStatus("To Do", to: " ", in: project)
+            case "project-settings-duplicate": try await model.renameStatus("To Do", to: "done", in: project)
+            case "project-settings-character": try await model.renameStatus("To Do", to: "To | Do", in: project)
+            case "project-settings-last-open":
+                try await model.editProject(project) { project in
+                    for status in project.statuses { try project.setClosed(true, for: status.name) }
+                }
+            case "project-settings-last-closed":
+                try await model.editProject(project) { try $0.setClosed(false, for: "Done") }
+            default: break
+            }
+        } catch {
+            model.actionError = error.localizedDescription
+        }
+    }
+
+    private static func popover(of window: NSWindow) -> NSWindow? {
+        window.childWindows?.first { $0.isVisible }
     }
 
     private static func window() async throws -> NSWindow {
@@ -104,7 +134,7 @@ enum Snapshot {
     }
 
     private static func image(of window: NSWindow) -> NSBitmapImageRep? {
-        guard let sheet = window.attachedSheet else { return picture(of: window) }
+        guard let sheet = window.attachedSheet ?? popover(of: window) else { return picture(of: window) }
         guard let back = picture(of: window)?.cgImage, let front = picture(of: sheet)?.cgImage,
               let context = CGContext(
                   data: nil, width: back.width, height: back.height, bitsPerComponent: 8, bytesPerRow: 0,

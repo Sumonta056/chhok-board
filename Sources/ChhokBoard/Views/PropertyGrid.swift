@@ -55,7 +55,7 @@ struct PropertyGrid: View {
     }
 }
 
-private struct ChoiceMenu<Option: Hashable>: View {
+struct ChoiceMenu<Option: Hashable>: View {
     let name: String
     let value: String
     let options: [Option]

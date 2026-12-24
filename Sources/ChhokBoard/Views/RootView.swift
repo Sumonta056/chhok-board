@@ -20,6 +20,9 @@ struct RootView: View {
         .background(Color.page)
         .task { if Snapshot.folder == nil { await model.start() } }
         .sheet(isPresented: $window.showsNewProject) { NewProjectSheet() }
+        .sheet(isPresented: $window.showsProjectSettings) {
+            if case .project(let id) = model.page { ProjectSettingsSheet(id: id) }
+        }
     }
 
     private func page(area: Double, isOverlay: Bool) -> some View {

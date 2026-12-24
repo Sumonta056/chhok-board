@@ -4,8 +4,11 @@ import Observation
 @Observable
 final class WindowState {
     var showsNewProject = false
+    var showsProjectSettings = false
+    var showsIconPicker = false
+    var statusToRemove: String?
 
     func startQuickAdd(in model: BoardModel) {
-        if !showsNewProject, model.startQuickAdd() == .needsProject { showsNewProject = true }
+        if !showsNewProject, !showsProjectSettings, model.startQuickAdd() == .needsProject { showsNewProject = true }
     }
 }

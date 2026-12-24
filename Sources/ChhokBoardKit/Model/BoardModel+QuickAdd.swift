@@ -2,7 +2,7 @@ import Foundation
 
 public struct QuickAdd: Sendable {
     public let project: String
-    public let status: String
+    public internal(set) var status: String
     public var title: String
     public internal(set) var error: String?
     public internal(set) var isSaving = false

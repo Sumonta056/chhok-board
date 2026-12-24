@@ -96,6 +96,13 @@ task() {
   shoot "$scene" "$root" false
 }
 
+settings() {
+  local scene="$1" repository="${2:-/Users/Shared}" root="$work/$1"
+  cp -R Tests/Fixtures/board "$root"
+  printf -- '---\nname: Chhok Board\nicon: board\nrepository: %s\nstatuses:\n  - To Do | blue\n  - In Progress | amber\n  - Done | green | closed\n---\n' "$repository" > "$root/chhok-board/project.md"
+  shoot "$scene" "$root"
+}
+
 scene() {
   case "$1" in
     board|edge) fixture "$1" ;;
@@ -106,6 +113,13 @@ scene() {
     projects) sidebar projects true 30 ;;
     projects-collapsed) sidebar projects-collapsed false 30 ;;
     all|filter|no-result|task) view "$1" ;;
+    icon-picker) view icon-picker ;;
+    project-settings)
+      settings project-settings
+      settings project-settings-missing "~/Projects/a-folder-that-does-not-exist"
+      settings project-settings-remove
+      for name in empty duplicate character last-open last-closed; do settings "project-settings-$name"; done
+      ;;
     task-narrow) view task-narrow 900 ;;
     task-long) task task-long ;;
     narrow-tag) tag narrow-tag 872 ;;
@@ -120,5 +134,5 @@ scene() {
   esac
 }
 
-[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed all filter no-result narrow narrow-tag task task-narrow task-long
+[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed all filter no-result narrow narrow-tag task task-narrow task-long icon-picker project-settings
 for name in "$@"; do scene "$name"; done

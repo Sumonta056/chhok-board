@@ -1,4 +1,3 @@
-import AppKit
 import ChhokBoardKit
 import SwiftUI
 
@@ -44,7 +43,7 @@ struct NewProjectSheet: View {
             }
             GridRow(alignment: .top) {
                 FieldLabel("Icon", width: 112, height: 36)
-                IconGrid(selection: $icon)
+                IconGrid(selection: icon) { icon = $0 }
             }
             GridRow {
                 FieldLabel("Linked repository", width: 112)
@@ -87,92 +86,5 @@ struct NewProjectSheet: View {
                 close()
             }
         }
-    }
-}
-
-private struct IconGrid: View {
-    @Binding var selection: String
-
-    var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(36), spacing: Space.xs), count: 6), alignment: .leading, spacing: Space.xs) {
-            ForEach(ProjectIcons.names, id: \.self) { name in
-                IconButton(name: name, isSelected: name == selection) { selection = name }
-            }
-        }
-        .fixedSize()
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Icon")
-    }
-}
-
-private struct IconButton: View {
-    let name: String
-    let isSelected: Bool
-    let action: () -> Void
-
-    @State private var isHovered = false
-
-    var body: some View {
-        Button(action: action) {
-            ProjectIcon(name)
-                .foregroundStyle(isSelected ? Color.ink : .second)
-                .frame(width: 36, height: 36)
-                .background(background, in: .rect(cornerRadius: 6))
-        }
-        .buttonStyle(BareButtonStyle())
-        .focusRing(radius: 6)
-        .onHover { isHovered = $0 }
-        .quickMotion(isHovered)
-        .help(name.capitalized)
-        .accessibilityLabel(name.capitalized)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    private var background: Color {
-        if isSelected { return .raised }
-        return isHovered ? .field : .clear
-    }
-}
-
-private struct LinkedFolderField: View {
-    @Binding var folder: String?
-
-    var body: some View {
-        HStack(spacing: Space.sm) {
-            Button(action: choose) {
-                Text(folder?.homeRelativePath ?? "Choose folder")
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-            .buttonStyle(FieldButtonStyle())
-            .focusRing(radius: 8)
-            .help(folder ?? "Link the code folder of this project")
-            .accessibilityLabel("Linked repository")
-            .accessibilityValue(folder?.homeRelativePath ?? "None")
-            if folder != nil {
-                Button {
-                    folder = nil
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 13, weight: .medium))
-                        .frame(width: 16, height: 16)
-                }
-                .buttonStyle(FieldButtonStyle(isSquare: true))
-                .focusRing(radius: 8)
-                .help("Remove the linked repository")
-                .accessibilityLabel("Remove the linked repository")
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func choose() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.message = "Choose the code folder of this project"
-        panel.prompt = "Choose"
-        if let folder { panel.directoryURL = URL(filePath: folder, directoryHint: .isDirectory) }
-        if panel.runModal() == .OK, let url = panel.url { folder = url.path }
     }
 }

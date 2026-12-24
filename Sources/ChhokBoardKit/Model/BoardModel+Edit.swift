@@ -97,7 +97,7 @@ extension BoardModel {
         saveTimer = nil
     }
 
-    private func saveDrafts() async {
+    func saveDrafts() async {
         stopSaveTimer()
         var failed: Set<TaskKey> = []
         while let key = drafts.keys.first(where: { !failed.contains($0) }) {
