@@ -22,3 +22,12 @@ Ticket: [05-show-agent-changes-live](../../docs/tickets/05-show-agent-changes-li
 | T05-16 | manual | Type in the Description while an Agent changes the Tags | The cursor stays in its place |
 | T05-17 | manual | Show in Finder | The correct file is selected |
 | T05-18 | manual | A change with VS Code, with `sed -i` and with Claude Code | Each shows in less than two seconds |
+| T05-19 | auto | A change in `.git` and a change to a Task at the same moment | A change is reported |
+| T05-20 | auto | A change to `.gitignore`, or in a Project folder with a name such as `site.git` | A change is reported |
+| T05-21 | auto | The Central Folder is removed, comes back, and a file changes after that | Each is reported by the same watch |
+| T05-22 | auto | Many changes while the reader is busy | One waiting report, not a queue |
+| T05-23 | auto | A watch ends while files change, and a second watch is open | No crash, and the second watch still reports |
+| T05-24 | auto | The Central Folder is reached through a symbolic link | Changes are reported, and `.git` is still ignored |
+| T05-25 | auto | The app saves its own edit | No conflict, no notice and no new save |
+| T05-26 | auto | `start` runs again after a failed start | Only one watch is active |
+| T05-27 | auto | A change only inside a `.git` folder in a Project folder | No reload |
