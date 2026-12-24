@@ -5,18 +5,32 @@ struct IconPickerButton: View {
     let project: BoardProject
     @Binding var isOpen: Bool
 
+    @State private var holdsFocus = false
+    @FocusState private var isFocused: Bool
+
     var body: some View {
-        TitleButton(name: "Change the icon") {
+        TitleButton(name: "Change the icon", isFocused: isFocused) {
             isOpen = true
         } label: {
             ProjectIcon(project.icon)
         }
+        .focusable(interactions: holdsFocus ? .automatic : .activate)
+        .focused($isFocused)
+        .focusEffectDisabled()
+        .onKeyPress(keys: [.return, .space]) { _ in
+            isOpen = true
+            return .handled
+        }
+        .onChange(of: isOpen) { if !isOpen { holdsFocus = true } }
+        .task(id: holdsFocus) { if holdsFocus { isFocused = true } }
+        .onChange(of: isFocused) { if !isFocused { holdsFocus = false } }
         .popover(isPresented: $isOpen, arrowEdge: .bottom) { IconPicker(project: project) }
     }
 }
 
 struct TitleButton<Label: View>: View {
     let name: String
+    var isFocused = false
     let action: () -> Void
     @ViewBuilder let label: Label
 
@@ -30,8 +44,9 @@ struct TitleButton<Label: View>: View {
                 .background(isHovered ? Color.raised : .clear, in: .rect(cornerRadius: 6))
         }
         .buttonStyle(BareButtonStyle())
-        .focusRing(radius: 6)
         .padding(-Space.xs)
+        .focusRing(radius: 2)
+        .focusRing(radius: 2, isShown: isFocused)
         .onHover { isHovered = $0 }
         .quickMotion(isHovered)
         .help(name)

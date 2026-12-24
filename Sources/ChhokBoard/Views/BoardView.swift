@@ -5,7 +5,7 @@ struct BoardView: View {
     let project: BoardProject
 
     @Environment(BoardModel.self) private var model
-    @State private var isAddingStatus = false
+    @Environment(WindowState.self) private var window
 
     var body: some View {
         GeometryReader { area in
@@ -16,7 +16,7 @@ struct BoardView: View {
                             ColumnView(column: column, project: project)
                                 .frame(width: columnWidth(in: area.size.width))
                         }
-                        AddStatusColumn(project: project.id, isOpen: $isAddingStatus)
+                        AddStatusColumn(project: project.id)
                     }
                     .padding(.leading, Space.xxl)
                     .padding(.vertical, Space.xl)
@@ -34,8 +34,11 @@ struct BoardView: View {
         .accessibilityLabel(project.name)
         .onDisappear {
             if model.quickAdd?.project == project.id { model.closeQuickAdd() }
+            if isAddingStatus { window.newStatus = nil }
         }
     }
+
+    private var isAddingStatus: Bool { window.newStatus?.project == project.id }
 
     private func columnWidth(in width: Double) -> Double {
         let count = Double(project.statuses.count)

@@ -70,6 +70,9 @@ enum Snapshot {
     }
 
     private static func openSettings(for scene: String, of model: BoardModel, state: WindowState) async throws {
+        if scene == "add-status", case .project(let project) = model.page {
+            state.newStatus = NewStatus(project: project, name: "done", error: StatusError.duplicateName.localizedDescription)
+        }
         state.showsIconPicker = scene == "icon-picker"
         state.showsProjectSettings = scene.hasPrefix("project-settings")
         guard state.showsProjectSettings, case .project(let project) = model.page else { return }

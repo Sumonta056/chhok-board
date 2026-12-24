@@ -194,6 +194,7 @@ private struct ToolbarTitle: View {
                     .text(16, line: 20, .semibold)
                     .foregroundStyle(Color.ink)
                     .accessibilityAddTraits(.isHeader)
+                    .help(help)
                 if project != nil {
                     TitleButton(name: "Project settings") {
                         window.showsProjectSettings = true
@@ -205,17 +206,19 @@ private struct ToolbarTitle: View {
             Text(detail)
                 .text(12, line: 16)
                 .foregroundStyle(Color.muted)
+                .help(help)
         }
         .lineLimit(1)
         .truncationMode(.tail)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .help(project.map { "\($0.name)\n\(detail)" } ?? "")
     }
 
     private var project: BoardProject? {
         guard case .project(let id) = model.page else { return nil }
         return model.project(id)
     }
+
+    private var help: String { project.map { "\($0.name)\n\(detail)" } ?? "" }
 
     private var detail: String {
         guard let project else { return "Open tasks, most urgent first" }

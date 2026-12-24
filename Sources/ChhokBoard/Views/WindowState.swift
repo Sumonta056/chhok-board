@@ -6,6 +6,7 @@ final class WindowState {
     var showsNewProject = false
     var showsProjectSettings = false
     var showsIconPicker = false
+    var newStatus: NewStatus?
     var statusToRemove: String?
 
     func startQuickAdd(in model: BoardModel) {

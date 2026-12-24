@@ -113,7 +113,7 @@ scene() {
     projects) sidebar projects true 30 ;;
     projects-collapsed) sidebar projects-collapsed false 30 ;;
     all|filter|no-result|task) view "$1" ;;
-    icon-picker) view icon-picker ;;
+    icon-picker|add-status) view "$1" ;;
     project-settings)
       settings project-settings
       settings project-settings-missing "~/Projects/a-folder-that-does-not-exist"
@@ -134,5 +134,5 @@ scene() {
   esac
 }
 
-[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed all filter no-result narrow narrow-tag task task-narrow task-long icon-picker project-settings
+[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed all filter no-result narrow narrow-tag task task-narrow task-long icon-picker add-status project-settings
 for name in "$@"; do scene "$name"; done

@@ -199,6 +199,7 @@ struct ProjectSettingsSheet: View {
         let text = sent?.text ?? ""
         if field == .new, text.singleLine.isEmpty, !isRequested { return true }
         guard sent != nil || field == .new else { return true }
+        let index = model.project(id)?.statuses.firstIndex { field == .status($0.name) }
         let isDone = await attempt {
             switch field {
             case .project: try await model.editProject(id) { $0.name = text }
@@ -207,6 +208,10 @@ struct ProjectSettingsSheet: View {
             }
         }
         if isDone, edit == sent { edit = nil }
+        if isDone, isRequested, focus == nil || focus == field, let index,
+           let statuses = model.project(id)?.statuses, statuses.indices.contains(index) {
+            focus = .status(statuses[index].name)
+        }
         return isDone
     }
 
@@ -292,6 +297,7 @@ private struct ColorMenu: View {
             .labelsHidden()
         } label: {
             StatusGlyph(status, in: project)
+                .accessibilityElement()
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
