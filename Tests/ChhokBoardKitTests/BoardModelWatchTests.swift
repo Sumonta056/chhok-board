@@ -11,7 +11,7 @@ import Testing
     private let removedText = "The file of this task was removed"
 
     private func watchedModel(saveDelay: Duration = .seconds(60)) async throws -> BoardModel {
-        let model = try await makeModel(board, saveDelay: saveDelay)
+        let model = try await makeModel(board, saveDelay: saveDelay, changes: FolderWatcher.changes(in:))
         try await Task.sleep(for: .seconds(1))
         return model
     }
@@ -115,7 +115,7 @@ import Testing
 
     @Test("T05-09 The open Task closes with a message when a reload does not find its file")
     func aDeletedOpenTaskCloses() async throws {
-        let model = try await makeModel(board)
+        let model = try await makeModel(board, changes: FolderWatcher.changes(in:))
         model.openTask = key
         try remove("home/t1.md")
         await model.reload()
@@ -187,7 +187,7 @@ import Testing
 
     @Test("T05-13 A Task with an unknown Status shows in the first column, and flush does not change its file")
     func unknownStatusShowsFirstAndStaysInTheFile() async throws {
-        let model = try await makeModel(board)
+        let model = try await makeModel(board, changes: FolderWatcher.changes(in:))
         writeTask("t1", title: "Odd", status: "Waiting")
         let files = board.items()
         await model.reload()
@@ -398,7 +398,7 @@ import Testing
     }
 
     private func modelWithWork() async throws -> BoardModel {
-        let model = try await makeModel(board)
+        let model = try await makeModel(board, changes: FolderWatcher.changes(in:))
         board.write("work/project.md", "---\nname: Work\n---\n")
         board.write("work/w1.md", "---\ntitle: Report\nstatus: To Do\n---\n")
         await model.reload()
