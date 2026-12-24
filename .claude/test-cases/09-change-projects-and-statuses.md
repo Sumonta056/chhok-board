@@ -56,3 +56,7 @@ Ticket: [09-change-projects-and-statuses](../../docs/tickets/09-change-projects-
 | T09-50 | manual | Click the crosses of two Statuses with Tasks fast, one after the other | Each question has a target Status that is not the one to remove, and `Remove status` works |
 | T09-51 | manual | Type a name in `New status`, press Tab to `Add status`, then Space | The Status is added one time, and no error shows |
 | T09-52 | auto | `Done` with U+FE0F, a tag sign, U+2800 or a control character at an end, and a name of only such signs | Refused, the same as an equal or an empty name. An emoji keeps the signs that belong to it |
+| T09-53 | manual | Double click the cross of a Status with Tasks, and of an empty Status. Also click a second cross while the first check runs or its question is open | One question or one remove, and no false error. The second cross does nothing |
+| T09-54 | manual | A remove fails, because the file of a Task is read-only | The error stays until the next action of the person |
+| T09-55 | auto | The file of a Task is broken. The person moves the Task to a different Status, then removes its old Status. Then the file is repaired | The file gets the Status that the person selected, with no conflict |
+| T09-56 | auto | An old typed name for a row whose Status is gone, while a different row has that name. Also an empty `Add status` directly after a name was sent | The different Status keeps its name, and no false error shows |
