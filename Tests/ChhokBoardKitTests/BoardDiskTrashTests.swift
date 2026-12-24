@@ -34,7 +34,7 @@ private final class OwnTrash {
             for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false
         )
         try #require(url.deletingLastPathComponent().standardizedFileURL.path == trash.standardizedFileURL.path)
-        try #require(url.lastPathComponent.contains(id))
+        try #require(url.lastPathComponent.lowercased().contains(id))
         try FileManager.default.removeItem(at: url)
     }
 }
@@ -123,7 +123,7 @@ private struct Content: Equatable {
         #expect(!trashed.moved.contains { OwnTrash.exists($0.to) })
     }
 
-    @Test("T07-02 Two Tasks with the same ID in two Projects go back to their own Projects")
+    @Test("T07-16 Two Tasks with the same ID in two Projects go back to their own Projects")
     func restoreAfterTheTrashRenamedAnItem() async throws {
         attach()
         board.write("work/project.md", "---\nname: Work\n---\n")
@@ -164,7 +164,7 @@ private struct Content: Equatable {
     func restoreWithoutTheProjectFolder(hasAttachments: Bool) async throws {
         if hasAttachments { attach() }
         let trashed = try await moveToTrash(key)
-        try FileManager.default.removeItem(at: board.root.appending(path: "home"))
+        try remove("home")
         await expectRestoreFails(trashed)
         #expect(board.names(in: "") == [])
         #expect(isInTrash(trashed))
@@ -172,7 +172,109 @@ private struct Content: Equatable {
 
     @Test("T07-08 A trash of a file that an Agent removed does not crash and changes no other Task")
     func trashOfAMissingFile() async throws {
-        try FileManager.default.removeItem(at: board.root.appending(path: file))
+        try await expectMissingFileChangesNothing()
+    }
+
+    @Test("T07-10 When the Trash does not take the Task, an error shows and all files stay", arguments: [false, true])
+    func trashIsNotAvailable(hasAttachments: Bool) async throws {
+        if hasAttachments { attach() }
+        try await expectTrashFails(locked: "home")
+    }
+
+    @Test("T07-17 When the Trash takes the Task file but not the Attachments, both stay in the folder")
+    func trashDoesNotTakeTheAttachments() async throws {
+        attach()
+        try await expectTrashFails(locked: "home/attachments")
+    }
+
+    @Test("T07-18 A restore makes the attachments folder again when it is gone")
+    func restoreWithoutTheAttachmentsFolder() async throws {
+        try remove("home/attachments")
+        attach()
+        let before = content()
+        let snapshot = try await disk.load()
+        let trashed = try await moveToTrash(key)
+        try remove("home/attachments")
+        try await disk.restore(trashed)
+        #expect(content() == before)
+        #expect(try await disk.load() == snapshot)
+    }
+
+    @Test("T07-19 A restore does not overwrite a new attachments folder of the same ID", arguments: [false, true])
+    func restoreKeepsTheNewAttachments(hasNewFile: Bool) async throws {
+        attach()
+        let trashed = try await moveToTrash(key)
+        board.makeFolder(folder)
+        if hasNewFile { board.write("\(folder)/x.png", "new") }
+        let before = content()
+        await expectRestoreFails(trashed)
+        #expect(content() == before)
+        #expect(isInTrash(trashed))
+    }
+
+    @Test("T07-20 The Task file stays in the Trash when its Attachments are no longer there")
+    func restoreWithoutTheTrashedAttachments() async throws {
+        attach()
+        let trashed = try await moveToTrash(key)
+        let files = trashed.moved.map(\.to).filter { !isFolder($0) }
+        let folders = trashed.moved.map(\.to).filter(isFolder)
+        try #require(files.count == 1 && folders.count == 1)
+        try trash.remove(folders[0])
+        let before = content()
+        await expectRestoreFails(trashed)
+        #expect(content() == before)
+        #expect(OwnTrash.exists(files[0]))
+    }
+
+    @Test("T07-21 The Attachments stay in the folder when an Agent removed the Task file")
+    func trashOfAMissingFileWithAttachments() async throws {
+        attach()
+        try await expectMissingFileChangesNothing()
+    }
+
+    @Test("T07-22 Names with a different letter case go to the Trash and come back the same", arguments: [
+        ("MD", "attachments", false), ("md", "Attachments", false), ("md", "attachments", true),
+        ("Md", "ATTACHMENTS", true),
+    ])
+    func trashKeepsTheLetterCase(suffix: String, parent: String, isUppercase: Bool) async throws {
+        let text = board.read(file)
+        try remove(file)
+        try remove("home/attachments")
+        board.write("home/\(id).\(suffix)", text)
+        board.write("home/\(parent)/\(isUppercase ? id.uppercased() : id)/x.png", "x")
+        let before = content()
+        let snapshot = try await disk.load()
+        try #require(snapshot.tasks[key] != nil)
+        try #require(snapshot.attachments[key]?.count == 1)
+        let trashed = try await moveToTrash(key)
+        #expect(content() == before.filter { !$0.key.lowercased().contains(id) })
+        try await disk.restore(trashed)
+        #expect(content() == before)
+        #expect(try await disk.load() == snapshot)
+    }
+
+    private func remove(_ path: String) throws {
+        try FileManager.default.removeItem(at: board.root.appending(path: path))
+    }
+
+    private func isFolder(_ url: URL) -> Bool {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+        return attributes?[.type] as? FileAttributeType == .typeDirectory
+    }
+
+    private func expectTrashFails(locked: String) async throws {
+        let snapshot = try await disk.load()
+        board.setPermissions(0o555, of: locked)
+        defer { board.setPermissions(0o755, of: locked) }
+        let before = content()
+        let error = await #expect(throws: (any Error).self) { try await moveToTrash(key) }
+        expectReadable(error)
+        #expect(content() == before)
+        #expect(try await disk.load() == snapshot)
+    }
+
+    private func expectMissingFileChangesNothing() async throws {
+        try remove(file)
         let before = content()
         do {
             let trashed = try await moveToTrash(key)
@@ -182,20 +284,5 @@ private struct Content: Equatable {
         }
         #expect(content() == before)
         #expect(try await disk.load().tasks[key] == nil)
-    }
-
-    @Test("T07-10 When the Trash does not take the Task, an error shows and all files stay", arguments: [
-        ("home", false), ("home", true), ("home/attachments", true),
-    ])
-    func trashIsNotAvailable(locked: String, hasAttachments: Bool) async throws {
-        if hasAttachments { attach() }
-        let snapshot = try await disk.load()
-        board.setPermissions(0o555, of: locked)
-        defer { board.setPermissions(0o755, of: locked) }
-        let before = content()
-        let error = await #expect(throws: (any Error).self) { try await moveToTrash(key) }
-        expectReadable(error)
-        #expect(content() == before)
-        #expect(try await disk.load() == snapshot)
     }
 }
