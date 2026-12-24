@@ -15,14 +15,19 @@ public actor BoardDisk {
     public let root: URL
 
     private let newID: @Sendable (Set<String>) -> String
+    let moveToTrash: @Sendable (URL) throws -> URL
 
     public init(root: URL) {
         self.init(root: root, newID: BoardTask.newID(avoiding:))
     }
 
-    init(root: URL, newID: @escaping @Sendable (Set<String>) -> String) {
+    init(
+        root: URL, newID: @escaping @Sendable (Set<String>) -> String = BoardTask.newID(avoiding:),
+        moveToTrash: @escaping @Sendable (URL) throws -> URL = BoardDisk.moveToSystemTrash
+    ) {
         self.root = root
         self.newID = newID
+        self.moveToTrash = moveToTrash
     }
 
     public func load() throws -> BoardSnapshot {

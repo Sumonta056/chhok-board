@@ -15,7 +15,7 @@ extension BoardModel {
     }
 
     public func edit(_ key: TaskKey, _ change: (inout BoardTask) -> Void) {
-        guard let old = tasks[key] else { return }
+        guard !trashing.contains(key), let old = tasks[key] else { return }
         var task = old
         change(&task)
         guard task != old else { return }

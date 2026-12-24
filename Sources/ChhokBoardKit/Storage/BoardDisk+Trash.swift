@@ -10,10 +10,7 @@ extension BoardDisk {
         var moved: [(from: URL, to: URL)] = []
         do {
             for url in try files(of: key) {
-                var result: NSURL?
-                try FileManager.default.trashItem(at: url, resultingItemURL: &result)
-                guard let result else { throw TrashError.unknownPlace(url.lastPathComponent) }
-                moved.append((from: url, to: result as URL))
+                moved.append((from: url, to: try moveToTrash(url)))
             }
         } catch {
             for item in moved.reversed() {
@@ -52,6 +49,17 @@ extension BoardDisk {
             if let newFolder { rmdir(newFolder.path) }
             throw error
         }
+    }
+
+    func isInTrash(_ trashed: TrashedTask) -> Bool {
+        trashed.moved.first.map { !isMissing($0.to) } ?? false
+    }
+
+    static func moveToSystemTrash(_ url: URL) throws -> URL {
+        var result: NSURL?
+        try FileManager.default.trashItem(at: url, resultingItemURL: &result)
+        guard let result else { throw TrashError.unknownPlace(url.lastPathComponent) }
+        return result as URL
     }
 
     private func files(of key: TaskKey) throws -> [URL] {

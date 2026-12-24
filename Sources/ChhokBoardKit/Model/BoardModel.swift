@@ -37,6 +37,7 @@ public final class BoardModel {
 
     let disk: BoardDisk
     let saveDelay: Duration
+    var trashing: Set<TaskKey> = []
     var drafts: [TaskKey: TaskDraft] = [:]
     var saveErrors: [TaskKey: String] = [:]
     var saveCount = 0
