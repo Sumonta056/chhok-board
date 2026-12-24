@@ -163,6 +163,12 @@ private let unreadableProjectText = "The file of the task is back, but the Proje
         try #require(wasBusy, "The Trash got no item")
     }
 
+    private func wait(until isTrue: () -> Bool) async throws {
+        let end = ContinuousClock.now + .seconds(20)
+        while !isTrue(), .now < end { try await Task.sleep(for: .milliseconds(5)) }
+        try #require(isTrue())
+    }
+
     private func expectUndoFailed(_ model: BoardModel) {
         #expect(model.notice?.text == failedUndoText)
         #expect(model.tasks[key]?.title != "Task t1")
@@ -653,6 +659,7 @@ private let unreadableProjectText = "The file of the task is back, but the Proje
             await letOthersRun()
             #expect(!isFinished)
         }
+        try await wait { isFinished }
         #expect(await finish?.value == (isRefused ? [] : ["t1.md", "t1"]))
         #expect(board.names(in: "home").contains("t1.md") == isRefused)
         #expect(board.names(in: "home/attachments") == (isRefused ? ["t1"] : []))
@@ -753,5 +760,53 @@ private let unreadableProjectText = "The file of the task is back, but the Proje
         try #require(model.tasks[key]?.title == "New")
         #expect(model.attachments[key] == nil)
         #expect(model.conflicts[key] == nil)
+    }
+
+    @Test("T07-31 The app has unfinished work until Undo has brought back all items, or has failed",
+          arguments: [false, true])
+    func finishWorkWaitsForUndo(hasNewFile: Bool) async throws {
+        let model = try await started(hasAttachments: true)
+        let undo = try await moveToTrash(key, in: model)
+        model.notice = nil
+        #expect(!model.hasUnfinishedWork)
+        if hasNewFile { board.write(path, "---\ntitle: New\nstatus: To Do\n---\n") }
+        var isFinished = false
+        var running: Task<Void, Never>?
+        var finish: Task<[String], Never>?
+        try await whileTrashIsBusy(with: { [disk = trash.disk, third] in _ = try? await disk.trash(third) }) {
+            running = Task { await undo() }
+            await letOthersRun()
+            #expect(model.hasUnfinishedWork)
+            #expect(!model.hasUnsavedEdits)
+            finish = Task {
+                await model.finishWork()
+                isFinished = true
+                #expect(!model.hasUnfinishedWork)
+                return board.names(in: "home/attachments")
+            }
+            await letOthersRun()
+            #expect(!isFinished)
+        }
+        try await wait { isFinished }
+        #expect(await finish?.value == (hasNewFile ? [] : ["t1"]))
+        await running?.value
+        #expect(!model.hasUnfinishedWork)
+        #expect(model.notice?.text == (hasNewFile ? failedUndoText : nil))
+        #expect((board.read(path) == original) == !hasNewFile)
+        let left = trash.items.map(\.lastPathComponent)
+        #expect(left.sorted() == (hasNewFile ? ["t1", "t1.md", "t3.md"] : ["t3.md"]))
+    }
+
+    @Test("T07-32 After a failed move back the open Task closes, a different open Task stays, and the message stays",
+          arguments: [false, true])
+    func failedMoveBackClosesTheTask(isAnotherOpen: Bool) async throws {
+        let model = try await started(hasAttachments: true)
+        if isAnotherOpen { model.openTask = second }
+        trash.refuse(.folders) { [board] in board.setPermissions(0o500, of: "home") }
+        defer { board.setPermissions(0o755, of: "home") }
+        await model.trash(key)
+        #expect(model.tasks[key] == nil)
+        #expect(model.openTask == (isAnotherOpen ? second : nil))
+        #expect(model.notice?.text.contains("“t1.md” is in the Trash.") == true)
     }
 }
