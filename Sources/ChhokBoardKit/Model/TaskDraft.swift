@@ -38,7 +38,7 @@ struct TaskDraft: Sendable {
         }
         if mine.status == old {
             mine.status = new
-            oldNamesOfMine.insert(old)
+            if isFileChanged { oldNamesOfMine = [] } else { oldNamesOfMine.insert(old) }
         }
     }
 
