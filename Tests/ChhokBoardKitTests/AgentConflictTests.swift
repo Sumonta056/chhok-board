@@ -58,6 +58,12 @@ private let agentStatuses = ["In Progress", "Review"]
         try await #require(work).value
     }
 
+    private func expectTitleIsSaved(status: String) {
+        let file = board.read("home/t1.md")
+        #expect(file.contains("title: Mine\nstatus: \(status)\n"))
+        #expect(file.contains("Text of the Agent"))
+    }
+
     private func expectConflict(_ model: BoardModel, theirs: String) throws {
         let conflict = try #require(model.conflicts[key])
         #expect(conflict.fields == [.status])
@@ -96,6 +102,69 @@ private let agentStatuses = ["In Progress", "Review"]
 
         #expect(board.read("home/t1.md") == text(status))
         try expectConflict(model, theirs: status)
+    }
+
+    @Test("T09-63 A move after the remove is a conflict when the Agent selected the target in a broken file")
+    func personMovesAfterTheRemove() async throws {
+        let model = try await modelWithReview()
+        board.write("home/t1.md", text("In Progress", extra: "<<<<<<< HEAD\n"))
+        model.edit(key) { $0.title = "Mine" }
+        try await removeWithTarget.run(model)
+        model.setStatus("Done", for: key)
+        board.write("home/t1.md", text("In Progress"))
+        await model.flush()
+
+        expectTitleIsSaved(status: "In Progress")
+        try expectConflict(model, theirs: "In Progress")
+    }
+
+    @Test("T09-63 A move after the remove is a conflict when the Agent selected the target in a correct file and the person edited the title during the remove",
+          arguments: removes)
+    fileprivate func personMovesAfterAnEditDuringTheRemove(_ remove: Change) async throws {
+        let held = HeldDisk(board)
+        let model = try await modelWithReview(held.disk)
+        await moveTheOthers(model)
+        board.write("home/t1.md", text("In Progress"))
+        try await run(remove, on: model, held) { model.edit(key) { $0.title = "Mine" } }
+        try #require(model.hasUnsavedEdits)
+        model.setStatus("Done", for: key)
+        await model.flush()
+
+        expectTitleIsSaved(status: "In Progress")
+        try expectConflict(model, theirs: "In Progress")
+    }
+
+    @Test("T09-55 T09-63 A move after the remove is saved with no conflict when the repair has the removed Status")
+    func moveAfterTheRemoveIsSaved() async throws {
+        let model = try await modelWithReview()
+        board.write("home/t1.md", text("To Do", extra: "<<<<<<< HEAD\n"))
+        model.edit(key) { $0.title = "Mine" }
+        try await removeWithTarget.run(model)
+        model.setStatus("Done", for: key)
+        board.write("home/t1.md", text("To Do"))
+        await model.flush()
+
+        expectTitleIsSaved(status: "Done")
+        #expect(model.tasks[key]?.status == "Done")
+        #expect(model.conflicts.isEmpty)
+        #expect(!model.hasUnsavedEdits)
+    }
+
+    @Test("T09-64 The name of a removed Status that a new Status has now is a conflict with a move of the person",
+          arguments: removes)
+    fileprivate func newStatusHasTheNameOfTheRemoved(_ remove: Change) async throws {
+        let model = try await modelWithReview()
+        await moveTheOthers(model)
+        board.write("home/t1.md", text("To Do", extra: "<<<<<<< HEAD\n"))
+        model.setStatus("Done", for: key)
+        try await remove.run(model)
+        try await model.editProject("home") { try $0.addStatus("To Do") }
+        board.write("home/t1.md", text("To Do"))
+        await model.flush()
+
+        #expect(board.read("home/t1.md") == text("To Do"))
+        try expectConflict(model, theirs: "To Do")
+        #expect(!model.hasUnknownStatus(key))
     }
 
     @Test("T09-62 After the app wrote the new Status in a file, a different Status or the old name from an Agent is a conflict with a move of the person",
