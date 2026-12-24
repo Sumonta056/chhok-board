@@ -5,6 +5,7 @@ extension BoardModel {
         do {
             let order = firstOrder(in: status, of: project)
             let task = try await disk.createTask(titled: title, status: status, order: order, in: project)
+            saveCount += 1
             let key = TaskKey(project: project, id: task.id)
             tasks[key] = task
             let isShown = page == .all || page == .project(project)

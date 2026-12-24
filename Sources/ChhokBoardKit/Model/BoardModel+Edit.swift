@@ -129,6 +129,7 @@ extension BoardModel {
         } else {
             drafts[key] = nil
             tasks[key] = outcome.isRemoved ? nil : outcome.task
+            if outcome.isRemoved, openTask == key { closeRemovedTask() }
             if let conflict = outcome.conflict {
                 conflicts[key] = conflicts[key].map(conflict.adding) ?? conflict
             }

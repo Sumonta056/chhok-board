@@ -43,21 +43,28 @@ public final class BoardModel {
     private var hasOpenedPage = false
     var saveTimer: Task<Void, Never>?
     var lastFlush: Task<Void, Never>?
+    let changes: @Sendable (URL) -> AsyncStream<Void>
+    var watch: Task<Void, Never>?
+    var runningReload: Task<Void, Never>?
+    var needsReload = false
 
-    public init(disk: BoardDisk, saveDelay: Duration = .milliseconds(500)) {
-        self.disk = disk
-        self.saveDelay = saveDelay
+    public convenience init(disk: BoardDisk, saveDelay: Duration = .milliseconds(500)) {
+        self.init(disk: disk, saveDelay: saveDelay, changes: FolderWatcher.changes(in:))
     }
 
+    init(disk: BoardDisk, saveDelay: Duration, changes: @escaping @Sendable (URL) -> AsyncStream<Void>) {
+        self.disk = disk
+        self.saveDelay = saveDelay
+        self.changes = changes
+    }
+
+    isolated deinit { watch?.cancel() }
+
     public func start() async {
+        await watchFolder()
         await reload()
         if loadError == nil, !hasOpenedPage { page = firstPage }
         isStarted = true
-    }
-
-    public func reload() async {
-        guard await load(), case .project(let id) = page, project(id) == nil else { return }
-        page = firstPage
     }
 
     public func columns(of project: String) -> [Column] {
@@ -81,7 +88,7 @@ public final class BoardModel {
         return project.status(named: task.status) == nil
     }
 
-    private var firstPage: Page {
+    var firstPage: Page {
         projects.first.map { .project($0.id) } ?? .all
     }
 
@@ -96,7 +103,7 @@ public final class BoardModel {
         projects.first { $0.id == id }
     }
 
-    private func load() async -> Bool {
+    func load() async -> Bool {
         do {
             let snapshot = try await loadAfterSaves()
             projects = snapshot.projects

@@ -1,0 +1,57 @@
+import Foundation
+
+extension BoardModel {
+    public func reload() async {
+        needsReload = true
+        if runningReload == nil {
+            runningReload = Task { await reloadUntilCurrent() }
+        }
+        await runningReload?.value
+    }
+
+    func watchFolder() async {
+        let isReady = (try? await disk.prepareRoot()) != nil
+        guard isReady || watch == nil else { return }
+        watch?.cancel()
+        let changes = changes(disk.root)
+        watch = Task { [weak self] in
+            for await _ in changes { await self?.reload() }
+        }
+    }
+
+    func closeRemovedTask() {
+        openTask = nil
+        notice = Notice(id: UUID(), text: "The file of this task was removed", undo: nil)
+    }
+
+    private func reloadUntilCurrent() async {
+        while needsReload {
+            needsReload = false
+            if await load() { leaveRemovedFiles() }
+        }
+        runningReload = nil
+    }
+
+    private func leaveRemovedFiles() {
+        if let openTask, isRemoved(openTask) { closeRemovedTask() }
+        guard case .project(let id) = page, isRemoved(id) else { return }
+        if openTask?.project == id { closeRemovedTask() }
+        page = firstPage
+    }
+
+    private func isRemoved(_ key: TaskKey) -> Bool {
+        tasks[key] == nil && !hasProblem(at: "\(key.project)/\(key.id).md") && !isBroken(key.project)
+    }
+
+    private func isRemoved(_ project: String) -> Bool {
+        self.project(project) == nil && !isBroken(project)
+    }
+
+    private func isBroken(_ project: String) -> Bool {
+        hasProblem(at: project) || hasProblem(at: "\(project)/project.md")
+    }
+
+    private func hasProblem(at path: String) -> Bool {
+        problems.contains { $0.path.lowercased() == path.lowercased() }
+    }
+}
