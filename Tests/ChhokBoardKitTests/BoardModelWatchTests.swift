@@ -71,6 +71,51 @@ import Testing
         #expect(model.page == .project("work"))
     }
 
+    @Test(
+        "T05-46 Changes show live after a symbolic link comes back in the place of the Central Folder",
+        arguments: [true, false]
+    )
+    func centralFolderComesBackAsALink(_ changesAtOnce: Bool) async throws {
+        let watches = WatchCounter(FolderWatcher.changes(in:))
+        let model = try await makeModel(board, changes: watches.changes)
+        try await Task.sleep(for: .seconds(1))
+        let real = elsewhere.root.appending(path: "real")
+        try FileManager.default.moveItem(at: board.root, to: real)
+        try #require(try await waits { model.loadError != nil })
+        try FileManager.default.createSymbolicLink(at: board.root, withDestinationURL: real)
+        try #require(try await waits { model.loadError == nil })
+        if !changesAtOnce { try await Task.sleep(for: .seconds(1)) }
+
+        for number in 1...2 {
+            elsewhere.write("real/home/t1.md", "---\ntitle: Real \(number)\nstatus: To Do\n---\n")
+            #expect(try await waits { model.tasks[key]?.title == "Real \(number)" }, "The real path is not live")
+            writeTask("t1", title: "Link \(number)")
+            #expect(try await waits { model.tasks[key]?.title == "Link \(number)" }, "The link path is not live")
+        }
+        #expect(model.loadError == nil)
+        #expect(try await waits { watches.active == 1 })
+    }
+
+    @Test("T05-46 A Central Folder that comes back at the same path keeps its live changes and has one watch")
+    func centralFolderComesBackTwice() async throws {
+        let watches = WatchCounter(FolderWatcher.changes(in:))
+        let model = try await makeModel(board, changes: watches.changes)
+        try await Task.sleep(for: .seconds(1))
+        let away = elsewhere.root.appending(path: "away")
+        for number in 1...2 {
+            try FileManager.default.moveItem(at: board.root, to: away)
+            try #require(try await waits { model.loadError != nil })
+            try FileManager.default.moveItem(at: away, to: board.root)
+            try #require(try await waits { model.loadError == nil })
+            writeTask("t1", title: "First \(number)")
+            #expect(try await waits { model.tasks[key]?.title == "First \(number)" })
+            try await Task.sleep(for: .milliseconds(500))
+            writeTask("t1", title: "Second \(number)")
+            #expect(try await waits { model.tasks[key]?.title == "Second \(number)" })
+            #expect(try await waits { watches.active == 1 })
+        }
+    }
+
     @Test("T05-06 A change that arrives during a reload shows after a second reload")
     func reloadsAgainAfterAChangeDuringAReload() async throws {
         let (changes, reports) = AsyncStream<Void>.makeStream()
@@ -807,6 +852,43 @@ import Testing
         #expect(model.filter == BoardFilter(search: "a"))
     }
 
+    @Test("T05-49 The Tag filter stays while the broken file has the Tag with a different letter case")
+    func tagFilterWithADifferentLetterCase() async throws {
+        let model = try await modelWithTag(broken: nil)
+        writeTask("t2", title: "Second", more: "tags: [Bug]\n")
+        await model.reload()
+        model.filter.tag = "Bug"
+        board.write("home/t1.md", "---\ntitle: Hal")
+        await model.reload()
+        writeTask("t2", title: "Second")
+        for _ in 1...2 {
+            await model.reload()
+            #expect(model.filter == BoardFilter(search: "a", tag: "Bug"))
+        }
+        #expect(model.problems.map(\.path) == ["home/t1.md"])
+
+        writeTask("t1", title: "Without a tag")
+        await model.reload()
+        #expect(model.filter == BoardFilter(search: "a"))
+    }
+
+    @Test("T05-49 The Tag filter goes when the person removes the last Tag while project.md of the page is broken")
+    func tagFilterAfterTheLastTagIsRemoved() async throws {
+        let model = try await modelWithTag(broken: nil)
+        model.page = .project("home")
+        board.write("home/project.md", "---\nname: Ho")
+        await model.reload()
+        #expect(model.filter == BoardFilter(search: "a", tag: "bug"))
+
+        model.setTags("", for: key)
+        await model.flush()
+        #expect(!model.hasUnsavedEdits)
+        #expect(model.filter == BoardFilter(search: "a"))
+        await model.reload()
+        #expect(model.problems.map(\.path) == ["home/project.md"])
+        #expect(model.filter == BoardFilter(search: "a"))
+    }
+
     private func modelWithTag(broken: String?) async throws -> BoardModel {
         let model = try await makeModel(board)
         model.page = .all
@@ -894,13 +976,25 @@ private final class DiskSteps: Sendable {
 
 private final class WatchCounter: Sendable {
     private let count = Mutex(0)
+    private let source: @Sendable (URL) -> AsyncStream<Void>
+
+    init(_ source: @escaping @Sendable (URL) -> AsyncStream<Void> = { _ in AsyncStream.makeStream().stream }) {
+        self.source = source
+    }
 
     var active: Int { count.withLock { $0 } }
 
     @Sendable func changes(in root: URL) -> AsyncStream<Void> {
-        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        let changes = source(root)
+        let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
         count.withLock { $0 += 1 }
-        continuation.onTermination = { [self] _ in count.withLock { $0 -= 1 } }
+        let reader = Task {
+            for await change in changes { continuation.yield(change) }
+        }
+        continuation.onTermination = { [self] _ in
+            reader.cancel()
+            count.withLock { $0 -= 1 }
+        }
         return stream
     }
 }
