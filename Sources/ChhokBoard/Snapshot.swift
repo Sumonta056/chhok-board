@@ -28,6 +28,7 @@ enum Snapshot {
             await model.start()
             arrange(model, for: name)
             state.showsNewProject = name == "new-project"
+            let showsList = name.hasPrefix("problem-list")
             if name == "quick-add" {
                 state.startQuickAdd(in: model)
                 try await Task.sleep(for: .milliseconds(500))
@@ -35,8 +36,10 @@ enum Snapshot {
             }
             for appearance in [Appearance.light, .dark] {
                 NSApp.appearance = appearance.value
+                state.showsProblems = showsList
                 let data = try await settledImage(of: window)
                 if state.showsNewProject, window.attachedSheet == nil { throw Failure(description: "no sheet") }
+                if showsList, window.childWindows?.isEmpty != false { throw Failure(description: "no list") }
                 try data.write(to: folder.appending(path: "\(name)-\(appearance.rawValue).png"))
             }
             exit(0)
@@ -104,7 +107,7 @@ enum Snapshot {
     }
 
     private static func image(of window: NSWindow) -> NSBitmapImageRep? {
-        guard let sheet = window.attachedSheet else { return picture(of: window) }
+        guard let sheet = window.attachedSheet ?? window.childWindows?.first else { return picture(of: window) }
         guard let back = picture(of: window)?.cgImage, let front = picture(of: sheet)?.cgImage,
               let context = CGContext(
                   data: nil, width: back.width, height: back.height, bitsPerComponent: 8, bytesPerRow: 0,

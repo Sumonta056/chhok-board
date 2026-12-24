@@ -13,7 +13,7 @@ struct PropertyGrid: View {
             GridRow {
                 FieldLabel("Status", width: 96)
                 ChoiceMenu(
-                    name: "Status", value: status == nil ? "Unknown status: \(task.status)" : task.status,
+                    name: "Status", value: model.hasUnknownStatus(key) ? "Unknown status: \(task.status)" : task.status,
                     options: model.project(key.project)?.statuses.map(\.name) ?? [], selection: statusName,
                     ink: status?.color.ink ?? .accentInk, fill: status?.color.tint ?? .field
                 ) { $0 }
