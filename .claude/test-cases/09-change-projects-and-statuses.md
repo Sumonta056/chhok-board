@@ -22,3 +22,14 @@ Ticket: [09-change-projects-and-statuses](../../docs/tickets/09-change-projects-
 | T09-16 | manual | Select an icon by keyboard | Arrow keys and Return work |
 | T09-17 | manual | The Linked Repository folder no longer exists | The sheet shows it, and the person can select a new one |
 | T09-18 | manual | Remove a Status with three Tasks | The question has the correct number |
+| T09-19 | auto | Save or rename without a change | No file is written |
+| T09-20 | auto | Rename or remove a Status that the Project does not have | No file changes |
+| T09-21 | auto | Remove stops at a read-only Task, then remove again | The Status stays until all Tasks have moved, then the work is complete |
+| T09-22 | auto | Remove a Status while one Task file is broken | The other Tasks move, and the problem stays visible |
+| T09-23 | auto | Status change while `project.md` is broken | An error, and no file changes |
+| T09-24 | auto | Change in a Project folder that does not exist | An error, and no folder is made |
+| T09-25 | auto | Rename while `project.md` is read-only, then rename again after the repair | An error first, then all files are correct |
+| T09-26 | auto | Select a new Linked Repository in the home folder | The file has the short form with `~`, the same as for a new Project |
+| T09-27 | auto | Reorder so that a different Status is first, with a Task that has no `status` key | The Task file does not change, and the Task shows in the new first Status |
+| T09-28 | auto | Agent changes `project.md` before the person saves a change to a different field | Both changes are in the file |
+| T09-29 | auto | Each Status error as text | One clear sentence for each error |
