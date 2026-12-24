@@ -71,7 +71,7 @@ private final class Panel {
     func editor() async throws -> NSTextView {
         let editor = try #require(editors.first)
         try #require(window.makeFirstResponder(editor))
-        await settle()
+        await draws()
         return editor
     }
 
@@ -88,6 +88,15 @@ private final class Panel {
         try #require(window.makeFirstResponder(view))
     }
 
+    func write(file: String) throws {
+        try Data(file.utf8).write(to: root.appending(path: "home/t1.md"), options: .atomic)
+    }
+
+    func file() throws -> (content: Data, changed: Date?) {
+        let path = root.appending(path: "home/t1.md").path
+        return (try Data(contentsOf: URL(filePath: path)), try FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date)
+    }
+
     func writeOther() throws {
         try Data("---\ntitle: Other\nstatus: To Do\norder: 2000\n---\n\nOther text\n".utf8)
             .write(to: root.appending(path: "home/t2.md"), options: .atomic)
@@ -101,18 +110,30 @@ private final class Panel {
 
     private func fieldEditor(_ start: String) async throws -> NSTextView {
         try moveFocus(to: field(start))
-        await settle()
+        await draws()
         return try #require(window.firstResponder as? NSTextView)
     }
 
     func select(_ word: String, in editor: NSTextView) async {
         editor.setSelectedRange(NSString(string: editor.string).range(of: word))
-        await settle()
+        await draws()
     }
 
     func putCursor(after word: String, in editor: NSTextView) async {
         editor.setSelectedRange(NSRange(location: NSMaxRange(NSString(string: editor.string).range(of: word)), length: 0))
-        await settle()
+        await draws()
+    }
+
+    func draws() async {
+        for _ in 0..<3 {
+            await withCheckedContinuation { isIdle in
+                let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, false, .max) { _, _ in
+                    isIdle.resume()
+                }
+                CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+                CFRunLoopWakeUp(CFRunLoopGetMain())
+            }
+        }
     }
 
     func settle() async {
@@ -183,7 +204,7 @@ private extension NSTextView {
         let editor = try await panel.editor()
         await panel.select("brown", in: editor)
         editor.startLetter("ক")
-        await panel.settle()
+        await panel.draws()
         try panel.write(change.text, tags: change.tags)
         await panel.model.reload()
         await panel.settle()
@@ -201,7 +222,7 @@ private extension NSTextView {
         let editor = try await panel.editor()
         await panel.select("brown", in: editor)
         editor.startLetter("ক")
-        await panel.settle()
+        await panel.draws()
         if let change {
             try panel.write(change.text, tags: change.tags)
             await panel.model.reload()
@@ -232,7 +253,7 @@ private extension NSTextView {
         let editor = try await panel.editor()
         await panel.putCursor(after: "brown", in: editor)
         editor.type("s")
-        await panel.settle()
+        await panel.draws()
         await panel.model.flush()
         try #require(panel.window.makeFirstResponder(nil))
         await panel.settle()
@@ -251,11 +272,11 @@ private extension NSTextView {
         let editor = try await panel.editor()
         await panel.putCursor(after: "brown", in: editor)
         editor.type("s")
-        await panel.settle()
+        await panel.draws()
         let tags = try await panel.tagsEditor()
         await panel.putCursor(after: "Design", in: tags)
         tags.type(" ")
-        await panel.settle()
+        await panel.draws()
         _ = try await panel.editor()
         let undo = try #require(editor.undoManager)
         try #require(undo.canUndo, "Leaving the Tags clears the Undo of the Description")
@@ -264,7 +285,7 @@ private extension NSTextView {
         #expect(panel.model.tasks[key]?.tags == ["Bug", "Design"])
     }
 
-    private nonisolated enum Field: String, CustomTestStringConvertible {
+    private nonisolated enum Field: String, CaseIterable, CustomTestStringConvertible {
         case title, tags, description
 
         var testDescription: String { rawValue }
@@ -300,7 +321,7 @@ private extension NSTextView {
             }
         }
         try move(to: fields.from)
-        await panel.settle()
+        await panel.draws()
         if moment == .changeFirst { change("Agent") }
         try move(to: fields.to)
         if moment != .changeFirst { change("Agent") }
@@ -334,15 +355,15 @@ private extension NSTextView {
         let editor = try await panel.editor()
         await panel.putCursor(after: "First", in: editor)
         editor.type(" a\r\nb\r\nc")
-        await panel.settle()
+        await panel.draws()
         await panel.putCursor(after: "jumps", in: editor)
         editor.type("s")
-        await panel.settle()
+        await panel.draws()
         let typed = "First a\nb\nc line\n\nThe quick brown fox jumpss\n\nLast line\n"
         try #require(panel.model.tasks[key]?.description == typed)
         if leavesTheField {
             try panel.moveFocus(to: panel.field("Alpha"))
-            await panel.settle()
+            await panel.draws()
             _ = try await panel.editor()
         }
         let undo = try #require(editor.undoManager)
@@ -359,12 +380,12 @@ private extension NSTextView {
         let editor = try await panel.editor()
         await panel.putCursor(after: "First", in: editor)
         editor.type(" a\r\nb\r\nc")
-        await panel.settle()
+        await panel.draws()
         await panel.putCursor(after: "jumps", in: editor)
         editor.type("s")
-        await panel.settle()
+        await panel.draws()
         try panel.moveFocus(to: panel.field("Alpha"))
-        await panel.settle()
+        await panel.draws()
         _ = try await panel.editor()
         let undo = try #require(editor.undoManager)
         for _ in 0..<5 where undo.canUndo { undo.undo() }
@@ -382,7 +403,7 @@ private extension NSTextView {
         let editor = try await panel.editor()
         await panel.putCursor(after: "brown", in: editor)
         editor.type("s")
-        await panel.settle()
+        await panel.draws()
         _ = try await panel.titleEditor()
         let undo = try #require(editor.undoManager)
         try #require(undo.canUndo)
@@ -391,17 +412,44 @@ private extension NSTextView {
         #expect(panel.model.tasks[key]?.title == "Alpha beta")
     }
 
-    @Test("T05-60 An unfinished letter is saved in its own task when another task opens or the panel closes", arguments: [Field.title, .description], [other, nil])
-    private func letterStaysInItsTask(_ field: Field, _ next: TaskKey?) async throws {
+    @Test(
+        "T05-60 An unfinished letter is saved in its own task when another task opens or the panel closes",
+        arguments: [(Field.title, false), (.title, true), (.description, false), (.description, true)], [other, nil]
+    )
+    private func letterStaysInItsTask(_ letter: (field: Field, afterAnAgent: Bool), _ next: TaskKey?) async throws {
+        try await leaveTask(to: next, withLetterIn: letter.field, afterAnAgent: letter.afterAnAgent)
+    }
+
+    @Test(
+        "T05-61 An unfinished letter in the Tags is saved in its own task when another task opens or the panel closes",
+        arguments: [false, true], [other, nil]
+    )
+    func tagLetterStaysInItsTask(_ afterAnAgent: Bool, _ next: TaskKey?) async throws {
+        try await leaveTask(to: next, withLetterIn: .tags, afterAnAgent: afterAnAgent)
+    }
+
+    private func leaveTask(to next: TaskKey?, withLetterIn field: Field, afterAnAgent: Bool) async throws {
         let panel = try await Panel(showsBoard: true)
         defer { panel.close() }
         try panel.writeOther()
         await panel.model.reload()
         let before = try #require(panel.model.tasks[other])
-        let editor = field == .title ? try await panel.titleEditor() : try await panel.editor()
-        await panel.putCursor(after: field == .title ? "Alpha" : "brown", in: editor)
+        let (editor, word) = switch field {
+        case .title: (try await panel.titleEditor(), "Alpha")
+        case .tags: (try await panel.tagsEditor(), "Design")
+        case .description: (try await panel.editor(), "brown")
+        }
+        await panel.putCursor(after: word, in: editor)
         editor.startLetter("কি")
-        await panel.settle()
+        await panel.draws()
+        var task = try #require(panel.model.tasks[key])
+        if afterAnAgent {
+            try panel.write(start + "Agent line\n", title: "Alpha beta by Agent", tags: "Agent, Bug, Design")
+            await panel.model.reload()
+            await panel.draws()
+            task = try #require(panel.model.tasks[key])
+            try #require(task.title == "Alpha beta by Agent")
+        }
         try #require(editor.hasMarkedText())
 
         panel.model.openTask = next
@@ -409,9 +457,57 @@ private extension NSTextView {
         #expect(panel.descriptionEditor?.string == next.map { _ in "Other text\n" }, "The panel is not correct")
         #expect(panel.model.openTask == next)
         let saved = try await panel.savedTasks()
-        #expect(saved[key]?.title == (field == .title ? "Alphaকি beta" : "Alpha beta"))
-        #expect(saved[key]?.description == (field == .title ? start : start.replacing("brown", with: "brownকি")))
+        #expect(saved[key]?.title == (field == .title ? task.title.replacing(word, with: word + "কি") : task.title))
+        #expect(saved[key]?.tags == (field == .tags ? task.tags.map { $0 == word ? word + "কি" : $0 } : task.tags))
+        #expect(saved[key]?.description == (field == .description ? task.description.replacing(word, with: word + "কি") : task.description))
         #expect(saved[other] == before, "The other task has a change")
         #expect(panel.model.conflicts.isEmpty)
+    }
+
+    @Test("T05-61 An unfinished letter in the Description is saved when the person goes to another field", arguments: [Field.title, .tags], [false, true])
+    private func letterStaysWhenTheFocusMoves(to field: Field, afterAnAgent: Bool) async throws {
+        let panel = try await Panel()
+        defer { panel.close() }
+        let editor = try await panel.editor()
+        await panel.putCursor(after: "brown", in: editor)
+        editor.startLetter("কি")
+        await panel.draws()
+        let text = afterAnAgent ? start + "Agent line\n" : start
+        if afterAnAgent {
+            try panel.write(text)
+            await panel.model.reload()
+            await panel.draws()
+        }
+        try #require(editor.hasMarkedText())
+        try panel.moveFocus(to: panel.field(field == .title ? "Alpha" : "Bug"))
+        try await panel.expect(text.replacing("brown", with: "brownকি"), in: editor)
+        #expect(panel.model.tasks[key]?.title == "Alpha beta")
+        #expect(panel.model.tasks[key]?.tags == ["Bug", "Design"])
+    }
+
+    @Test("T05-61 A task that the person only looks at is not written when the panel closes", arguments: [nil] + Field.allCases, [other, nil])
+    private func onlyLooking(at field: Field?, _ next: TaskKey?) async throws {
+        let panel = try await Panel(showsBoard: true)
+        defer { panel.close() }
+        try panel.writeOther()
+        try panel.write(file: "---\ntags: [Bug, bug]\ntitle: \"Alpha  beta \"\nstatus: To Do\n---\nFirst\r\n\r\nLast  ")
+        await panel.model.reload()
+        await panel.draws()
+        let before = try panel.file()
+        let tasks = panel.model.tasks
+        switch field {
+        case .title: _ = try await panel.titleEditor()
+        case .tags: _ = try await panel.tagsEditor()
+        case .description: _ = try await panel.editor()
+        case nil: break
+        }
+        panel.model.openTask = next
+        await panel.settle()
+        #expect(!panel.model.hasUnsavedEdits, "The app has a change that the person did not make")
+        #expect(panel.model.tasks == tasks)
+        await panel.model.flush()
+        let after = try panel.file()
+        #expect(after.content == before.content)
+        #expect(after.changed == before.changed, "The app writes the file again")
     }
 }
