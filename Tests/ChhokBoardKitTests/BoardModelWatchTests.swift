@@ -397,6 +397,39 @@ import Testing
         #expect(try await waits { released == nil && watches.active == 0 })
     }
 
+    @Test(
+        "T05-35 The page and the open Task are open again after project.md is half-written for a moment",
+        arguments: [false, true]
+    )
+    func halfWrittenProjectFile(_ hasEdit: Bool) async throws {
+        board.write("work/project.md", "---\nname: Work\n---\n")
+        let model = try await watchedModel()
+        model.page = .project("home")
+        model.openTask = key
+        if hasEdit { model.setTitle("My title", for: key) }
+        let title = hasEdit ? "My title" : "Task t1"
+
+        board.write("home/project.md", "---\nname: Ho")
+        #expect(try await waits { model.problems.map(\.path) == ["home/project.md"] })
+        #expect(model.notice == nil)
+
+        board.write("home/project.md", "---\nname: Home\nicon: server\n---\n")
+        #expect(try await waits {
+            model.projects.first { $0.id == "home" }?.icon == "server" && model.openTask == key
+        })
+        #expect(model.problems.isEmpty)
+        #expect(model.page == .project("home"))
+        #expect(model.openTask == key)
+        #expect(model.tasks[key]?.title == title)
+        #expect(model.notice == nil)
+        #expect(model.hasUnsavedEdits == hasEdit)
+
+        await model.flush()
+        #expect(model.openTask == key)
+        #expect(model.conflicts.isEmpty)
+        #expect(board.read("home/t1.md").contains("title: \(title)\n"))
+    }
+
     private func modelWithWork() async throws -> BoardModel {
         let model = try await makeModel(board, changes: FolderWatcher.changes(in:))
         board.write("work/project.md", "---\nname: Work\n---\n")
