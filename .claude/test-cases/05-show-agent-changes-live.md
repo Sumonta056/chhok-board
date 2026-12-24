@@ -61,3 +61,6 @@ Ticket: [05-show-agent-changes-live](../../docs/tickets/05-show-agent-changes-li
 | T05-55 | manual | The same as T05-54, but the person cancels the letter. Also with no change of an Agent | The view, the app and the file have the same text, without another action. The change of the Agent stays |
 | T05-56 | auto | A change of an Agent is in the model but not yet in the text view, and the person types a letter | The text has the letter and the change of the Agent |
 | T05-57 | manual | Type in a field, leave the field and come back, with no change of an Agent, then Command-Z | Undo still works |
+| T05-58 | auto | An Agent changes the Title and the Description while the focus moves from one field to the other | Each field shows its own text, and the text of one field never goes into the other |
+| T05-59 | auto | Paste text with Windows line ends in the Description, leave the field, come back, then Command-Z. Also Undo of the Description while the Title has the focus | Undo works and removes no text that the person did not type |
+| T05-60 | auto | A letter of an input method is not finished in the Title or in the Description, and a different Task opens, or the panel closes | The letter is saved in the Task where the person typed it, and the other Task does not change |
