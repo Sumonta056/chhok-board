@@ -105,7 +105,7 @@ scene() {
     sidebar) sidebar sidebar true 0 ;;
     projects) sidebar projects true 30 ;;
     projects-collapsed) sidebar projects-collapsed false 30 ;;
-    all|filter|no-result|task|drag|drag-end) view "$1" ;;
+    all|filter|no-result|task|drag|drag-end|drag-search) view "$1" ;;
     drag-empty)
       cp -R Tests/Fixtures/board "$work/drag-empty"
       sed -i '' 's/^status: In Progress$/status: Done/' "$work"/drag-empty/chhok-board/*.md
@@ -125,5 +125,5 @@ scene() {
   esac
 }
 
-[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed all filter no-result narrow narrow-tag task task-narrow task-long drag drag-end drag-empty
+[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed all filter no-result narrow narrow-tag task task-narrow task-long drag drag-end drag-empty drag-search
 for name in "$@"; do scene "$name"; done

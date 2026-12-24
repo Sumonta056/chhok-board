@@ -13,6 +13,7 @@ struct ColumnView: View {
     @State private var scroll = ScrollState()
     @State private var visible = Span(minY: 0, maxY: 0)
     @State private var frames: [String: Span] = [:]
+    @State private var loaded: Set<String> = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -74,7 +75,8 @@ struct ColumnView: View {
                     .zIndex(model.openTask == key ? 1 : 0)
                     .onGeometryChange(for: Span.self) { Span($0.frame(in: .named(Self.space))) } action: { frames[task.id] = $0 }
                     .task { actions.show(key) }
-                    .onDisappear { frames[task.id] = nil }
+                    .onAppear { loaded.insert(task.id) }
+                    .onDisappear { loaded.remove(task.id) }
             }
         }
         .overlay(alignment: .bottom) {
@@ -105,10 +107,9 @@ struct ColumnView: View {
     }
 
     private func next(at y: Double, dragging card: TaskKey) -> String? {
-        BoardOrder.slot(
-            at: y, frames: frames.map { ($0.key, $0.value.minY, $0.value.maxY) }, dragging: card.id,
-            in: column.tasks.map(\.id)
-        )
+        let ids = column.tasks.map(\.id)
+        let shown = ids.compactMap { id in loaded.contains(id) ? frames[id].map { (id, $0.minY, $0.maxY) } : nil }
+        return BoardOrder.slot(at: y, frames: shown, dragging: card.id, in: ids)
     }
 
     private func scrollCards(_ direction: Double) async {

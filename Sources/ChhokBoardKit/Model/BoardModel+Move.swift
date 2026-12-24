@@ -4,9 +4,11 @@ extension BoardModel {
     }
 
     public func move(_ key: TaskKey, to status: String, before next: String?) {
-        guard let task = tasks[key], project(key.project)?.status(named: status) != nil else { return }
+        guard let task = tasks[key], let project = project(key.project), project.status(named: status) != nil else { return }
         if task.status == status, isAtVisiblePosition(key, in: status, before: next) { return }
-        var orders = BoardOrder.place(key.id, before: next, in: cards(in: status, of: key.project))
+        let column = cards(in: status, of: key.project)
+        let unknown = Set(column.filter { $0.id != key.id && project.status(named: $0.status) == nil }.map(\.id))
+        var orders = BoardOrder.place(key.id, before: next, in: column, fixed: unknown)
         let order = orders.removeValue(forKey: key.id) ?? task.order
         edit(key) {
             $0.status = status

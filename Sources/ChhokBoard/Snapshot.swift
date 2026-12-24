@@ -27,6 +27,13 @@ enum Snapshot {
             let window = try await window()
             await model.start()
             arrange(model, for: name)
+            if name == "drag-search" {
+                for search in ["no such task", ""] {
+                    try await Task.sleep(for: .milliseconds(500))
+                    model.filter.search = search
+                }
+                try await Task.sleep(for: .milliseconds(500))
+            }
             arrange(state.drag, for: name)
             state.showsNewProject = name == "new-project"
             if name == "quick-add" {
@@ -70,7 +77,7 @@ enum Snapshot {
 
     private static func arrange(_ drag: CardDrag, for scene: String) {
         switch scene {
-        case "drag", "drag-empty":
+        case "drag", "drag-empty", "drag-search":
             drag.place = CardDrag.Place(status: "In Progress", y: 320)
         case "drag-end":
             drag.place = CardDrag.Place(status: "Done", y: .greatestFiniteMagnitude)
