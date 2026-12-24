@@ -251,6 +251,167 @@ import Testing
         board.write("board/work/project.md", "---\nname: Work\n---\n")
         #expect(try await waits { model.projects.map(\.name) == ["Home", "Work"] })
     }
+
+    @Test(
+        "T05-28 The open Task stays open without a message when its file is broken for a moment",
+        arguments: ["---\ntitle: Hal", "broken", ""]
+    )
+    func brokenFileOfTheOpenTask(_ text: String) async throws {
+        let model = try await watchedModel()
+        model.openTask = key
+        board.write("home/t1.md", text)
+        #expect(try await waits { model.problems.map(\.path) == ["home/t1.md"] })
+        #expect(model.notice == nil)
+        writeTask("t1", title: "Complete")
+        #expect(try await waits { model.problems.isEmpty && model.tasks[key]?.title == "Complete" })
+        #expect(model.openTask == key)
+        #expect(model.notice == nil)
+    }
+
+    @Test("T05-29 The open Task does not close and gives no message when the Central Folder is gone")
+    func openTaskWithoutTheCentralFolder() async throws {
+        let model = try await watchedModel()
+        model.openTask = key
+        let away = elsewhere.root.appending(path: "away")
+        try FileManager.default.moveItem(at: board.root, to: away)
+        try #require(try await waits { model.loadError != nil }, "A removed folder gives no error")
+        #expect(model.openTask == key)
+        #expect(model.notice == nil)
+
+        try FileManager.default.moveItem(at: away, to: board.root)
+        #expect(try await waits { model.loadError == nil })
+        #expect(model.openTask == key)
+        #expect(model.tasks[key] != nil)
+        #expect(model.notice == nil)
+    }
+
+    @Test("T05-30 An unsaved edit stays while the Central Folder is gone, and is saved when the folder comes back")
+    func editWithoutTheCentralFolder() async throws {
+        let model = try await watchedModel()
+        model.setTitle("My title", for: key)
+        let away = elsewhere.root.appending(path: "away")
+        try FileManager.default.moveItem(at: board.root, to: away)
+        try #require(try await waits { model.loadError != nil }, "A removed folder gives no error")
+        await model.flush()
+        #expect(model.hasUnsavedEdits)
+        #expect(model.tasks[key]?.title == "My title")
+        try #require(!exists(board.root), "The app made an empty folder in place of the removed one")
+
+        try FileManager.default.moveItem(at: away, to: board.root)
+        #expect(try await waits { model.loadError == nil })
+        #expect(model.tasks[key]?.title == "My title")
+        await model.flush()
+        #expect(!model.hasUnsavedEdits)
+        #expect(model.saveError == nil)
+        #expect(model.conflicts.isEmpty)
+        #expect(board.read("home/t1.md").contains("My title"))
+    }
+
+    @Test(
+        "T05-31 The panel does not stay open without a Task after the save of a changed order of a removed file",
+        arguments: [true, false]
+    )
+    func removedFileWithAChangedOrder(_ showsRemovalFirst: Bool) async throws {
+        let model = try await watchedModel()
+        model.openTask = key
+        model.edit(key) { $0.order = 2500 }
+        try remove("home/t1.md")
+        if showsRemovalFirst {
+            try remove("home/t2.md")
+            #expect(try await waits { model.tasks[TaskKey(project: "home", id: "t2")] == nil })
+        }
+        await model.flush()
+
+        let file = board.root.appending(path: "home/t1.md")
+        #expect(try await waits {
+            let isClosed = model.openTask == nil && model.notice?.text == removedText && model.tasks[key] == nil
+            let isWritten = model.openTask == key && model.notice == nil && model.tasks[key] != nil && exists(file)
+            return isClosed || isWritten
+        })
+    }
+
+    @Test("T05-32 A removed Project folder closes its open Task with the message and opens a different page")
+    func removedProjectOfTheOpenPage() async throws {
+        let model = try await modelWithWork()
+        model.page = .project("work")
+        model.openTask = TaskKey(project: "work", id: "w1")
+        try removeWork()
+        #expect(try await waits { model.projects.map(\.id) == ["home"] })
+        #expect(model.openTask == nil)
+        #expect(model.notice?.text == removedText)
+        #expect(model.page == .project("home"))
+    }
+
+    @Test("T05-32 A removed Project folder closes its open Task with the message on the page of all Projects")
+    func removedProjectOfTheOpenTask() async throws {
+        let model = try await modelWithWork()
+        model.page = .all
+        model.openTask = TaskKey(project: "work", id: "w1")
+        try removeWork()
+        #expect(try await waits { model.projects.map(\.id) == ["home"] })
+        #expect(model.openTask == nil)
+        #expect(model.notice?.text == removedText)
+        #expect(model.page == .all)
+    }
+
+    @Test("T05-33 A Task that the person adds while a reload runs shows and stays open", arguments: [true, false])
+    func addDuringAReload(_ reloadIsFirst: Bool) async throws {
+        let model = try await watchedModel()
+        let add: Task<Void, Never>
+        let reload: Task<Void, Never>
+        if reloadIsFirst {
+            reload = Task { await model.reload() }
+            await Task.yield()
+            blockMainActor(for: 0.2)
+            add = Task { await model.addTask(titled: "New", status: "To Do", in: "home") }
+        } else {
+            add = Task { await model.addTask(titled: "New", status: "To Do", in: "home") }
+            await Task.yield()
+            reload = Task { await model.reload() }
+        }
+        await add.value
+        await reload.value
+        let new = try #require(model.openTask)
+        #expect(model.tasks[new]?.title == "New")
+
+        try await Task.sleep(for: .milliseconds(500))
+        writeTask("t2", title: "Agent was here")
+        #expect(try await waits { model.tasks[TaskKey(project: "home", id: "t2")]?.title == "Agent was here" })
+        #expect(model.openTask == new)
+        #expect(model.tasks[new]?.title == "New")
+        #expect(model.notice == nil)
+    }
+
+    @Test("T05-34 The watch ends when the model is released")
+    func releasedModelEndsItsWatch() async throws {
+        let watches = WatchCounter()
+        weak var released: BoardModel?
+        do {
+            let model = BoardModel(
+                disk: BoardDisk(root: board.root), saveDelay: .seconds(60), changes: watches.changes
+            )
+            await model.start()
+            #expect(watches.active == 1)
+            released = model
+        }
+        #expect(try await waits { released == nil && watches.active == 0 })
+    }
+
+    private func modelWithWork() async throws -> BoardModel {
+        let model = try await makeModel(board)
+        board.write("work/project.md", "---\nname: Work\n---\n")
+        board.write("work/w1.md", "---\ntitle: Report\nstatus: To Do\n---\n")
+        await model.reload()
+        try #require(model.tasks.count == 4)
+        try await Task.sleep(for: .seconds(1))
+        return model
+    }
+
+    private func removeWork() throws {
+        try FileManager.default.moveItem(
+            at: board.root.appending(path: "work"), to: elsewhere.root.appending(path: "work")
+        )
+    }
 }
 
 private final class WatchCounter: Sendable {
