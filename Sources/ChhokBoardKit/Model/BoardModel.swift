@@ -48,6 +48,7 @@ public final class BoardModel {
     var runningReload: Task<Void, Never>?
     var needsReload = false
     var retriedSnapshot: BoardSnapshot?
+    var brokenTasks: [TaskKey: BoardTask] = [:]
 
     public convenience init(disk: BoardDisk, saveDelay: Duration = .milliseconds(500)) {
         self.init(disk: disk, saveDelay: saveDelay, changes: FolderWatcher.changes(in:))
@@ -111,7 +112,9 @@ public final class BoardModel {
             problems = snapshot.problems
             keepOpenWork(in: &snapshot)
             projects = snapshot.projects
-            tasks = snapshot.tasks.merging(drafts.mapValues(\.mine)) { _, mine in mine }
+            let shown = snapshot.tasks.merging(drafts.mapValues(\.mine)) { _, mine in mine }
+            rememberBrokenTasks(missingFrom: shown)
+            tasks = shown
             attachments = snapshot.attachments
             loadError = nil
             moveQuickAddToKnownStatus()

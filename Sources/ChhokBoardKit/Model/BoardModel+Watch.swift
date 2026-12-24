@@ -36,6 +36,11 @@ extension BoardModel {
         if let openTask, isBroken(openTask) { keep(openTask, in: &snapshot) }
     }
 
+    func rememberBrokenTasks(missingFrom shown: [TaskKey: BoardTask]) {
+        brokenTasks = brokenTasks.merging(tasks) { _, last in last }
+            .filter { shown[$0.key] == nil && isBroken($0.key) }
+    }
+
     private func keep(_ key: TaskKey, in snapshot: inout BoardSnapshot) {
         snapshot.tasks[key] = tasks[key]
         snapshot.attachments[key] = attachments[key]

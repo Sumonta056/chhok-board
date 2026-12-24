@@ -26,7 +26,8 @@ extension BoardModel {
     func updateTagFilter() {
         guard drafts.isEmpty, let tag = filter.tag else { return }
         let known = allTags.first { BoardFilter.isSameTag($0, tag) }
-        if known != nil || problems.isEmpty { filter.tag = known }
+        let isInBrokenFile = brokenTasks.values.contains { $0.tags.contains { BoardFilter.isSameTag($0, tag) } }
+        if known != nil || !isInBrokenFile { filter.tag = known }
     }
 
     func closeTaskOfOtherProject() {
