@@ -565,6 +565,48 @@ import Testing
         #expect(model.projects.map(\.id) == ["home", "work"])
     }
 
+    @Test(
+        "T05-38 All cards and the open counts of the open Project stay while its project.md is half-written",
+        arguments: ["---\nname: Ho", ""]
+    )
+    func cardsDuringAHalfWrittenProjectFile(_ text: String) async throws {
+        let model = try await modelWithWork()
+        model.page = .project("home")
+        writeTask("t5", title: "Finished", status: "Done")
+        board.write("home/attachments/t1/x.png", "x")
+        try #require(try await waits { model.tasks.count == 5 && model.attachments[key] != nil })
+        try await Task.sleep(for: .seconds(1))
+        let cards = model.columns(of: "home").map(\.tasks)
+        let images = model.attachments[key]
+        try #require(cards.map(\.count) == [3, 0, 1])
+        try #require(images?.count == 1)
+        let isKept = {
+            model.columns(of: "home").map(\.tasks) == cards
+                && model.attachments[key] == images
+                && model.openCount(of: "home") == 3
+                && model.openCount(of: nil) == 4
+                && model.page == .project("home")
+        }
+
+        board.write("home/project.md", text)
+        try await expect({ model.problems.map(\.path) == ["home/project.md"] }, while: isKept)
+        board.write("work/w1.md", "---\ntitle: Agent was here\nstatus: To Do\n---\n")
+        try await expect({
+            model.tasks[TaskKey(project: "work", id: "w1")]?.title == "Agent was here"
+        }, while: isKept)
+        #expect(model.problems.map(\.path) == ["home/project.md"])
+
+        writeTask("t2", title: "Changed", status: "In Progress")
+        writeTask("t4", title: "Added", status: "Done")
+        try remove("home/t3.md")
+        board.write("home/project.md", "---\nname: Home\n---\n")
+        #expect(try await waits { model.problems.isEmpty && model.tasks.count == 5 && model.openCount(of: "home") == 2 })
+        #expect(model.columns(of: "home").map { $0.tasks.map(\.title) } == [["Task t1"], ["Changed"], ["Added", "Finished"]])
+        #expect(model.openCount(of: nil) == 3)
+        #expect(model.page == .project("home"))
+        #expect(model.notice == nil)
+    }
+
     private func modelWithWork() async throws -> BoardModel {
         let model = try await makeModel(board, changes: FolderWatcher.changes(in:))
         board.write("work/project.md", "---\nname: Work\n---\n")
