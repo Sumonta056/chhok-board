@@ -21,7 +21,7 @@ extension BoardModel {
         try await changeDisk {
             let moved = try await disk.renameStatus(old, to: new, in: project)
             recordRename(of: old, to: new.cleanName, in: project)
-            replaceStatus(old, with: new.cleanName, in: project, moved: moved) {
+            replaceStatus(old, with: new.cleanName, in: project, isRemoved: false, moved: moved) {
                 try $0.renameStatus(old, to: new)
             }
         }
@@ -30,7 +30,7 @@ extension BoardModel {
     public func removeStatus(_ name: String, movingTasksTo other: String, in project: String) async throws {
         try await changeDisk {
             let moved = try await disk.removeStatus(name, movingTasksTo: other, in: project)
-            replaceStatus(name, with: other, in: project, moved: moved) { try $0.removeStatus(name) }
+            replaceStatus(name, with: other, in: project, isRemoved: true, moved: moved) { try $0.removeStatus(name) }
         }
     }
 
@@ -43,7 +43,9 @@ extension BoardModel {
             }
             guard try await disk.removeStatusIfEmpty(name, in: project) else { return false }
             let other = self.project(project)?.statuses.first { $0.name != name }
-            replaceStatus(name, with: other?.name ?? name, in: project, moved: []) { try $0.removeStatus(name) }
+            replaceStatus(name, with: other?.name ?? name, in: project, isRemoved: true, moved: []) {
+                try $0.removeStatus(name)
+            }
             return true
         }
     }
@@ -76,13 +78,15 @@ extension BoardModel {
     }
 
     private func replaceStatus(
-        _ old: String, with new: String, in id: String, moved: Set<String>,
+        _ old: String, with new: String, in id: String, isRemoved: Bool, moved: Set<String>,
         change: (inout BoardProject) throws -> Void
     ) {
         if let index = projects.firstIndex(where: { $0.id == id }) { try? change(&projects[index]) }
         for key in tasks.keys where key.project == id && tasks[key]?.status == old { tasks[key]?.status = new }
         for key in drafts.keys where key.project == id {
-            drafts[key]?.replaceStatus(old, with: new, isFileChanged: moved.contains(key.id))
+            drafts[key]?.replaceStatus(
+                old, with: new, isRemoved: isRemoved, isFileChanged: moved.contains(key.id)
+            )
         }
         if quickAdd?.project == id, quickAdd?.status == old { quickAdd?.status = new }
     }

@@ -11,6 +11,11 @@ public struct SaveOutcome: Equatable, Sendable {
     public var isRemoved = false
 }
 
+struct DraftOutcome: Sendable {
+    let saved: SaveOutcome
+    var hasStatusOfAgent = false
+}
+
 public actor BoardDisk {
     public let root: URL
 
@@ -79,42 +84,56 @@ public actor BoardDisk {
         }
     }
 
-    public func save(
-        _ mine: BoardTask, base: BoardTask, oldStatuses: Set<String> = [], in project: String
-    ) throws -> SaveOutcome {
+    public func save(_ mine: BoardTask, base: BoardTask, in project: String) throws -> SaveOutcome {
+        try save(TaskDraft(base: base, mine: mine), in: project).saved
+    }
+
+    func save(_ draft: TaskDraft, in project: String) throws -> DraftOutcome {
+        let mine = draft.mine
         guard !mine.title.singleLine.isEmpty else { throw DiskError.emptyTaskTitle }
         guard mine.order?.isFinite != false else { throw DiskError.orderIsNotFinite }
         let folder = try projectFolder(project)
         let file = try DiskItem.list(folder) {
             $0.lowercased().hasSuffix(".md") && $0.dropLast(3) == mine.id
         }.first
-        guard file != nil || TaskField.allCases.contains(where: { $0 != .order && !TaskMerge.same($0, mine, base) })
-        else { return SaveOutcome(task: mine, conflict: nil, isRemoved: true) }
+        guard file != nil || !draft.changes(in: mine).subtracting([.order]).isEmpty
+        else { return DraftOutcome(saved: SaveOutcome(task: mine, conflict: nil, isRemoved: true)) }
         let text = try file?.text()
         let statuses = (try? readProject(project, in: folder).statuses.map(\.name)) ?? []
-        let defaultStatus = statuses.first ?? base.status
+        let defaultStatus = statuses.first ?? draft.base.status
         let mineText = try TaskFile.encode(mine, over: text)
         let mineOnDisk = try TaskFile.decode(mineText, id: mine.id, defaultStatus: defaultStatus)
         guard let file, let text else {
             try writeNewFile(mineText, to: folder.appending(component: "\(mine.id).md"))
-            return SaveOutcome(task: mineOnDisk, conflict: nil)
+            return DraftOutcome(saved: SaveOutcome(task: mineOnDisk, conflict: nil))
         }
 
         let onDisk = try TaskFile.decode(text, id: mine.id, defaultStatus: defaultStatus)
         var theirs = onDisk
-        if oldStatuses.contains(theirs.status), !statuses.contains(theirs.status) { theirs.status = base.status }
-        let result = TaskMerge.merge(base: base, mine: mineOnDisk, theirs: theirs)
+        let isUnchanged = draft.isUnchanged(theirs.status, in: statuses)
+        if isUnchanged { theirs.status = mineOnDisk.status }
+        let hasStatusOfAgent = !isUnchanged && (!draft.isMoved || theirs.status != mineOnDisk.status)
+        let result = TaskMerge.merge(
+            mineOnDisk, draft.changes(in: mineOnDisk),
+            with: theirs, TaskMerge.changes(from: draft.base, to: theirs).union([.status])
+        )
         let conflict = result.conflicts.isEmpty ? nil : TaskConflict(
             key: TaskKey(project: project, id: mine.id), mine: mine, theirs: theirs,
             fields: result.conflicts, mineText: mineText
         )
-        guard result.merged != onDisk else { return SaveOutcome(task: onDisk, conflict: conflict) }
+        guard result.merged != onDisk else {
+            return DraftOutcome(
+                saved: SaveOutcome(task: onDisk, conflict: conflict), hasStatusOfAgent: hasStatusOfAgent
+            )
+        }
 
         let mergedText = try TaskFile.encode(result.merged, over: text)
         let merged = try TaskFile.decode(mergedText, id: mine.id, defaultStatus: defaultStatus)
         guard FileManager.default.isWritableFile(atPath: file.url.path) else { throw DiskError.readOnlyFile }
         try Data(mergedText.utf8).write(to: file.url, options: .atomic)
-        return SaveOutcome(task: merged, conflict: conflict)
+        return DraftOutcome(
+            saved: SaveOutcome(task: merged, conflict: conflict), hasStatusOfAgent: hasStatusOfAgent
+        )
     }
 
     func projectFolder(_ project: String) throws -> URL {

@@ -1,18 +1,3 @@
-struct TaskDraft {
-    var base: BoardTask
-    var mine: BoardTask
-    var oldStatuses: Set<String> = []
-
-    mutating func replaceStatus(_ old: String, with new: String, isFileChanged: Bool) {
-        let isMoved = mine.status != base.status
-        if base.status == old, isFileChanged || !isMoved || mine.status != new {
-            base.status = new
-            if !isFileChanged { oldStatuses.insert(old) }
-        }
-        if mine.status == old { mine.status = new }
-    }
-}
-
 extension BoardModel {
     public var hasUnsavedEdits: Bool { !drafts.isEmpty }
 
@@ -21,7 +6,7 @@ extension BoardModel {
     }
 
     public func saveError(ofTasksLeaving status: String, in project: String) -> String? {
-        saveError(of: drafts.filter { $0.key.project == project && $0.value.base.status == status }.map(\.key))
+        saveError(of: drafts.filter { $0.key.project == project && $0.value.fileStatus == status }.map(\.key))
     }
 
     private func saveError(of keys: [TaskKey]) -> String? {
@@ -38,7 +23,7 @@ extension BoardModel {
         var task = old
         change(&task)
         guard task != old else { return }
-        drafts[key, default: TaskDraft(base: old, mine: old)].mine = task
+        drafts[key, default: TaskDraft(base: old, mine: old)].edit(task)
         tasks[key] = task
         startSaveTimer()
     }
@@ -129,9 +114,7 @@ extension BoardModel {
     private func save(_ key: TaskKey) async -> Bool {
         guard let sent = drafts[key] else { return true }
         do {
-            let outcome = try await disk.save(
-                sent.mine, base: sent.base, oldStatuses: sent.oldStatuses, in: key.project
-            )
+            let outcome = try await disk.save(sent, in: key.project)
             saveCount += 1
             saveErrors[key] = nil
             finish(sent, with: outcome, for: key)
@@ -142,40 +125,18 @@ extension BoardModel {
         }
     }
 
-    private func finish(_ sent: TaskDraft, with outcome: SaveOutcome, for key: TaskKey) {
+    private func finish(_ sent: TaskDraft, with outcome: DraftOutcome, for key: TaskKey) {
         if let draft = drafts[key], draft.mine != sent.mine {
             let next = draft.rebased(after: sent.mine, outcome: outcome)
             drafts[key] = next
             tasks[key] = next.mine
         } else {
             drafts[key] = nil
-            tasks[key] = outcome.isRemoved ? nil : outcome.task
-            if let conflict = outcome.conflict {
+            tasks[key] = outcome.saved.isRemoved ? nil : outcome.saved.task
+            if let conflict = outcome.saved.conflict {
                 conflicts[key] = conflicts[key].map(conflict.adding) ?? conflict
             }
         }
-    }
-}
-
-private extension TaskDraft {
-    func rebased(after sent: BoardTask, outcome: SaveOutcome) -> TaskDraft {
-        let saved = outcome.task
-        let clean = sent.cleaned
-        var next = TaskDraft(base: saved, mine: saved)
-        for field in TaskField.allCases {
-            let isTyped = !TaskMerge.same(field, mine, sent)
-            guard isTyped || outcome.conflict?.fields.contains(field) == true else { continue }
-            TaskMerge.copy(field, from: mine, to: &next.mine)
-            if !TaskMerge.same(field, clean, saved) { TaskMerge.copy(field, from: base, to: &next.base) }
-        }
-        return next
-    }
-}
-
-private extension BoardTask {
-    var cleaned: BoardTask {
-        let text = try? TaskFile.encode(self, over: nil)
-        return text.flatMap { try? TaskFile.decode($0, id: id, defaultStatus: status) } ?? self
     }
 }
 
