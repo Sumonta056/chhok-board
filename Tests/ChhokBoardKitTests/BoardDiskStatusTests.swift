@@ -1,6 +1,5 @@
 @testable import ChhokBoardKit
 import Foundation
-import Synchronization
 import Testing
 
 private let projectText = """
@@ -67,54 +66,6 @@ private let diskChanges = [
         run: { try await $0.removeStatus("To Do", movingTasksTo: "Done", in: "home") }
     ),
 ]
-
-private final class QuickAgent: Sendable {
-    private let folder: URL
-    private let text: String
-    private let start: timespec
-    private let isStopped = Mutex(false)
-    private let queue = DispatchQueue(label: "Agent", qos: .userInteractive)
-
-    init(folder: URL, text: String) {
-        self.folder = folder
-        self.text = text
-        start = Self.changeTime(of: folder)
-    }
-
-    func stop() {
-        isStopped.withLock { $0 = true }
-    }
-
-    func writesBeforeTheLastTask() async -> Bool {
-        await withCheckedContinuation { done in
-            queue.async { done.resume(returning: self.writeAfterTheFirstChange()) }
-        }
-    }
-
-    private func writeAfterTheFirstChange() -> Bool {
-        while true {
-            let isLast = isStopped.withLock { $0 }
-            let now = Self.changeTime(of: folder)
-            if now.tv_sec != start.tv_sec || now.tv_nsec != start.tv_nsec { break }
-            if isLast { return false }
-        }
-        do {
-            try Data(text.utf8).write(to: folder.appending(path: "project.md"), options: .atomic)
-            return try FileManager.default.contentsOfDirectory(atPath: folder.path).contains { name in
-                name.hasPrefix("t") && (try? String(contentsOf: folder.appending(path: name), encoding: .utf8))?
-                    .contains("status: To Do\norder") == true
-            }
-        } catch {
-            return false
-        }
-    }
-
-    private static func changeTime(of folder: URL) -> timespec {
-        var info = stat()
-        stat(folder.path, &info)
-        return info.st_mtimespec
-    }
-}
 
 @Suite struct BoardDiskStatusTests {
     private let board = TemporaryBoard()
@@ -592,18 +543,12 @@ private final class QuickAgent: Sendable {
     }
 
     private func changeWhileAnAgentWrites(_ text: String, _ change: DiskChange) async throws -> (any Error)? {
+        board.write("home/project.md", projectText)
+        for id in ["t1", "t2", "t3"] { board.write("home/\(id).md", taskText("Task", "To Do")) }
+        let agent = AgentBetweenWrites(folder: board.root.appending(path: "home"), text: text)
         var last: (any Error)?
-        for _ in 1...5 {
-            board.write("home/project.md", projectText)
-            for number in 1000..<1300 { board.write("home/t\(number).md", taskText("Task", "To Do")) }
-            let agent = QuickAgent(folder: board.root.appending(path: "home"), text: text)
-            async let isInTime = agent.writesBeforeTheLastTask()
-            last = nil
-            do { try await change.run(disk) } catch { last = error }
-            agent.stop()
-            if await isInTime { return last }
-        }
-        try #require(Bool(false), "The Agent did not write before the last Task file in 5 tries. Last error: \(String(describing: last))")
+        do { try await agent.whileActive { try await change.run(disk) } } catch { last = error }
+        try #require(agent.hasWritten, "The disk did not check the second Task file before its write. Last error: \(String(describing: last))")
         return last
     }
 
@@ -613,7 +558,7 @@ private final class QuickAgent: Sendable {
         #expect(error == nil)
         #expect(board.read("home/project.md") == change.result(agentProjectText))
         let snapshot = try await disk.load()
-        #expect(snapshot.tasks.count == 300)
+        #expect(snapshot.tasks.count == 3)
         #expect(Set(snapshot.tasks.values.map(\.status)) == [change.status])
     }
 
@@ -625,6 +570,18 @@ private final class QuickAgent: Sendable {
     fileprivate func agentTakesTheStatusAway(_ change: DiskChange, _ text: String) async throws {
         let error = try await changeWhileAnAgentWrites(text, change)
         #expect(isReadable(try #require(error)))
+        #expect(board.read("home/project.md") == text)
+    }
+
+    @Test("T09-44 When an Agent adds a Status with the new name, or removes the selected Status, there is an error, and its Project file stays",
+          arguments: [
+              (diskChanges[0], agentProjectText.replacingOccurrences(of: "- Review |", with: "- Next |")),
+              (diskChanges[0], agentProjectText.replacingOccurrences(of: "- Review |", with: "- next |")),
+              (diskChanges[1], agentProjectText.replacingOccurrences(of: "- Done |", with: "- Shipped |")),
+          ])
+    fileprivate func agentTakesTheNewStatus(_ change: DiskChange, _ text: String) async throws {
+        let error = try await changeWhileAnAgentWrites(text, change)
+        _ = try #require(error)
         #expect(board.read("home/project.md") == text)
     }
 
