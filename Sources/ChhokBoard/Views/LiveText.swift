@@ -14,6 +14,7 @@ struct LiveText<Content: View>: View {
     @State private var typed: TypedText
     @State private var first: String
     @State private var anchor = NSView()
+    @State private var unfinishedView: NSView?
 
     init(
         value: String, isFocused: Bool, newest: @escaping () -> String?, send: @escaping (_ text: String, _ first: String) -> Void,
@@ -29,14 +30,19 @@ struct LiveText<Content: View>: View {
     }
 
     var body: some View {
-        content(Binding { unfinished?.string ?? typed.text } set: { type($0) })
+        content(Binding { unfinishedText ?? typed.text } set: { type($0) })
             .background(Anchor(view: anchor))
-            .onChange(of: value) { showNewest() }
+            .onChange(of: value) { showNewest(in: editor) }
             .onReceive(Self.cursorMove) { move in
-                if let editor, editor === move.object as? NSTextView { showNewest() }
+                guard let editor, editor === move.object as? NSTextView else { return }
+                unfinishedView = editor.hasMarkedText() ? editor.field ?? editor : nil
+                showNewest(in: editor)
             }
             .onChange(of: isFocused) {
                 if !isFocused { leave() }
+            }
+            .onDisappear {
+                if let text = unfinishedView?.textWithLetter { type(text) }
             }
     }
 
@@ -50,8 +56,8 @@ struct LiveText<Content: View>: View {
         return anchor.bounds.contains(anchor.convert(top, from: editor)) ? editor : nil
     }
 
-    private var unfinished: NSTextView? {
-        editor.flatMap { $0.hasMarkedText() ? $0 : nil }
+    private var unfinishedText: String? {
+        [unfinishedView as? NSTextView, editor].compactMap(\.self).first { $0.hasMarkedText() && !$0.isFieldEditor }?.string
     }
 
     private func type(_ new: String) {
@@ -62,16 +68,20 @@ struct LiveText<Content: View>: View {
         }
     }
 
-    private func showNewest() {
+    private func showNewest(in editor: NSTextView?) {
         let view = editor?.string ?? typed.text
-        guard let new = typed.show(newest() ?? value, over: view, isUnfinished: unfinished != nil) else { return }
+        guard let new = typed.show(newest() ?? value, over: view, isUnfinished: editor?.hasMarkedText() ?? false) else { return }
         first = new
         editor?.show(new)
         undoManager?.removeAllActions()
     }
 
     private func leave() {
-        showNewest()
+        let view = unfinishedView as? NSTextView
+        if let text = view?.textWithLetter { type(text) }
+        unfinishedView = nil
+        view?.unmarkText()
+        showNewest(in: view)
         first = newest() ?? value
         if typed.text.plainLineEnds != first { typed = TypedText(first) }
     }
@@ -85,7 +95,16 @@ private struct Anchor: NSViewRepresentable {
     func updateNSView(_ view: NSView, context: Context) {}
 }
 
+private extension NSView {
+    var textWithLetter: String? {
+        guard let editor = self as? NSTextView else { return (self as? NSTextField)?.stringValue }
+        return editor.hasMarkedText() ? editor.string : nil
+    }
+}
+
 private extension NSTextView {
+    var field: NSTextField? { isFieldEditor ? delegate as? NSTextField : nil }
+
     func show(_ new: String) {
         let selected = selectedRange()
         let place = TextPlace.moved(selected.location..<NSMaxRange(selected), from: string, to: new)
