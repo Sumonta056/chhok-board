@@ -19,3 +19,10 @@ Ticket: [07-move-tasks-to-the-trash-with-undo](../../docs/tickets/07-move-tasks-
 | T07-13 | manual | Command-Delete with the focus on a card | The Task goes to the Trash |
 | T07-14 | manual | Wait 6 seconds | The notice goes away |
 | T07-15 | manual | VoiceOver | The notice is read, and Undo is reachable |
+| T07-16 | auto | Two Tasks with the same ID in two Projects are in the Trash, then restore | Each goes back to its own Project |
+| T07-17 | auto | The Trash takes the Task file but not the Attachments | An error, and both stay in the folder |
+| T07-18 | auto | The `attachments` folder was removed before Undo, and the Project folder still exists | The app makes the folder again and restores all files |
+| T07-19 | auto | At Undo, a new `attachments/<id>` folder exists without a new Task file | Nothing is overwritten or half restored, and a message shows |
+| T07-20 | auto | Only the Attachments were removed from the Trash, then restore | A message, and the Task file stays in the Trash |
+| T07-21 | auto | An Agent removed the Task file, but `attachments/<id>` still exists | No crash, the card goes away, and the Attachments stay in the folder |
+| T07-22 | auto | The names on disk have a different letter case | All files go to the Trash and come back with the same names |
