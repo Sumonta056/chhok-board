@@ -39,3 +39,5 @@ Ticket: [05-show-agent-changes-live](../../docs/tickets/05-show-agent-changes-li
 | T05-33 | auto | The person adds a Task while a reload runs | The new Task shows and stays open, without a message |
 | T05-34 | auto | The model is released | Its watch ends |
 | T05-35 | auto | `project.md` of the open page is half-written for a moment while a Task is open | No message about a removed file, and the page and the Task are open when the file is complete |
+| T05-36 | auto | `project.md` of the open page is half-written for a moment while the person types a new Task | The page stays, and the typed title stays in the field |
+| T05-37 | auto | The file of the open Task, or its `project.md`, is half-written for a moment | The board keeps the last good version of the open Task, so the panel and the cursor stay. The problem shows until the file is complete |
