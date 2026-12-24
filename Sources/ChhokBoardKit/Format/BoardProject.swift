@@ -16,6 +16,18 @@ public enum StatusError: Error, Equatable, Sendable {
     case emptyName, duplicateName, badCharacter, lastOpen, lastClosed
 }
 
+extension StatusError: LocalizedError {
+    public var errorDescription: String? {
+        switch self {
+        case .emptyName: "The Status needs a name."
+        case .duplicateName: "The Project already has a Status with this name."
+        case .badCharacter: "The name of a Status cannot have the character | or a line break."
+        case .lastOpen: "The Project needs one open Status."
+        case .lastClosed: "The Project needs one closed Status."
+        }
+    }
+}
+
 public struct BoardProject: Equatable, Identifiable, Sendable {
     public let id: String
     public var name: String

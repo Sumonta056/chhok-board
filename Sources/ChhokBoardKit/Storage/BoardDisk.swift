@@ -112,16 +112,20 @@ public actor BoardDisk {
         return SaveOutcome(task: merged, conflict: conflict)
     }
 
-    private func projectFolder(_ project: String) throws -> URL {
+    func projectFolder(_ project: String) throws -> URL {
         guard let folder = try DiskItem.list(root, where: { $0 == project }).first(where: { $0.type == .directory })
         else { throw DiskError.unknownProject(project) }
         return folder.url
     }
 
-    private func readProject(_ project: String, in folder: URL) throws -> BoardProject {
+    func readProject(_ project: String, in folder: URL) throws -> BoardProject {
+        try ProjectFile.decode(projectFile(of: project, in: folder).text(), id: project)
+    }
+
+    func projectFile(of project: String, in folder: URL) throws -> DiskItem {
         guard let file = try DiskItem.list(folder, where: { $0.lowercased() == "project.md" }).projectFile
         else { throw DiskError.missingProjectFile(project) }
-        return try ProjectFile.decode(file.text(), id: project)
+        return file
     }
 
     private func writeNewFile(_ text: String, to url: URL) throws {
@@ -178,7 +182,7 @@ public actor BoardDisk {
         snapshot.projects.append(project)
 
         let attachments = attachmentFolders(in: items, of: id, into: &snapshot)
-        for item in items where item.isMarkdownFile && !["project.md", "agents.md", "claude.md"].contains(item.key) {
+        for item in items where item.isTaskFile {
             let key = TaskKey(project: id, id: String(item.name.dropLast(3)))
             guard let task = snapshot.attempt("\(id)/\(item.name)", {
                 try TaskFile.decode(item.text(), id: key.id, defaultStatus: project.statuses[0].name)
@@ -209,7 +213,7 @@ public actor BoardDisk {
     }
 }
 
-private struct DiskItem {
+struct DiskItem {
     let name: String
     let url: URL
     let type: URLFileResourceType?
@@ -218,6 +222,10 @@ private struct DiskItem {
 
     var isMarkdownFile: Bool {
         key.hasSuffix(".md") && (type == .regular || type == .symbolicLink)
+    }
+
+    var isTaskFile: Bool {
+        isMarkdownFile && !["project.md", "agents.md", "claude.md"].contains(key)
     }
 
     static func list(_ folder: URL, where isIncluded: (String) -> Bool = { _ in true }) throws -> [DiskItem] {
@@ -246,7 +254,7 @@ private extension [DiskItem] {
     }
 }
 
-private enum DiskError: LocalizedError {
+enum DiskError: LocalizedError {
     case rootIsNotAFolder(String), rootIsABrokenLink(String), emptyProjectName, linkedFile, notUTF8
     case readOnlyFile
     case emptyTaskTitle, orderIsNotFinite, unknownProject(String), missingProjectFile(String), unknownStatus(String)
