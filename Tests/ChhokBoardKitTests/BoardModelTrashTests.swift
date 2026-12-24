@@ -88,6 +88,7 @@ private func isFolder(_ url: URL) -> Bool {
 private let original = "---\ntitle: Task t1\nstatus: To Do\norder: 1000\n---\n"
 private let movedText = "Task moved to the Trash"
 private let failedUndoText = "The task could not be restored. It is in the Trash."
+private let emptiedTrashText = "The task could not be restored. It is not in the Trash."
 
 @MainActor
 @Suite(.serialized, .timeLimit(.minutes(1))) struct BoardModelTrashTests {
@@ -317,7 +318,7 @@ private let failedUndoText = "The task could not be restored. It is in the Trash
         #expect(model.notice?.undo != nil)
     }
 
-    @Test("T07-03 T07-10 When the last edit cannot be saved, the Task and the edit stay, and nothing goes to the Trash",
+    @Test("T07-26 When the last edit cannot be saved, the Task and the edit stay, and nothing goes to the Trash",
           arguments: ["broken file", "read-only file"])
     func editCannotBeSaved(_ fault: String) async throws {
         let model = try await started(hasAttachments: true)
@@ -385,9 +386,8 @@ private let failedUndoText = "The task could not be restored. It is in the Trash
         for item in trash.items { try trash.remove(item) }
         let before = content()
         await undo()
-        let notice = try #require(model.notice)
-        #expect(!notice.text.isEmpty)
-        #expect(notice.text != movedText)
+        #expect(model.notice?.text == emptiedTrashText)
+        #expect(model.notice?.undo == nil)
         #expect(model.tasks[key] == nil)
         #expect(model.openTask == nil)
         #expect(content() == before)
@@ -560,7 +560,7 @@ private let failedUndoText = "The task could not be restored. It is in the Trash
         #expect(model.openTask == key)
     }
 
-    @Test("A second Undo of the same Task changes nothing and shows no false message", arguments: [false, true])
+    @Test("T07-23 A second Undo of the same Task changes nothing and shows no false message", arguments: [false, true])
     func secondUndo(isAtTheSameTime: Bool) async throws {
         let model = try await started(hasAttachments: true)
         let before = content()
@@ -586,7 +586,7 @@ private let failedUndoText = "The task could not be restored. It is in the Trash
         #expect(trash.items.isEmpty)
     }
 
-    @Test("A second trash of the same Task keeps the Undo of the first one", arguments: [false, true])
+    @Test("T07-24 A second trash of the same Task keeps the Undo of the first one", arguments: [false, true])
     func secondTrash(isAtTheSameTime: Bool) async throws {
         let model = try await started()
         let before = content()
@@ -602,8 +602,27 @@ private let failedUndoText = "The task could not be restored. It is in the Trash
             await model.trash(key)
         }
         #expect(model.notice?.text == movedText)
+        #expect(trash.items.count == 1)
         try await undo(in: model)
         #expect(content() == before)
         #expect(model.openTask == key)
+    }
+
+    @Test("T07-25 After the last Task with the Tag of the filter goes to the Trash, the filter has all Tags",
+          arguments: [
+              (nil, false, nil), (nil, true, nil), ("Bug", false, "Bug"), ("bug", false, "bug"),
+          ] as [(String?, Bool, String?)])
+    func tagFilterAfterATrash(_ other: String?, isFileMissing: Bool, _ expected: String?) async throws {
+        let model = try await started()
+        for (id, tag) in [("t1", "Bug"), ("t2", other ?? "Files")] {
+            board.write("home/\(id).md", "---\ntitle: Task \(id)\nstatus: To Do\ntags: [\(tag)]\n---\n")
+        }
+        await model.reload()
+        model.filter = BoardFilter(search: "task", priority: Priority.none, tag: "Bug")
+        if isFileMissing { try remove(path) }
+        await model.trash(key)
+        #expect(model.tasks[key] == nil)
+        #expect(model.filter == BoardFilter(search: "task", priority: Priority.none, tag: expected))
+        #expect(!model.columns(of: "home").flatMap(\.tasks).isEmpty)
     }
 }
