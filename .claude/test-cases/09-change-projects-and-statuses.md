@@ -51,3 +51,8 @@ Ticket: [09-change-projects-and-statuses](../../docs/tickets/09-change-projects-
 | T09-45 | manual | Type names in three Status fields fast, while the first rename still runs | All three names are saved. A color, close or move change that waits behind a rename applies to the renamed Status |
 | T09-46 | auto | A name that only looks empty, or that is equal except for such signs at its ends | Refused, the same as an empty or an equal name |
 | T09-47 | manual | `Add status` on the board with an empty name, then Return | One sentence shows, the same as in the settings sheet |
+| T09-48 | auto | Move a Task into an empty Status when its file cannot be saved (read-only or broken), then remove this Status | The app asks, because the board shows a Task there. The Status and the move stay |
+| T09-49 | auto | An Agent renames or removes a Status while the person types a new name for it in the settings sheet | One sentence shows, the typed name goes away with its row, and the sheet can close |
+| T09-50 | manual | Click the crosses of two Statuses with Tasks fast, one after the other | Each question has a target Status that is not the one to remove, and `Remove status` works |
+| T09-51 | manual | Type a name in `New status`, press Tab to `Add status`, then Space | The Status is added one time, and no error shows |
+| T09-52 | auto | `Done` with U+FE0F, a tag sign, U+2800 or a control character at an end, and a name of only such signs | Refused, the same as an equal or an empty name. An emoji keeps the signs that belong to it |
