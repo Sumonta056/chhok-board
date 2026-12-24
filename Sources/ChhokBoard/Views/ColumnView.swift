@@ -14,6 +14,7 @@ struct ColumnView: View {
     @State private var visible = Span(minY: 0, maxY: 0)
     @State private var frames: [String: Span] = [:]
     @State private var loaded: Set<String> = []
+    @State private var corner = ColumnCorner()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -41,8 +42,9 @@ struct ColumnView: View {
         .background(column.status.color.wash, in: .rect(cornerRadius: 12))
         .contentShape(.rect)
         .coordinateSpace(.named(Self.space))
+        .onGeometryChange(for: CGPoint.self) { $0.frame(in: .global).origin } action: { corner.point = $0 }
         .onDrop(of: [.chhokTask], delegate: ColumnDrop(
-            project: project.id, status: column.status.name, drag: window.drag
+            project: project.id, status: column.status.name, drag: window.drag, corner: corner
         ) { card, y in
             model.move(card, to: column.status.name, before: next(at: y, dragging: card))
         })
