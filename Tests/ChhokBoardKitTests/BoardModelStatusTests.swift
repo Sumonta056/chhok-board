@@ -100,7 +100,7 @@ private let statusChanges = [
         #expect(names(model) == ["To Do", "Review", "Blocked", "Done"])
     }
 
-    @Test("An error in a Project change leaves the file and the board as they were")
+    @Test("T09-30 An error in a Project change leaves the file and the board as they were")
     func errorInTheChange() async throws {
         let model = try await makeModel(board)
         let (projects, tasks, before) = (model.projects, model.tasks, board.items())
@@ -116,7 +116,7 @@ private let statusChanges = [
         #expect(model.tasks == tasks)
     }
 
-    @Test("A refused rename, remove or Project name leaves the files and the board as they were")
+    @Test("T09-31 A refused rename, remove or Project name leaves the files and the board as they were")
     func refusedChange() async throws {
         let model = try await makeModel(board)
         let (projects, tasks, before) = (model.projects, model.tasks, board.items())
@@ -133,7 +133,7 @@ private let statusChanges = [
         #expect(model.tasks == tasks)
     }
 
-    @Test("The board shows each change at once, and the page, the open Task and the filter stay")
+    @Test("T09-32 The board shows each change at once, and the page, the open Task and the filter stay")
     func boardShowsEachChange() async throws {
         let model = try await makeModel(board)
         model.openTask = key
@@ -160,7 +160,7 @@ private let statusChanges = [
         #expect(model.filter.search == "Task")
     }
 
-    @Test("A remove keeps an unsaved edit, and a Task that just left the Status does not move")
+    @Test("T09-33 A remove keeps an unsaved edit, and a Task that just left the Status does not move")
     func removeKeepsUnsavedEdits() async throws {
         let model = try await makeModel(board)
         model.edit(key) { $0.title = "Mine" }
@@ -173,7 +173,7 @@ private let statusChanges = [
         #expect(!model.hasUnsavedEdits)
     }
 
-    @Test("A remove also moves the Tasks that a filter hides")
+    @Test("T09-34 A remove also moves the Tasks that a filter hides")
     func removeMovesHiddenTasks() async throws {
         let model = try await makeModel(board)
         model.filter.search = "Task t1"
@@ -183,7 +183,7 @@ private let statusChanges = [
         #expect(cards(model) == ["In Progress": [], "Done": ["t1", "t2", "t3"]])
     }
 
-    @Test("A conflict in a different field does not stop a rename or a remove, and both versions stay",
+    @Test("T09-35 A conflict in a different field does not stop a rename or a remove, and both versions stay",
           arguments: statusChanges)
     fileprivate func conflictBeforeTheChange(_ change: StatusChange) async throws {
         let model = try await makeModel(board)
@@ -200,7 +200,7 @@ private let statusChanges = [
         #expect(names(model) == change.statuses)
     }
 
-    @Test("Text that the person types during a rename or a remove is saved with the new Status",
+    @Test("T09-36 Text that the person types during a rename or a remove shows with the new Status at once, and is saved",
           arguments: statusChanges)
     fileprivate func typingDuringTheChange(_ change: StatusChange) async throws {
         let held = HeldDisk(board)
@@ -212,13 +212,17 @@ private let statusChanges = [
             model.edit(key) { $0.title = "Mine" }
         }
         try await #require(work).value
+        #expect(model.tasks[key]?.title == "Mine")
+        #expect(model.tasks[key]?.status == change.status)
+        #expect(!model.hasUnknownStatus(key))
+        #expect(cards(model)[change.status]?.filter { $0.hasPrefix("t") && $0.count == 2 } == ["t1", "t2", "t3"])
         await model.flush()
         #expect(board.read("home/t1.md") == text("t1", title: "Mine", status: change.status))
         #expect(model.tasks[key]?.status == change.status)
         #expect(model.conflicts.isEmpty)
     }
 
-    @Test("A rename or a remove that stops at a read-only Task is an error, and the same change finishes",
+    @Test("T09-37 A rename or a remove that stops at a read-only Task is an error, and the same change finishes",
           arguments: statusChanges)
     fileprivate func changeAfterAStop(_ change: StatusChange) async throws {
         let model = try await makeModel(board)
@@ -230,5 +234,71 @@ private let statusChanges = [
         try await change.run(model)
         #expect(names(model) == change.statuses)
         #expect(cards(model)[change.status] == ["t1", "t2", "t3"])
+    }
+
+    @Test("T09-36 A Task that the person moves to the Status during its rename or remove has the new Status at once",
+          arguments: statusChanges)
+    fileprivate func moveDuringTheChange(_ change: StatusChange) async throws {
+        let moved = TaskKey(project: "home", id: "t2")
+        let held = HeldDisk(board)
+        let model = try await makeModel(board, disk: held.disk)
+        model.setStatus("In Progress", for: moved)
+        await model.flush()
+        var work: Task<Void, any Error>?
+        try await held.whileBusy {
+            work = Task { try await change.run(model) }
+            for _ in 0..<50 { await Task.yield() }
+            model.setStatus("To Do", for: moved)
+        }
+        try await #require(work).value
+        #expect(model.tasks[moved]?.status == change.status)
+        #expect(!model.hasUnknownStatus(moved))
+        await model.flush()
+        #expect(board.read("home/t2.md").contains("status: \(change.status)\n"))
+        #expect(model.tasks[moved]?.status == change.status)
+        #expect(model.conflicts.isEmpty)
+    }
+
+    @Test("T09-38 The number of Tasks in a Status is the number that a remove moves")
+    func taskCountIsTheNumberThatMoves() async throws {
+        board.write("home/n4.md", "---\ntitle: No status\n---\n")
+        board.write("home/n5.md", text("n5", status: "Waiting"))
+        board.write("home/n6.md", text("n6", status: "to do"))
+        board.write("home/n7.md", text("n7", status: "Done"))
+        board.write("work/project.md", "---\nname: Work\n---\n")
+        board.write("work/w1.md", text("w1", status: "To Do"))
+        board.write("home/project.md", "---\nname: Home\n---\n")
+        for id in ["t1", "t2", "t3"] { board.write("home/\(id).md", text(id, status: "To Do")) }
+        let model = BoardModel(disk: BoardDisk(root: board.root), saveDelay: .seconds(60))
+        await model.start()
+        try #require(model.problems.isEmpty)
+
+        #expect(model.taskCount(of: "To Do", in: "home") == 4)
+        #expect(model.taskCount(of: "In Progress", in: "home") == 0)
+        #expect(model.taskCount(of: "Done", in: "home") == 1)
+        #expect(model.taskCount(of: "To Do", in: "work") == 1)
+
+        let count = model.taskCount(of: "To Do", in: "home")
+        try await model.removeStatus("To Do", movingTasksTo: "In Progress", in: "home")
+        #expect(model.taskCount(of: "In Progress", in: "home") == count)
+        #expect(model.tasks[TaskKey(project: "home", id: "n5")]?.status == "Waiting")
+        #expect(model.tasks[TaskKey(project: "home", id: "n6")]?.status == "to do")
+    }
+
+    @Test("T09-38 The number of Tasks in a Status has the Tasks that a filter hides, and follows an unsaved move")
+    func taskCountWithAFilterAndAnUnsavedMove() async throws {
+        let model = try await makeModel(board)
+        model.filter.search = "Task t1"
+        #expect(model.taskCount(of: "To Do", in: "home") == 3)
+        model.setStatus("Done", for: key)
+        #expect(model.taskCount(of: "To Do", in: "home") == 2)
+        #expect(model.taskCount(of: "Done", in: "home") == 1)
+    }
+
+    @Test("T09-38 A Status or a Project that does not exist has no Tasks")
+    func taskCountOfNothing() async throws {
+        let model = try await makeModel(board)
+        #expect(model.taskCount(of: "Gone", in: "home") == 0)
+        #expect(model.taskCount(of: "To Do", in: "gone") == 0)
     }
 }
