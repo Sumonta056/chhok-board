@@ -83,9 +83,7 @@ private struct ColumnCover: ViewModifier {
     @State private var id = UUID()
 
     func body(content: Content) -> some View {
-        content
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { window.drag.covers[id] = $0 }
-            .onDisappear { window.drag.covers[id] = nil }
+        content.onShownFrameChange { $0.frame(in: .global) } action: { window.drag.covers[id] = $0 }
     }
 }
 
