@@ -82,8 +82,7 @@ extension BoardModel {
         if let index = projects.firstIndex(where: { $0.id == id }) { try? change(&projects[index]) }
         for key in tasks.keys where key.project == id && tasks[key]?.status == old { tasks[key]?.status = new }
         for key in drafts.keys where key.project == id {
-            if moved.contains(key.id), drafts[key]?.base.status == old { drafts[key]?.base.status = new }
-            if drafts[key]?.mine.status == old { drafts[key]?.mine.status = new }
+            drafts[key]?.replaceStatus(old, with: new, isFileChanged: moved.contains(key.id))
         }
         if quickAdd?.project == id, quickAdd?.status == old { quickAdd?.status = new }
     }

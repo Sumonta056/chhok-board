@@ -1,6 +1,16 @@
 struct TaskDraft {
     var base: BoardTask
     var mine: BoardTask
+    var oldStatuses: Set<String> = []
+
+    mutating func replaceStatus(_ old: String, with new: String, isFileChanged: Bool) {
+        let isMoved = mine.status != base.status
+        if base.status == old, isFileChanged || !isMoved || mine.status != new {
+            base.status = new
+            if !isFileChanged { oldStatuses.insert(old) }
+        }
+        if mine.status == old { mine.status = new }
+    }
 }
 
 extension BoardModel {
@@ -28,7 +38,7 @@ extension BoardModel {
         var task = old
         change(&task)
         guard task != old else { return }
-        drafts[key] = TaskDraft(base: drafts[key]?.base ?? old, mine: task)
+        drafts[key, default: TaskDraft(base: old, mine: old)].mine = task
         tasks[key] = task
         startSaveTimer()
     }
@@ -119,7 +129,9 @@ extension BoardModel {
     private func save(_ key: TaskKey) async -> Bool {
         guard let sent = drafts[key] else { return true }
         do {
-            let outcome = try await disk.save(sent.mine, base: sent.base, in: key.project)
+            let outcome = try await disk.save(
+                sent.mine, base: sent.base, oldStatuses: sent.oldStatuses, in: key.project
+            )
             saveCount += 1
             saveErrors[key] = nil
             finish(sent, with: outcome, for: key)

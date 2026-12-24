@@ -79,7 +79,9 @@ public actor BoardDisk {
         }
     }
 
-    public func save(_ mine: BoardTask, base: BoardTask, in project: String) throws -> SaveOutcome {
+    public func save(
+        _ mine: BoardTask, base: BoardTask, oldStatuses: Set<String> = [], in project: String
+    ) throws -> SaveOutcome {
         guard !mine.title.singleLine.isEmpty else { throw DiskError.emptyTaskTitle }
         guard mine.order?.isFinite != false else { throw DiskError.orderIsNotFinite }
         let folder = try projectFolder(project)
@@ -89,7 +91,8 @@ public actor BoardDisk {
         guard file != nil || TaskField.allCases.contains(where: { $0 != .order && !TaskMerge.same($0, mine, base) })
         else { return SaveOutcome(task: mine, conflict: nil, isRemoved: true) }
         let text = try file?.text()
-        let defaultStatus = (try? readProject(project, in: folder).statuses[0].name) ?? base.status
+        let statuses = (try? readProject(project, in: folder).statuses.map(\.name)) ?? []
+        let defaultStatus = statuses.first ?? base.status
         let mineText = try TaskFile.encode(mine, over: text)
         let mineOnDisk = try TaskFile.decode(mineText, id: mine.id, defaultStatus: defaultStatus)
         guard let file, let text else {
@@ -97,13 +100,15 @@ public actor BoardDisk {
             return SaveOutcome(task: mineOnDisk, conflict: nil)
         }
 
-        let theirs = try TaskFile.decode(text, id: mine.id, defaultStatus: defaultStatus)
+        let onDisk = try TaskFile.decode(text, id: mine.id, defaultStatus: defaultStatus)
+        var theirs = onDisk
+        if oldStatuses.contains(theirs.status), !statuses.contains(theirs.status) { theirs.status = base.status }
         let result = TaskMerge.merge(base: base, mine: mineOnDisk, theirs: theirs)
         let conflict = result.conflicts.isEmpty ? nil : TaskConflict(
             key: TaskKey(project: project, id: mine.id), mine: mine, theirs: theirs,
             fields: result.conflicts, mineText: mineText
         )
-        guard result.merged != theirs else { return SaveOutcome(task: theirs, conflict: conflict) }
+        guard result.merged != onDisk else { return SaveOutcome(task: onDisk, conflict: conflict) }
 
         let mergedText = try TaskFile.encode(result.merged, over: text)
         let merged = try TaskFile.decode(mergedText, id: mine.id, defaultStatus: defaultStatus)
