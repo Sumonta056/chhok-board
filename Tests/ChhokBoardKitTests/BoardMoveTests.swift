@@ -194,6 +194,29 @@ private let impossiblePlaces = [
     ),
 ]
 
+private let extremePlaces = [
+    UnknownCase(
+        testDescription: "To the end, below a very large order",
+        known: [1000, 2000, 3000], unknown: ["u1": 1e19], expected: ["t1", "t2", "t3", "u1", "p1"],
+        action: { move("p1", before: nil, in: $0) }
+    ),
+    UnknownCase(
+        testDescription: "To the end, below a very large order and Tasks without an order",
+        known: [1000, nil, nil], unknown: ["u1": 1e19], expected: ["t1", "u1", "t2", "t3", "p1"],
+        action: { move("p1", before: nil, in: $0) }
+    ),
+    UnknownCase(
+        testDescription: "To the top, above a very small order",
+        known: [1000, 2000, 3000], unknown: ["u1": -1e19], expected: ["p1", "u1", "t1", "t2", "t3"],
+        action: { move("p1", before: "u1", in: $0) }
+    ),
+    UnknownCase(
+        testDescription: "Between a Task and an unknown Task with the same very small order",
+        known: [-1e19, 2000, 3000], unknown: ["u1": -1e19], expected: ["t1", "p1", "u1", "t2", "t3"],
+        action: { move("p1", before: "u1", in: $0) }
+    ),
+]
+
 @MainActor
 @Suite struct BoardMoveTests {
     private let board = TemporaryBoard()
@@ -749,6 +772,11 @@ private let impossiblePlaces = [
         #expect(board.read("home/u1.md") == before)
         #expect(board.read("home/u2.md").contains("\nstatus: To Do\n"))
         #expect(model.tasks[key("u2")]?.order != nil)
+    }
+
+    @Test("T06-35 A move beside an unknown Task with an extreme order gets its exact place", arguments: extremePlaces)
+    private func movesBesideAnExtremeOrder(_ example: UnknownCase) async throws {
+        try await checkMoveBesideUnknownTasks(example) { $0 }
     }
 
     private func checkMoveBesideUnknownTasks(
