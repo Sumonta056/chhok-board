@@ -73,29 +73,48 @@ import Testing
 
     @Test("T05-06 A change that arrives during a reload shows after a second reload")
     func reloadsAgainAfterAChangeDuringAReload() async throws {
-        let model = try await watchedModel()
-        writeTask("t1", title: "First")
-        let reload = Task { await model.reload() }
-        await Task.yield()
-        blockMainActor(for: 0.3)
-        writeTask("t1", title: "Second")
-        blockMainActor(for: 0.5)
-        await reload.value
-        #expect(try await waits { model.tasks[key]?.title == "Second" })
+        let (changes, reports) = AsyncStream<Void>.makeStream()
+        try await changeDuringAReload(changes: { _ in changes }) { _ in reports.yield() }
     }
 
     @Test("T05-06 A reload that is asked for during a reload ends with the newest files")
     func secondReloadHasTheNewestFiles() async throws {
-        let model = try await watchedModel()
+        var second: Task<String?, Never>?
+        try await changeDuringAReload(changes: silentWatch) { model in
+            second = Task {
+                await model.reload()
+                return model.tasks[key]?.title
+            }
+        }
+        #expect(await second?.value == "Second")
+    }
+
+    private func changeDuringAReload(
+        changes: @escaping @Sendable (URL) -> AsyncStream<Void>, askAgain: (BoardModel) -> Void
+    ) async throws {
+        let steps = DiskSteps(board) { $0.write("home/t1.md", "---\ntitle: Second\nstatus: To Do\n---\n") }
+        let model = try await makeModel(board, disk: steps.disk, changes: changes)
         writeTask("t1", title: "First")
+        let hold = Task { try await steps.run() }
+        await steps.waitUntilHeld()
+        defer { steps.release() }
+
         let reload = Task { await model.reload() }
-        await Task.yield()
-        blockMainActor(for: 0.3)
-        writeTask("t1", title: "Second")
-        await model.reload()
-        #expect(model.tasks[key]?.title == "Second")
+        try #require(try await waits { model.runningReload != nil && !model.needsReload })
+        var isQueued = false
+        let write = Task {
+            isQueued = true
+            try await steps.run()
+        }
+        try #require(try await waits { isQueued })
+        askAgain(model)
+        try #require(try await waits { model.needsReload }, "Nothing asked for a second reload")
+
+        steps.release()
         await reload.value
         #expect(model.tasks[key]?.title == "Second")
+        try await hold.value
+        try await write.value
     }
 
     @Test("T05-07 The problem of a half-written file goes away when the file is complete")
@@ -299,12 +318,12 @@ import Testing
 
     @Test("T05-30 An unsaved edit stays while the Central Folder is gone, and is saved when the folder comes back")
     func editWithoutTheCentralFolder() async throws {
-        let model = try await watchedModel()
+        let model = try await watchedModel(saveDelay: .milliseconds(100))
         model.setTitle("My title", for: key)
         let away = elsewhere.root.appending(path: "away")
         try FileManager.default.moveItem(at: board.root, to: away)
         try #require(try await waits { model.loadError != nil }, "A removed folder gives no error")
-        await model.flush()
+        try #require(try await waits { model.saveError != nil }, "A save without the folder gives no error")
         #expect(model.hasUnsavedEdits)
         #expect(model.tasks[key]?.title == "My title")
         try #require(!exists(board.root), "The app made an empty folder in place of the removed one")
@@ -312,9 +331,7 @@ import Testing
         try FileManager.default.moveItem(at: away, to: board.root)
         #expect(try await waits { model.loadError == nil })
         #expect(model.tasks[key]?.title == "My title")
-        await model.flush()
-        #expect(!model.hasUnsavedEdits)
-        #expect(model.saveError == nil)
+        #expect(try await waits { !model.hasUnsavedEdits && model.saveError == nil })
         #expect(model.conflicts.isEmpty)
         #expect(board.read("home/t1.md").contains("My title"))
     }
@@ -505,16 +522,16 @@ import Testing
 
     @Test("T05-37 Text that the person types while the file is half-written is saved when the file is complete")
     func editDuringAHalfWrittenFile() async throws {
-        let model = try await watchedModel()
+        let model = try await watchedModel(saveDelay: .milliseconds(100))
         model.openTask = key
         board.write("home/t1.md", "---\ntitle: Hal")
         #expect(try await waits { model.problems.map(\.path) == ["home/t1.md"] })
         model.setDescription("My text\n", for: key)
         #expect(model.tasks[key]?.description == "My text\n")
+        try #require(try await waits { model.saveError != nil }, "A save of a broken file gives no error")
 
         writeTask("t1", title: "Complete", more: "order: 1000\n")
-        #expect(try await waits { model.problems.isEmpty })
-        await model.flush()
+        #expect(try await waits { model.problems.isEmpty && !model.hasUnsavedEdits })
         #expect(model.tasks[key]?.title == "Complete")
         #expect(model.tasks[key]?.description == "My text\n")
         #expect(model.conflicts.isEmpty)
@@ -607,6 +624,133 @@ import Testing
         #expect(model.notice == nil)
     }
 
+    @Test(
+        "T05-40 An edit that could not be saved is saved without an action when the folder or the file is good again",
+        arguments: [true, false]
+    )
+    func failedSaveIsRepeated(_ isFolder: Bool) async throws {
+        let model = try await watchedModel(saveDelay: .milliseconds(100))
+        let other = TaskKey(project: "home", id: "t2")
+        let away = elsewhere.root.appending(path: "away")
+        model.openTask = key
+        if isFolder {
+            try FileManager.default.moveItem(at: board.root, to: away)
+            try #require(try await waits { model.loadError != nil })
+        } else {
+            board.write("home/t1.md", "---\ntitle: Hal")
+            board.write("home/t2.md", "---\ntitle: Hal")
+            try #require(try await waits { model.problems.count == 2 })
+        }
+        model.setDescription("My text\n", for: key)
+        if isFolder { model.setDescription("Other text\n", for: other) }
+        try #require(try await waits { model.saveError != nil })
+        #expect(model.hasUnsavedEdits)
+
+        if isFolder {
+            try FileManager.default.moveItem(at: away, to: board.root)
+        } else {
+            writeTask("t1", title: "Complete")
+            writeTask("t2", title: "Complete")
+        }
+        #expect(try await waits { !model.hasUnsavedEdits && model.saveError == nil })
+        #expect(board.read("home/t1.md").contains("My text\n"))
+        #expect(board.read("home/t2.md").contains("Other text\n") == isFolder)
+        #expect(model.tasks[key]?.description == "My text\n")
+        #expect(model.tasks[key]?.title == (isFolder ? "Task t1" : "Complete"))
+        #expect(model.conflicts.isEmpty)
+        #expect(model.openTask == key)
+        #expect(model.notice == nil)
+    }
+
+    @Test(
+        "T05-41 The page, the panel and the text stay when the Project folder of an unsaved edit is removed",
+        arguments: [Page.project("home"), .all]
+    )
+    func removedProjectWithAnEdit(_ page: Page) async throws {
+        board.write("work/project.md", "---\nname: Work\n---\n")
+        let model = try await watchedModel(saveDelay: .milliseconds(100))
+        let home = board.root.appending(path: "home")
+        let away = elsewhere.root.appending(path: "home")
+        model.page = page
+        model.openTask = key
+        model.setDescription("My text\n", for: key)
+        let isKept = {
+            model.page == page
+                && model.openTask == key
+                && model.tasks[key]?.description == "My text\n"
+                && model.notice == nil
+                && (page == .all || model.projects.contains { $0.id == "home" })
+        }
+
+        try FileManager.default.moveItem(at: home, to: away)
+        try await expect({ model.saveError != nil }, while: isKept)
+        for id in ["w1", "w2"] {
+            board.write("work/\(id).md", "---\ntitle: Report\nstatus: To Do\n---\n")
+            try await expect({ model.tasks[TaskKey(project: "work", id: id)] != nil }, while: isKept)
+        }
+        #expect(model.saveError != nil)
+        #expect(model.hasUnsavedEdits)
+        try #require(!exists(home), "The app made the Project folder again")
+
+        try FileManager.default.moveItem(at: away, to: home)
+        try await expect({ !model.hasUnsavedEdits && model.saveError == nil }, while: isKept)
+        #expect(board.read("home/t1.md").contains("My text\n"))
+        #expect(try await waits { model.tasks.count == 5 && model.projects.map(\.id) == ["home", "work"] })
+        #expect(isKept())
+        #expect(model.conflicts.isEmpty)
+    }
+
+    @Test(
+        "T05-42 The Tag filter stays while the only file with the Tag cannot be read, and goes when the Tag is gone",
+        arguments: ["home/t1.md", "home/project.md"]
+    )
+    func tagFilterDuringAHalfWrittenFile(_ path: String) async throws {
+        let model = try await watchedModel()
+        model.page = .all
+        writeTask("t1", title: "Tagged", more: "tags: [bug]\n")
+        try #require(try await waits { model.allTags == ["bug"] })
+        model.filter = BoardFilter(search: "a", tag: "bug")
+        let isKept = { model.filter == BoardFilter(search: "a", tag: "bug") }
+
+        board.write(path, "---\ntitle: Hal")
+        try await expect({ model.problems.map(\.path) == [path] }, while: isKept)
+        board.write("work/project.md", "---\nname: Work\n---\n")
+        try await expect({ model.projects.contains { $0.id == "work" } }, while: isKept)
+        await model.flush()
+        #expect(isKept())
+
+        board.write("home/project.md", "---\nname: Home\n---\n")
+        writeTask("t1", title: "Complete", more: "tags: [bug]\n")
+        try await expect({ model.problems.isEmpty && model.tasks[key]?.title == "Complete" }, while: isKept)
+        #expect(isKept())
+
+        writeTask("t1", title: "Without a tag")
+        #expect(try await waits { model.tasks[key]?.title == "Without a tag" })
+        #expect(model.filter == BoardFilter(search: "a"))
+    }
+
+    @Test(
+        "T05-43 A new Task that the person types moves to the first Status when an Agent renames its Status",
+        arguments: [("In Progress", "Ideas", "Ideas"), ("Done", "Ideas", "Done"), ("To Do", "Ideas", "Ideas")]
+    )
+    func renamedStatusDuringQuickAdd(_ status: String, _ first: String, _ expected: String) async throws {
+        let model = try await watchedModel()
+        model.page = .project("home")
+        model.startQuickAdd(to: status, in: "home")
+        model.quickAdd?.title = "Call mom"
+        board.write("home/project.md", "---\nname: Home\nstatuses:\n  - \(first)\n  - Doing\n  - Done | green | closed\n---\n")
+        try await expect({ model.columns(of: "home").first?.status.name == first }, while: {
+            model.quickAdd?.title == "Call mom" && model.quickAdd?.project == "home"
+        })
+        #expect(model.quickAdd?.status == expected)
+        #expect(model.quickAdd?.title == "Call mom")
+
+        await model.submitQuickAdd()
+        #expect(model.quickAdd == nil)
+        let column = model.columns(of: "home").first { $0.status.name == expected }
+        #expect(column?.tasks.contains { $0.title == "Call mom" } == true)
+    }
+
     private func modelWithWork() async throws -> BoardModel {
         let model = try await makeModel(board, changes: FolderWatcher.changes(in:))
         board.write("work/project.md", "---\nname: Work\n---\n")
@@ -621,6 +765,40 @@ import Testing
         try FileManager.default.moveItem(
             at: board.root.appending(path: "work"), to: elsewhere.root.appending(path: "work")
         )
+    }
+}
+
+private final class DiskSteps: Sendable {
+    let disk: BoardDisk
+    private let isHeld: AsyncStream<Void>
+    private let gate = DispatchSemaphore(value: 0)
+
+    init(_ board: TemporaryBoard, afterTheFirstRead change: @escaping @Sendable (TemporaryBoard) -> Void) {
+        let (isHeld, held) = AsyncStream<Void>.makeStream()
+        let runs = Mutex(0)
+        self.isHeld = isHeld
+        disk = BoardDisk(root: board.root, newID: { [gate] used in
+            let run = runs.withLock { $0 += 1; return $0 }
+            if run == 1 {
+                held.yield()
+                _ = gate.wait(timeout: .now() + 60)
+            } else {
+                change(board)
+            }
+            return BoardTask.newID(avoiding: used)
+        })
+    }
+
+    func run() async throws {
+        _ = try await disk.createTask(titled: "Other", status: "Done", order: 1, in: "home")
+    }
+
+    func waitUntilHeld() async {
+        for await _ in isHeld { break }
+    }
+
+    func release() {
+        gate.signal()
     }
 }
 
