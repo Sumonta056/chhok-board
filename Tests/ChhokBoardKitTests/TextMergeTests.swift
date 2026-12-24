@@ -146,9 +146,9 @@ private func check(_ merge: Merge, sourceLocation: SourceLocation = #_sourceLoca
         }
     }
 
-    @Test("T05-50 A letter stays at its place when an Agent changes both ends of a long paragraph", arguments: [20, 60, 200])
-    func longParagraph(_ count: Int) {
-        let half = (1...count).map { "word\($0) " }.joined()
+    @Test("T05-50 A letter stays at its place when an Agent changes both ends of a long paragraph", arguments: [20, 60, 200, 1_000])
+    func longParagraph(_ wordsOnEachSide: Int) {
+        let half = (1...wordsOnEachSide).map { "word\($0) " }.joined()
         for typed in ["কক", "কি"] {
             let start = "Changed " + half + typed
             let rest = " " + half + "changed"
@@ -158,7 +158,7 @@ private func check(_ merge: Merge, sourceLocation: SourceLocation = #_sourceLoca
                 into: "Changed " + half + "ক" + rest
             )
             let isCorrect = result.text == start + rest && result.end == start.utf16.count
-            #expect(isCorrect, "\(count) words, \(typed): the place is \(result.end), not \(start.utf16.count)")
+            #expect(isCorrect, "\(2 * wordsOnEachSide) words, \(typed): the place is \(result.end), not \(start.utf16.count)")
         }
     }
 
