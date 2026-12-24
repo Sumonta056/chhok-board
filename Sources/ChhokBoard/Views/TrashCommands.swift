@@ -46,7 +46,7 @@ final class BoardFocus {
     }
 
     static func isOutsideBoard(_ window: NSWindow?) -> Bool {
-        guard let window, window.identifier?.rawValue == "main", window.attachedSheet == nil else { return true }
+        guard let window, window.identifier?.rawValue == "main" else { return true }
         return window.firstResponder is NSText || window.firstResponder is NSDatePicker
     }
 
