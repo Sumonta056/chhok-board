@@ -364,7 +364,7 @@ private let brokenTexts = [
             .replacingOccurrences(of: "  - To Do | blue\n  - In Progress | amber\n", with: "  - Next | pink\n"))
     }
 
-    @Test("A save or a rename without a change writes no file")
+    @Test("T09-19 A save or a rename without a change writes no file")
     func noChangeWritesNothing() async throws {
         let project = try await open()
         let before = board.items()
@@ -373,7 +373,7 @@ private let brokenTexts = [
         #expect(board.items() == before)
     }
 
-    @Test("A rename or a remove of a Status that the Project does not have changes no file")
+    @Test("T09-20 A rename or a remove of a Status that the Project does not have changes no file")
     func unknownStatusChangesNothing() async throws {
         _ = try await open()
         board.write("home/e5.md", taskText("Five", "Waiting"))
@@ -383,7 +383,7 @@ private let brokenTexts = [
         #expect(board.items() == before)
     }
 
-    @Test("A remove that stops at a read-only Task keeps the Status, and the same remove finishes",
+    @Test("T09-21 A remove that stops at a read-only Task keeps the Status, and the same remove finishes",
           arguments: ["a1", "b2"])
     func removeStopsAtAReadOnlyTask(_ id: String) async throws {
         _ = try await open()
@@ -400,7 +400,7 @@ private let brokenTexts = [
         #expect(try await loadProject().statuses.map(\.name) == ["In Progress", "Done"])
     }
 
-    @Test("A broken Task file does not stop a remove and stays a visible problem", arguments: brokenTexts)
+    @Test("T09-22 A broken Task file does not stop a remove and stays a visible problem", arguments: brokenTexts)
     func removeWithABrokenFile(_ text: String) async throws {
         _ = try await open()
         board.write("home/a0.md", text)
@@ -410,7 +410,7 @@ private let brokenTexts = [
         #expect(try await disk.load().problems.map(\.path) == ["home/a0.md"])
     }
 
-    @Test("A broken Project file is not written over, and no Task changes")
+    @Test("T09-23 A broken Project file is not written over, and no Task changes")
     func brokenProjectFile() async throws {
         var project = try await open()
         project.name = "House"
@@ -425,7 +425,7 @@ private let brokenTexts = [
         #expect(board.items() == before)
     }
 
-    @Test("A Project folder that does not exist is an error and is not made")
+    @Test("T09-24 A Project folder that does not exist is an error and is not made")
     func unknownProject() async throws {
         _ = try await open()
         let before = board.items()
@@ -435,5 +435,86 @@ private let brokenTexts = [
             try await disk.removeStatus("To Do", movingTasksTo: "Done", in: "gone")
         }
         #expect(board.items() == before)
+    }
+
+    @Test("T09-19 A long path that a person wrote in the Project file stays when a different field changes")
+    func longPathStays() async throws {
+        _ = try await open()
+        let text = projectText.replacingOccurrences(of: "~/Projects/home", with: "\(NSHomeDirectory())/Projects/home")
+        board.write("home/project.md", text)
+        var project = try await loadProject()
+        let before = board.items()
+        try await disk.save(project)
+        #expect(board.items() == before)
+
+        project.name = "House"
+        try await disk.save(project)
+        #expect(board.read("home/project.md") == text.replacingOccurrences(of: "name: Home", with: "name: House"))
+    }
+
+    @Test("T09-25 A rename that stops at a read-only Project file is an error, and the same rename finishes")
+    func renameStopsAtAReadOnlyProjectFile() async throws {
+        _ = try await open()
+        board.setPermissions(0o444, of: "home/project.md")
+        let error = await #expect(throws: (any Error).self) {
+            try await disk.renameStatus("To Do", to: "Next", in: "home")
+        }
+        #expect(isReadable(try #require(error)))
+        #expect(board.read("home/project.md") == projectText)
+
+        board.setPermissions(0o644, of: "home/project.md")
+        try await disk.renameStatus("To Do", to: "Next", in: "home")
+        #expect(board.read("home/a1.md") == taskText("One", "Next"))
+        #expect(board.read("home/b2.md") == taskText("Two", "Next"))
+        #expect(board.read("home/c3.md") == taskText("Three", "In Progress"))
+        #expect(board.read("home/project.md") == projectText.replacingOccurrences(of: "- To Do |", with: "- Next |"))
+    }
+
+    @Test("T09-26 A new Linked Repository in the home folder has the short form", arguments: [
+        ("\(NSHomeDirectory())/Projects/new", "~/Projects/new"),
+        ("\(NSHomeDirectory())/Projects/new/", "~/Projects/new"),
+        ("~/Projects/new", "~/Projects/new"),
+        ("/opt/new", "/opt/new"),
+    ])
+    func newRepositoryHasTheShortForm(_ path: String, _ expected: String) async throws {
+        var project = try await open()
+        project.repository = path
+        try await disk.save(project)
+        #expect(board.read("home/project.md") == projectText.replacingOccurrences(of: "~/Projects/home", with: expected))
+        #expect(try await loadProject().repository == expected)
+        let created = try await disk.createProject(named: "New", icon: "home", repository: path)
+        #expect(created.repository == expected)
+    }
+
+    @Test("T09-27 A Task without a Status shows in the new first Status, and its file does not change")
+    func reorderWithATaskWithoutAStatus() async throws {
+        var project = try await open()
+        board.write("home/e5.md", "---\ntitle: Five\n---\n")
+        #expect(try await loadStatuses()["e5"] == "To Do")
+        let before = board.items()
+        project.moveStatus(from: 0, to: 1)
+        try await disk.save(project)
+        #expect(changedFiles(since: before) == ["home/project.md"])
+        #expect(try await loadStatuses()["e5"] == "In Progress")
+    }
+
+    @Test("T09-29 Each Status error is one clear sentence", arguments: [
+        (.emptyName, "name"), (.duplicateName, "name"), (.badCharacter, "|"), (.lastOpen, "open"), (.lastClosed, "closed"),
+    ] as [(StatusError, String)])
+    func statusErrorIsASentence(_ error: StatusError, _ word: String) {
+        let text = error.localizedDescription
+        #expect(isReadable(error))
+        #expect(!text.contains("StatusError"))
+        #expect(text.contains(word))
+        #expect(text.first?.isUppercase == true)
+        #expect(text.hasSuffix("."))
+        #expect(!text.dropLast().contains(". "))
+        #expect(text == text.singleLine)
+    }
+
+    @Test("T09-29 Each Status error has its own sentence")
+    func statusErrorsAreDifferent() {
+        let errors: [StatusError] = [.emptyName, .duplicateName, .badCharacter, .lastOpen, .lastClosed]
+        #expect(Set(errors.map(\.localizedDescription)).count == errors.count)
     }
 }
