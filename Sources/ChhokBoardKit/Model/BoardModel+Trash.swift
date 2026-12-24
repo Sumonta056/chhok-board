@@ -41,8 +41,9 @@ extension BoardModel {
             saveCount += 1
             finish(trashed)
         } catch {
-            show("The task could not be moved to the Trash. \(error.localizedDescription)")
             await reload()
+            if tasks[key] == nil, openTask == key { openTask = nil }
+            show("The task could not be moved to the Trash. \(error.localizedDescription)")
         }
     }
 
@@ -85,7 +86,11 @@ extension BoardModel {
         }
         if conflicts[key] == nil { conflicts[key] = removed.conflict }
         await reload()
-        open(key)
+        if project(key.project) == nil {
+            show("The file of the task is back, but the Project cannot be read.")
+        } else {
+            open(key)
+        }
     }
 
     private func open(_ key: TaskKey) {
