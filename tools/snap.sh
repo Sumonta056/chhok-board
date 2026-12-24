@@ -105,7 +105,7 @@ scene() {
     sidebar) sidebar sidebar true 0 ;;
     projects) sidebar projects true 30 ;;
     projects-collapsed) sidebar projects-collapsed false 30 ;;
-    all|filter|no-result|task) view "$1" ;;
+    all|filter|no-result|task|drag|drag-end) view "$1" ;;
     task-narrow) view task-narrow 900 ;;
     task-long) task task-long ;;
     narrow-tag) tag narrow-tag 872 ;;
@@ -120,5 +120,5 @@ scene() {
   esac
 }
 
-[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed all filter no-result narrow narrow-tag task task-narrow task-long
+[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed all filter no-result narrow narrow-tag task task-narrow task-long drag drag-end
 for name in "$@"; do scene "$name"; done

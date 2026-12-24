@@ -27,6 +27,7 @@ enum Snapshot {
             let window = try await window()
             await model.start()
             arrange(model, for: name)
+            arrange(state.drag, for: name)
             state.showsNewProject = name == "new-project"
             if name == "quick-add" {
                 state.startQuickAdd(in: model)
@@ -65,6 +66,14 @@ enum Snapshot {
         default:
             break
         }
+    }
+
+    private static func arrange(_ drag: CardDrag, for scene: String) {
+        guard scene == "drag" || scene == "drag-end" else { return }
+        drag.card = TaskKey(project: "chhok-board", id: "k7m2")
+        drag.place = scene == "drag"
+            ? CardDrag.Place(status: "In Progress", y: 320)
+            : CardDrag.Place(status: "Done", y: .greatestFiniteMagnitude)
     }
 
     private static func window() async throws -> NSWindow {

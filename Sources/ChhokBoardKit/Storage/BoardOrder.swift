@@ -1,6 +1,7 @@
 public enum BoardOrder {
     private static let step = 1000.0
     private static let smallestGap = 0.001
+    private static let scrollEdge = 40.0
 
     public static func sorted(_ tasks: [BoardTask]) -> [BoardTask] {
         tasks.sorted(by: isBefore)
@@ -44,6 +45,19 @@ public enum BoardOrder {
             .sorted { $0.minY < $1.minY }
             .first { $0.id != dragging && y < ($0.minY + $0.maxY) / 2 }?
             .id
+    }
+
+    public static func slot(
+        at y: Double, frames: [(id: String, minY: Double, maxY: Double)], dragging: String, in column: [String]
+    ) -> String? {
+        if let next = slot(at: y, frames: frames, dragging: dragging) { return next }
+        guard let last = column.lastIndex(where: { id in frames.contains { $0.id == id } }) else { return nil }
+        return column[(last + 1)...].first { $0 != dragging }
+    }
+
+    public static func scrollDirection(at y: Double, top: Double, bottom: Double) -> Double {
+        if y < top + scrollEdge { return -1 }
+        return y > bottom - scrollEdge ? 1 : 0
     }
 
     private static func freeOrder(at index: Int, in tasks: [BoardTask]) -> Double? {

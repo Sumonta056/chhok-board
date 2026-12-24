@@ -1,4 +1,8 @@
 extension BoardModel {
+    public enum Direction: Sendable {
+        case up, down, left, right
+    }
+
     public func move(_ key: TaskKey, to status: String, before next: String?) {
         guard let task = tasks[key], project(key.project)?.status(named: status) != nil else { return }
         if task.status == status, isAtVisiblePosition(key, in: status, before: next) { return }
@@ -10,6 +14,24 @@ extension BoardModel {
         }
         for (id, order) in orders {
             edit(TaskKey(project: key.project, id: id)) { $0.order = order }
+        }
+    }
+
+    public func nudge(_ key: TaskKey, _ direction: Direction) {
+        let columns = columns(of: key.project)
+        for (position, column) in columns.enumerated() {
+            guard let index = column.tasks.firstIndex(where: { $0.id == key.id }) else { continue }
+            let step = direction == .up || direction == .left ? -1 : 1
+            switch direction {
+            case .up, .down:
+                guard column.tasks.indices.contains(index + step) else { return }
+                let next = direction == .up ? index - 1 : index + 2
+                move(key, to: column.status.name, before: column.tasks.dropFirst(next).first?.id)
+            case .left, .right:
+                guard columns.indices.contains(position + step) else { return }
+                move(key, to: columns[position + step].status.name, before: nil)
+            }
+            return
         }
     }
 
