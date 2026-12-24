@@ -80,12 +80,12 @@ private let agentStatuses = ["In Progress", "Review"]
         board.write("home/t1.md", text(status, extra: "<<<<<<< HEAD\n"))
     }
 
-    private func saveWhile(_ held: HeldDisk, _ model: BoardModel, thePerson edit: () -> Void) async throws {
+    private func saveWhile(_ held: HeldDisk, _ model: BoardModel, thePerson edit: () async -> Void) async throws {
         var save: Task<Void, Never>?
         try await held.whileBusy {
             save = Task { await model.flush() }
             for _ in 0..<50 { await Task.yield() }
-            edit()
+            await edit()
         }
         await save?.value
         await model.flush()
@@ -323,5 +323,68 @@ private let agentStatuses = ["In Progress", "Review"]
 
         expectSaved(model, status: "To Do")
         #expect(model.hasUnknownStatus(key))
+    }
+
+    @Test("T09-69 A move after more text in the title is saved when the save before it brought a Status of an Agent",
+          arguments: ["To Do", "Done"])
+    func moveAfterTheSaveBringsAStatus(_ status: String) async throws {
+        let held = HeldDisk(board)
+        let model = try await modelWithReview(held.disk)
+        model.edit(key) { $0.title = "Draft" }
+        board.write("home/t1.md", text("Review"))
+        var next: Task<Void, any Error>?
+        try await saveWhile(held, model) {
+            next = Task {
+                try await held.whileBusy {
+                    for _ in 0..<100_000 where model.drafts[key]?.base.status != "Review" { await Task.yield() }
+                    #expect(model.drafts[key]?.base.status == "Review")
+                    #expect(model.tasks[key]?.status == "Review")
+                    model.setStatus(status, for: key)
+                }
+            }
+            for _ in 0..<50 { await Task.yield() }
+            model.edit(key) { $0.title = "Mine" }
+        }
+        try await #require(next).value
+
+        expectSaved(model, status: status)
+    }
+
+    @Test("T09-69 After a move and a move back, a Status of an Agent stays with no conflict")
+    func moveAndBackBeforeTheAgentWrites() async throws {
+        let model = try await modelWithReview()
+        model.edit(key) { $0.title = "Mine" }
+        model.setStatus("Done", for: key)
+        model.setStatus("To Do", for: key)
+        board.write("home/t1.md", text("Review"))
+        await model.flush()
+
+        expectSaved(model, status: "Review")
+    }
+
+    @Test("T09-69 After a move and a move back, a removed file does not come back")
+    func moveAndBackBeforeTheAgentRemoves() async throws {
+        let model = try await modelWithReview()
+        model.setStatus("Done", for: key)
+        model.setStatus("To Do", for: key)
+        try #require(model.hasUnsavedEdits)
+        try FileManager.default.removeItem(at: board.root.appending(path: "home/t1.md"))
+        await model.flush()
+
+        #expect(!board.names(in: "home").contains("t1.md"))
+        #expect(model.tasks[key] == nil)
+        #expect(!model.hasUnsavedEdits)
+    }
+
+    @Test("T09-69 A new selection during the save is saved when the person and the Agent selected the same Status before")
+    func newSelectionAfterTheSameSelection() async throws {
+        let held = HeldDisk(board)
+        let model = try await modelWithReview(held.disk)
+        model.edit(key) { $0.title = "Mine" }
+        model.setStatus("Done", for: key)
+        board.write("home/t1.md", text("Done"))
+        try await saveWhile(held, model) { model.setStatus("Review", for: key) }
+
+        expectSaved(model, status: "Review")
     }
 }
