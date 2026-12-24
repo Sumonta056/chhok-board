@@ -5,8 +5,31 @@ extension BoardModel {
         trashing.contains(key)
     }
 
+    public var hasUnfinishedWork: Bool { hasUnsavedEdits || !trashWork.isEmpty }
+
+    public func finishWork() async {
+        repeat {
+            while let work = trashWork.values.first { await work.value }
+            await flush()
+        } while !trashWork.isEmpty
+    }
+
     public func trash(_ key: TaskKey) async {
         guard tasks[key] != nil, trashing.insert(key).inserted else { return }
+        await run { await self.moveToTrash(key) }
+    }
+
+    private func run(_ work: @escaping @MainActor () async -> Void) async {
+        let id = UUID()
+        let task = Task {
+            await work()
+            trashWork[id] = nil
+        }
+        trashWork[id] = task
+        await task.value
+    }
+
+    private func moveToTrash(_ key: TaskKey) async {
         defer { trashing.remove(key) }
         await flush()
         guard drafts[key] == nil else {
@@ -43,6 +66,10 @@ extension BoardModel {
     private func undo(_ removed: RemovedTask) async {
         guard !removed.isUsed else { return }
         removed.isUsed = true
+        await run { await self.restore(removed) }
+    }
+
+    private func restore(_ removed: RemovedTask) async {
         let key = removed.trashed.key
         do {
             try await disk.restore(removed.trashed)

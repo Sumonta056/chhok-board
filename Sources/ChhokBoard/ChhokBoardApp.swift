@@ -56,7 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard model.hasUnsavedEdits else { return .terminateNow }
+        guard model.hasUnfinishedWork else { return .terminateNow }
         guard closeTimer == nil else { return .terminateLater }
         closeAttempt += 1
         let attempt = closeAttempt
@@ -66,7 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         closeTimer = timer
         RunLoop.main.add(timer, forMode: .common)
         Task {
-            await model.flush()
+            await model.finishWork()
             RunLoop.main.perform(inModes: [.common]) {
                 MainActor.assumeIsolated { self.finishClose(attempt) }
             }
@@ -77,7 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func finishClose(_ attempt: Int) {
         guard attempt == closeAttempt, let closeTimer, closeTimer.isValid else { return }
         closeTimer.invalidate()
-        let closes = !model.hasUnsavedEdits || confirmsClose()
+        let closes = !model.hasUnfinishedWork || confirmsClose()
         self.closeTimer = nil
         if !closes { NSApp.windows.first { $0.identifier?.rawValue == "main" }?.makeKeyAndOrderFront(nil) }
         NSApp.reply(toApplicationShouldTerminate: closes)
@@ -88,6 +88,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.alertStyle = .warning
         alert.messageText = "Close without saving?"
         alert.informativeText = model.saveError ?? "The disk does not answer. Your last changes are not saved."
+        if !model.hasUnsavedEdits {
+            alert.messageText = "Close before the task is moved?"
+            alert.informativeText = "The disk does not answer. The app still moves a task to or from the Trash, so its file and its attachments can be in different places."
+        }
         alert.addButton(withTitle: "Keep open")
         alert.addButton(withTitle: "Close").hasDestructiveAction = true
         NSApp.activate()
