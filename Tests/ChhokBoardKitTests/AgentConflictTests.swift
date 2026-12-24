@@ -24,6 +24,24 @@ private let writes = [
     removeWithTarget,
 ]
 
+private struct Sequence: Sendable, CustomTestStringConvertible {
+    let result: String
+    let change: Change
+
+    var testDescription: String { change.testDescription }
+}
+
+private let sequences = [
+    Sequence(result: "Review", change: Change(testDescription: "two removes") {
+        try await removeWithTarget.run($0)
+        try await $0.removeStatus("In Progress", movingTasksTo: "Review", in: "home")
+    }),
+    Sequence(result: "Doing", change: Change(testDescription: "remove, then a new name for the target") {
+        try await removeWithTarget.run($0)
+        try await $0.renameStatus("In Progress", to: "Doing", in: "home")
+    }),
+]
+
 private let agentStatuses = ["In Progress", "Review"]
 
 @MainActor
@@ -56,6 +74,29 @@ private let agentStatuses = ["In Progress", "Review"]
             edit()
         }
         try await #require(work).value
+    }
+
+    private func breakFile(_ status: String) {
+        board.write("home/t1.md", text(status, extra: "<<<<<<< HEAD\n"))
+    }
+
+    private func saveWhile(_ held: HeldDisk, _ model: BoardModel, thePerson edit: () -> Void) async throws {
+        var save: Task<Void, Never>?
+        try await held.whileBusy {
+            save = Task { await model.flush() }
+            for _ in 0..<50 { await Task.yield() }
+            edit()
+        }
+        await save?.value
+        await model.flush()
+    }
+
+    private func expectSaved(_ model: BoardModel, status: String) {
+        expectTitleIsSaved(status: status)
+        #expect(model.tasks[key]?.status == status)
+        #expect(model.conflicts.isEmpty)
+        #expect(!model.hasUnsavedEdits)
+        #expect(model.saveError == nil)
     }
 
     private func expectTitleIsSaved(status: String) {
@@ -183,5 +224,104 @@ private let agentStatuses = ["In Progress", "Review"]
         #expect(file.contains("title: Mine\nstatus: \(status)\n"))
         #expect(file.contains("Text of the Agent"))
         try expectConflict(model, theirs: status)
+    }
+
+    @Test("T09-65 A move during the save after a remove is a conflict with a Status of the Agent, and is saved over the removed Status",
+          arguments: ["In Progress", "To Do"])
+    func personMovesDuringTheSave(_ status: String) async throws {
+        let held = HeldDisk(board)
+        let model = try await modelWithReview(held.disk)
+        breakFile(status)
+        model.edit(key) { $0.title = "Mine" }
+        try await removeWithTarget.run(model)
+        board.write("home/t1.md", text(status))
+        try await saveWhile(held, model) { model.setStatus("Done", for: key) }
+
+        if status == "To Do" {
+            expectSaved(model, status: "Done")
+        } else {
+            expectTitleIsSaved(status: status)
+            try expectConflict(model, theirs: status)
+        }
+    }
+
+    @Test("T09-66 After two changes of the Statuses, a broken file without a move of the person gets the last correct Status",
+          arguments: sequences, ["To Do", "In Progress"])
+    fileprivate func sequenceWithoutAMove(_ sequence: Sequence, _ status: String) async throws {
+        let model = try await modelWithReview()
+        breakFile(status)
+        model.edit(key) { $0.title = "Mine" }
+        try await sequence.change.run(model)
+        board.write("home/t1.md", text(status))
+        await model.flush()
+
+        expectSaved(model, status: sequence.result)
+    }
+
+    @Test("T09-66 After two changes of the Statuses, a Status that the Agent selected is a conflict with a move of the person",
+          arguments: sequences, [false, true])
+    fileprivate func sequenceWithAMove(_ sequence: Sequence, _ isMovedFirst: Bool) async throws {
+        for status in ["In Progress", sequence.result] {
+            let model = try await modelWithReview()
+            breakFile(status)
+            model.edit(key) { $0.title = "Mine" }
+            if isMovedFirst { model.setStatus("Done", for: key) }
+            try await sequence.change.run(model)
+            if !isMovedFirst { model.setStatus("Done", for: key) }
+            board.write("home/t1.md", text(status))
+            await model.flush()
+
+            expectTitleIsSaved(status: status)
+            try expectConflict(model, theirs: status)
+        }
+    }
+
+    @Test("T09-66 After two changes of the Statuses, a move of the person is saved when the repair has the first Status",
+          arguments: sequences, [false, true])
+    fileprivate func sequenceWithAMoveAndTheFirstStatus(_ sequence: Sequence, _ isMovedFirst: Bool) async throws {
+        let model = try await modelWithReview()
+        breakFile("To Do")
+        model.edit(key) { $0.title = "Mine" }
+        if isMovedFirst { model.setStatus("Done", for: key) }
+        try await sequence.change.run(model)
+        if !isMovedFirst { model.setStatus("Done", for: key) }
+        board.write("home/t1.md", text("To Do"))
+        await model.flush()
+
+        expectSaved(model, status: "Done")
+    }
+
+    @Test("T09-67 A third Status that the person selects while a conflict starts is the version of the person",
+          arguments: [false, true])
+    func thirdStatusDuringTheConflict(_ isRemoved: Bool) async throws {
+        let held = HeldDisk(board)
+        let model = try await modelWithReview(held.disk)
+        breakFile("Review")
+        model.edit(key) { $0.title = "Mine" }
+        model.setStatus("In Progress", for: key)
+        if isRemoved { try await model.removeStatus("To Do", movingTasksTo: "Done", in: "home") }
+        board.write("home/t1.md", text("Review"))
+        try await saveWhile(held, model) { model.setStatus("Done", for: key) }
+
+        expectTitleIsSaved(status: "Review")
+        try expectConflict(model, theirs: "Review")
+    }
+
+    @Test("T09-68 An old name that an Agent writes after the app stays when the person edits only the title",
+          arguments: writes, [false, true])
+    fileprivate func oldNameStaysWithATitleEdit(_ change: Change, _ isDuringTheChange: Bool) async throws {
+        let held = HeldDisk(board)
+        let model = try await modelWithReview(held.disk)
+        try await run(change, on: model, held) {
+            if isDuringTheChange { model.edit(key) { $0.title = "Mine" } }
+        }
+        try #require(!board.read("home/t1.md").contains("status: To Do\n"))
+        if !isDuringTheChange { model.edit(key) { $0.title = "Mine" } }
+        try #require(model.hasUnsavedEdits)
+        board.write("home/t1.md", text("To Do"))
+        await model.flush()
+
+        expectSaved(model, status: "To Do")
+        #expect(model.hasUnknownStatus(key))
     }
 }
