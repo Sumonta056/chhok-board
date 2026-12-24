@@ -1,5 +1,6 @@
 import AppKit
 import ChhokBoardKit
+import Combine
 import SwiftUI
 
 struct LiveText<Content: View>: View {
@@ -14,6 +15,7 @@ struct LiveText<Content: View>: View {
     @State private var accepted: String
     @State private var first: String
     @State private var waiting: (old: String, new: String)?
+    @State private var cursorMoves = 0
 
     init(
         value: String, isFocused: Bool, send: @escaping (_ text: String, _ first: String) -> String?,
@@ -34,10 +36,17 @@ struct LiveText<Content: View>: View {
                 if value != accepted { showValue() }
             }
             .onChange(of: text) { showWaiting() }
-            .onChange(of: selection) { showWaiting() }
+            .onChange(of: cursorMoves) { showWaiting() }
+            .onReceive(Self.cursorMove) { _ in
+                if waiting != nil, unfinished == nil { cursorMoves += 1 }
+            }
             .onChange(of: isFocused) {
                 if !isFocused { showValue() }
             }
+    }
+
+    private static var cursorMove: some Publisher<Notification, Never> {
+        NotificationCenter.default.publisher(for: NSTextView.didChangeSelectionNotification).receive(on: DispatchQueue.main)
     }
 
     private var shownText: String {
