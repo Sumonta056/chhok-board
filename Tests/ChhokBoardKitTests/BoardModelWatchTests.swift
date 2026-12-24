@@ -729,6 +729,96 @@ import Testing
         #expect(model.filter == BoardFilter(search: "a"))
     }
 
+    enum TagEnd: CaseIterable {
+        case agentRemovesTheTag, agentRemovesTheFile, personRemovesTheTag
+    }
+
+    @Test(
+        "T05-45 The Tag filter goes when the last Task loses the Tag while an unrelated file is broken",
+        arguments: ["home/readme.md", "aside/project.md"], TagEnd.allCases
+    )
+    func tagFilterNextToABrokenFile(_ broken: String, _ end: TagEnd) async throws {
+        let model = try await modelWithTag(broken: broken)
+        #expect(model.filter.tag == "bug")
+
+        switch end {
+        case .agentRemovesTheTag: writeTask("t1", title: "Without a tag")
+        case .agentRemovesTheFile: try remove("home/t1.md")
+        case .personRemovesTheTag:
+            model.setTags("", for: key)
+            await model.flush()
+            #expect(model.filter == BoardFilter(search: "a"))
+        }
+        await model.reload()
+        #expect(model.filter == BoardFilter(search: "a"))
+        #expect(model.problems.map(\.path) == [broken])
+    }
+
+    enum BrokenEnd: CaseIterable {
+        case hasTheTag, hasNoTag, isRemoved
+    }
+
+    @Test(
+        "T05-45 T05-42 The Tag filter stays only while the file or the Project of its last Task is broken",
+        arguments: ["home/t1.md", "home/project.md"], BrokenEnd.allCases
+    )
+    func tagFilterUntilTheBrokenFileIsGood(_ path: String, _ end: BrokenEnd) async throws {
+        let unrelated = "aside/readme.md"
+        board.write("aside/project.md", "---\nname: Aside\n---\n")
+        let model = try await modelWithTag(broken: unrelated)
+        board.write(path, "---\ntitle: Hal")
+        for title in ["One", "Two", "Three"] {
+            board.write("aside/a1.md", "---\ntitle: \(title)\nstatus: To Do\n---\n")
+            await model.reload()
+            #expect(model.filter == BoardFilter(search: "a", tag: "bug"))
+            await model.flush()
+            #expect(model.filter == BoardFilter(search: "a", tag: "bug"))
+        }
+        #expect(model.problems.map(\.path) == [unrelated, path])
+        #expect(model.allTags.isEmpty)
+
+        if end == .isRemoved {
+            try remove(path == "home/t1.md" ? path : "home")
+        } else {
+            board.write("home/project.md", "---\nname: Home\n---\n")
+            writeTask("t1", title: "Complete", more: end == .hasTheTag ? "tags: [bug]\n" : "")
+        }
+        for _ in 1...2 {
+            await model.reload()
+            #expect(model.filter == BoardFilter(search: "a", tag: end == .hasTheTag ? "bug" : nil))
+        }
+        #expect(model.problems.map(\.path) == [unrelated])
+    }
+
+    @Test("T05-45 A broken file whose last good version had no filtered Tag does not keep the Tag filter")
+    func tagFilterNextToATaskThatLostItsTag() async throws {
+        let model = try await modelWithTag(broken: nil)
+        writeTask("t2", title: "Second", more: "tags: [Bug]\n")
+        await model.reload()
+        writeTask("t2", title: "Second")
+        await model.reload()
+        board.write("home/t2.md", "---\ntitle: Hal")
+        await model.reload()
+        #expect(model.filter.tag == "bug")
+
+        writeTask("t1", title: "Without a tag")
+        await model.reload()
+        #expect(model.problems.map(\.path) == ["home/t2.md"])
+        #expect(model.filter == BoardFilter(search: "a"))
+    }
+
+    private func modelWithTag(broken: String?) async throws -> BoardModel {
+        let model = try await makeModel(board)
+        model.page = .all
+        writeTask("t1", title: "Tagged", more: "tags: [bug]\n")
+        if let broken { board.write(broken, "# Notes\n") }
+        await model.reload()
+        try #require(model.allTags == ["bug"])
+        try #require(model.problems.map(\.path) == (broken.map { [$0] } ?? []))
+        model.filter = BoardFilter(search: "a", tag: "bug")
+        return model
+    }
+
     @Test(
         "T05-43 A new Task that the person types moves to the first Status when an Agent renames its Status",
         arguments: [("In Progress", "Ideas", "Ideas"), ("Done", "Ideas", "Done"), ("To Do", "Ideas", "Ideas")]
