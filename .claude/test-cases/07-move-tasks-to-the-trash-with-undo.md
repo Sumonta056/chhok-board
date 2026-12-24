@@ -34,3 +34,5 @@ Ticket: [07-move-tasks-to-the-trash-with-undo](../../docs/tickets/07-move-tasks-
 | T07-28 | manual | Quit the app while a Task with an Attachment goes to the Trash | The app finishes the move before it closes. The file and the Attachments are at the same place |
 | T07-29 | auto | `project.md` was removed before Undo, and the Project folder still exists | The files go back to the folder, and a message says that the file is back but the Project cannot be read |
 | T07-30 | auto | Undo of a Task that the filter hides, a trash that fails after an Agent changed the board, and a failed trash where a file cannot go back to the folder | The filter is cleared, the board shows the files on the disk, and the message says that the file is in the Trash |
+| T07-31 | auto | Quit the app while Undo brings back a Task with an Attachment | The app has unfinished work until the file and the Attachments are both back |
+| T07-32 | auto | The move back fails after a failed trash, and the Task was open | The panel closes, because the Task is not on the Board, and the message stays |
