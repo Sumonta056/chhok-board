@@ -98,6 +98,7 @@ private struct TaskRow: View {
         .focusRing(radius: 4)
         .onHover { isHovered = $0 }
         .quickMotion(isHovered)
+        .reportsFocus(of: key)
         .accessibilityLabel(task.title)
         .accessibilityValue(spokenDetails)
         .accessibilityAddTraits(isSelected ? .isSelected : [])

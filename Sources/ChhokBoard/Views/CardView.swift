@@ -37,6 +37,7 @@ struct CardView: View {
         .focusRing(radius: 12)
         .onHover { isHovered = $0 }
         .quickMotion(isHovered)
+        .reportsFocus(of: key)
         .accessibilityLabel(task.title)
         .accessibilityValue(spokenDetails)
         .accessibilityAddTraits(selected ? .isSelected : [])

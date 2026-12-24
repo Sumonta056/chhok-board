@@ -64,12 +64,18 @@ private struct NoticeBar: View {
         .frame(minHeight: 32)
         .floating()
         .task {
-            AccessibilityNotification.Announcement(notice.text).post()
+            AccessibilityNotification.Announcement(announcement).post()
             do {
                 try await Task.sleep(for: .seconds(6))
                 close()
             } catch {}
         }
+    }
+
+    private var announcement: AttributedString {
+        var text = AttributedString(notice.text)
+        text.accessibilitySpeechAnnouncementPriority = .high
+        return text
     }
 
     private func close() {

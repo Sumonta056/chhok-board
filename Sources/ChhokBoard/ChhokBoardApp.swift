@@ -32,6 +32,7 @@ struct ChhokBoardApp: App {
         .commands { AppearanceCommands() }
         .restorationBehavior(AppPaths.isTest ? .disabled : .automatic)
         .commands { ProjectCommands(window: delegate.window, model: delegate.model) }
+        .commands { TrashCommands(model: delegate.model) }
     }
 }
 
@@ -50,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         FieldUndo.shared.start()
+        BoardFocus.shared.start()
         if let folder = Snapshot.folder { Task { await Snapshot.run(in: folder, of: model, state: self.window) } }
     }
 
