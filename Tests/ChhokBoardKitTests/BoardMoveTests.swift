@@ -431,4 +431,179 @@ private let agentChanges = [
         #expect(board.read("home/t2.md").contains("\nstatus: In Progress\n"))
         #expect(model.conflicts == [key("t2"): conflict])
     }
+
+    @Test("T06-01 A keyboard move up or down goes one position", arguments: [
+        ("t1", .down, ["t2", "t1", "t3"]),
+        ("t2", .down, ["t1", "t3", "t2"]),
+        ("t2", .up, ["t2", "t1", "t3"]),
+        ("t3", .up, ["t1", "t3", "t2"]),
+    ] as [(String, BoardModel.Direction, [String])], [true, false])
+    func nudgeMovesInAColumn(
+        _ move: (String, BoardModel.Direction, [String]), _ hasOrder: Bool
+    ) async throws {
+        let model = hasOrder
+            ? try await ChhokBoardKitTests.makeModel(board)
+            : try await makeModel(adding: Dictionary(uniqueKeysWithValues: ["t1", "t2", "t3"].map {
+                ("home/\($0).md", text($0, "To Do", nil))
+            }))
+        model.nudge(key(move.0), move.1)
+        try await checkEverywhere(model, [move.2, [], []])
+    }
+
+    @Test("T06-02 A keyboard move left or right goes to the end of the next column", arguments: [
+        ("t1", .right, [["t2", "t3"], ["p1", "p2", "t1"], ["d1"]]),
+        ("t3", .right, [["t1", "t2"], ["p1", "p2", "t3"], ["d1"]]),
+        ("p1", .right, [["t1", "t2", "t3"], ["p2"], ["d1", "p1"]]),
+        ("p1", .left, [["t1", "t2", "t3", "p1"], ["p2"], ["d1"]]),
+        ("d1", .left, [["t1", "t2", "t3"], ["p1", "p2", "d1"], []]),
+    ] as [(String, BoardModel.Direction, [[String]])])
+    func nudgeChangesTheStatus(
+        _ id: String, _ direction: BoardModel.Direction, _ expected: [[String]]
+    ) async throws {
+        let model = try await makeModelWithThreeColumns()
+        model.nudge(key(id), direction)
+        try await checkEverywhere(model, expected)
+    }
+
+    @Test("T06-03 A keyboard move to an empty column puts the Task there")
+    func nudgeRightChangesStatus() async throws {
+        let model = try await ChhokBoardKitTests.makeModel(board)
+        model.nudge(key("t1"), .right)
+        try await checkEverywhere(model, [["t2", "t3"], ["t1"], []])
+        #expect(board.read("home/t1.md").contains("\nstatus: In Progress\n"))
+    }
+
+    @Test("T06-07 A keyboard move of a Task with an unknown Status gives it the Status of its new column", arguments: [
+        (.right, "In Progress", [["t1", "t2", "t3"], ["p1", "p2", "u1"], ["d1"]]),
+        (.up, "To Do", [["u1", "t1", "t2", "t3"], ["p1", "p2"], ["d1"]]),
+        (.down, "To Do", [["t1", "t2", "u1", "t3"], ["p1", "p2"], ["d1"]]),
+    ] as [(BoardModel.Direction, String, [[String]])])
+    func nudgeOfAnUnknownStatus(
+        _ direction: BoardModel.Direction, _ status: String, _ expected: [[String]]
+    ) async throws {
+        let model = try await makeModelWithThreeColumns(adding: ["home/u1.md": text("u1", "Blocked", 1500)])
+        try #require(cards(model)[0] == ["t1", "u1", "t2", "t3"])
+        model.nudge(key("u1"), direction)
+        try await checkEverywhere(model, expected)
+        #expect(board.read("home/u1.md").contains("\nstatus: \(status)\n"))
+    }
+
+    @Test("T06-11 A keyboard move at an edge changes nothing", arguments: [
+        ("t1", .up), ("t3", .down), ("t1", .left), ("t2", .left), ("t3", .left),
+        ("p1", .up), ("p2", .down), ("d1", .up), ("d1", .down), ("d1", .right),
+    ] as [(String, BoardModel.Direction)])
+    func nudgeAtTheEdgeDoesNothing(_ id: String, _ direction: BoardModel.Direction) async throws {
+        let model = try await makeModelWithThreeColumns()
+        try await checkNudgeChangesNothing(model, key(id), direction)
+    }
+
+    @Test("T06-11 A keyboard move at an edge keeps an unknown Status", arguments: [
+        (500, .up), (500, .left), (1500, .left), (4000, .down), (4000, .left), (nil, .down),
+    ] as [(Double?, BoardModel.Direction)])
+    func nudgeOfAnUnknownStatusAtTheEdge(_ order: Double?, _ direction: BoardModel.Direction) async throws {
+        let model = try await makeModelWithThreeColumns(adding: ["home/u1.md": text("u1", "Blocked", order)])
+        try await checkNudgeChangesNothing(model, key("u1"), direction)
+        #expect(model.hasUnknownStatus(key("u1")))
+    }
+
+    @Test("T06-11 Repeated keyboard moves stop at the edges")
+    func manyNudgesStopAtTheEdges() async throws {
+        let model = try await ChhokBoardKitTests.makeModel(board)
+        for _ in 0..<5 { model.nudge(key("t1"), .down) }
+        #expect(cards(model) == [["t2", "t3", "t1"], [], []])
+        for _ in 0..<5 { model.nudge(key("t1"), .up) }
+        #expect(cards(model) == [["t1", "t2", "t3"], [], []])
+        for _ in 0..<5 { model.nudge(key("t1"), .right) }
+        #expect(cards(model) == [["t2", "t3"], [], ["t1"]])
+        for _ in 0..<5 { model.nudge(key("t1"), .left) }
+        try await checkEverywhere(model, [["t2", "t3", "t1"], [], []])
+    }
+
+    @Test("T06-12 A keyboard move with a filter goes one visible position", arguments: [
+        ("v1", .down, ["v2", "v1", "v3"]),
+        ("v2", .down, ["v1", "v3", "v2"]),
+        ("v2", .up, ["v2", "v1", "v3"]),
+        ("v3", .up, ["v1", "v3", "v2"]),
+    ] as [(String, BoardModel.Direction, [String])], [true, false])
+    func nudgeWithAFilter(_ move: (String, BoardModel.Direction, [String]), _ hasSpace: Bool) async throws {
+        let model = try await makeModelWithHiddenTasks(hasSpace: hasSpace)
+        model.nudge(key(move.0), move.1)
+        #expect(cards(model) == [move.2, [], []])
+        await model.flush()
+        #expect(model.saveError == nil)
+        #expect(cards(model) == [move.2, [], []])
+        model.filter = BoardFilter()
+        for shown in [model, try await restarted()] {
+            let ids = cards(shown)[0]
+            #expect(ids.filter { $0.hasPrefix("v") } == move.2)
+            #expect(ids.filter { $0.hasPrefix("h") } == ["h1", "h2", "h3", "h4"])
+        }
+    }
+
+    @Test("T06-11 T06-12 A keyboard move at a visible edge with a filter changes nothing", arguments: [
+        ("v1", .up), ("v3", .down), ("v2", .left),
+    ] as [(String, BoardModel.Direction)], [true, false])
+    func nudgeAtAVisibleEdge(_ move: (String, BoardModel.Direction), _ hasSpace: Bool) async throws {
+        let model = try await makeModelWithHiddenTasks(hasSpace: hasSpace)
+        try await checkNudgeChangesNothing(model, key(move.0), move.1)
+        model.filter = BoardFilter()
+        #expect(cards(model) == [["h1", "v1", "h2", "v2", "h3", "v3", "h4"], [], []])
+    }
+
+    @Test("T06-12 A keyboard move to a different column with a filter goes after the hidden Tasks")
+    func nudgeRightWithAFilter() async throws {
+        let model = try await makeModelWithThreeColumns()
+        model.filter = BoardFilter(search: "Task t")
+        model.nudge(key("t2"), .right)
+        #expect(cards(model) == [["t1", "t3"], ["t2"], []])
+        model.filter = BoardFilter()
+        try await checkEverywhere(model, [["t1", "t3"], ["p1", "p2", "t2"], ["d1"]])
+    }
+
+    @Test("T06-21 A keyboard move of a Task that does not exist changes nothing", arguments: [
+        TaskKey(project: "home", id: "x1"), TaskKey(project: "work", id: "t1"),
+    ], [.up, .down, .left, .right] as [BoardModel.Direction])
+    func nudgeOfAMissingTask(_ missing: TaskKey, _ direction: BoardModel.Direction) async throws {
+        let model = try await ChhokBoardKitTests.makeModel(board)
+        try await checkNudgeChangesNothing(model, missing, direction)
+    }
+
+    private func makeModelWithThreeColumns(adding files: [String: String] = [:]) async throws -> BoardModel {
+        try await makeModel(adding: files.merging([
+            "home/p1.md": text("p1", "In Progress", 1000),
+            "home/p2.md": text("p2", "In Progress", 2000),
+            "home/d1.md": text("d1", "Done", 1000),
+        ]) { first, _ in first })
+    }
+
+    private func makeModelWithHiddenTasks(hasSpace: Bool) async throws -> BoardModel {
+        _ = try await ChhokBoardKitTests.makeModel(board)
+        for id in ["t1", "t2", "t3"] { try remove(id, from: board) }
+        for (index, id) in ["h1", "v1", "h2", "v2", "h3", "v3", "h4"].enumerated() {
+            let file = text(id, "To Do", 1000 + Double(index) * (hasSpace ? 1000 : 0.0001))
+            let isVisible = id.hasPrefix("v")
+            board.write(
+                "home/\(id).md",
+                isVisible ? file.replacing("status:", with: "priority: high\nstatus:") : file
+            )
+        }
+        let model = try await restarted()
+        model.filter = BoardFilter(priority: .high)
+        try #require(cards(model) == [["v1", "v2", "v3"], [], []])
+        return model
+    }
+
+    private func checkNudgeChangesNothing(
+        _ model: BoardModel, _ key: TaskKey, _ direction: BoardModel.Direction
+    ) async throws {
+        let tasks = model.tasks
+        let columns = cards(model)
+        let before = board.items()
+        model.nudge(key, direction)
+        #expect(!model.hasUnsavedEdits)
+        await model.flush()
+        #expect(model.tasks == tasks)
+        #expect(cards(model) == columns)
+        #expect(board.items() == before)
+    }
 }
