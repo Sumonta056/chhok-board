@@ -39,3 +39,4 @@ Ticket: [06-move-and-order-tasks](../../docs/tickets/06-move-and-order-tasks.md)
 | T06-33 | manual | Drag after a fast scroll to the end and back, and after a keyboard move to a different column and back | The Task lands at the pointer |
 | T06-34 | manual | In a narrow window, drop a card on the open task panel that lies on top of the Board | Nothing changes, the same as on the sidebar, and no landing line shows for a column below the panel |
 | T06-35 | auto | Move to the end below, and to the top above, a Task with an unknown Status and an extreme order such as 1e19 | The moved Task gets the exact place, and the unknown file does not change |
+| T06-36 | manual | In a narrow window with the panel open, an edit cannot be saved. Close the window, select `Keep open`, then drop a card on the panel | Nothing changes, and no landing line shows |
