@@ -28,15 +28,11 @@ struct ProjectSettingsSheet: View {
                 ScrollViewReader { scroll in
                     ScrollView { content(scroll) }
                         .scrollBounceBehavior(.basedOnSize)
-                        .onChange(of: model.actionError) { show(Self.errorID, in: scroll) }
-                        .onChange(of: errorCount) { show(Self.errorID, in: scroll) }
                         .onChange(of: focus) { showFocus(in: scroll) }
-                        .onScrollGeometryChange(for: [Double].self) { [$0.containerSize.height, $0.contentSize.height] } action: { _, _ in
-                            showFocus(in: scroll)
-                        }
                 }
+                .frame(minHeight: 64)
                 Color.hairline.frame(height: 1)
-                buttons
+                bottom.layoutPriority(1)
             }
         }
         .frame(width: 560)
@@ -60,8 +56,6 @@ struct ProjectSettingsSheet: View {
         }
     }
 
-    private static let errorID = "projectSettingsError"
-
     private func content(_ scroll: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: Space.xl) {
             Text("Project settings")
@@ -71,18 +65,24 @@ struct ProjectSettingsSheet: View {
             if let project = model.project(id) {
                 Group {
                     fields(project, scroll)
-                    statuses(project)
+                    statuses(project, scroll)
                 }
                 .disabled(window.statusRemoval.question != nil)
             }
-            if let error = model.actionError { ErrorNote(message: error).scrollTarget(Self.errorID) }
         }
         .padding(Space.xxl)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .coordinateSpace(.named(FieldPlace.content))
     }
 
-    private var buttons: some View {
+    private var bottom: some View {
         VStack(alignment: .trailing, spacing: Space.lg) {
+            if let error = model.actionError {
+                NaturalHeight {
+                    ScrollView { ErrorNote(message: error) }
+                        .scrollBounceBehavior(.basedOnSize)
+                }
+            }
             if let project = model.project(id), let status = window.statusRemoval.question, !isRemoving {
                 question(status, in: project).id(status)
             }
@@ -97,10 +97,9 @@ struct ProjectSettingsSheet: View {
         .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
-    private func show(_ id: String, in scroll: ScrollViewProxy) {
+    private func showNoteProblem(in scroll: ScrollViewProxy) {
         DispatchQueue.main.async {
-            scroll.scrollTo(id)
-            showFocus(in: scroll)
+            DispatchQueue.main.async { scroll.scrollTo(AgentNote.problemID) }
         }
     }
 
@@ -112,7 +111,7 @@ struct ProjectSettingsSheet: View {
         Grid(alignment: .topLeading, horizontalSpacing: Space.md, verticalSpacing: Space.md) {
             GridRow {
                 FieldLabel("Name", width: 112)
-                nameField("Project name", for: .project, value: project.name)
+                nameField("Project name", for: .project, value: project.name, scroll)
             }
             GridRow {
                 FieldLabel("Linked repository", width: 112)
@@ -127,7 +126,7 @@ struct ProjectSettingsSheet: View {
                         AgentNote(
                             AgentGuide.repositoryNote(root: AppPaths.root.path, project: project),
                             home: AppPaths.home, repository: repository, isLocked: isLocked,
-                            onProblem: { show(AgentNote.problemID, in: scroll) }
+                            onProblem: { showNoteProblem(in: scroll) }
                         )
                         Text("Your team can see this change in git")
                             .text(13, line: 20)
@@ -138,17 +137,17 @@ struct ProjectSettingsSheet: View {
         }
     }
 
-    private func statuses(_ project: BoardProject) -> some View {
+    private func statuses(_ project: BoardProject, _ scroll: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             Text("Statuses")
                 .text(13, line: 20)
                 .foregroundStyle(Color.second)
                 .accessibilityAddTraits(.isHeader)
             ForEach(rows(of: project)) { row in
-                view(of: row, in: project)
+                view(of: row, in: project, scroll)
             }
             HStack(spacing: Space.sm) {
-                nameField("New status", for: .newStatus, value: "")
+                nameField("New status", for: .newStatus, value: "", scroll)
                 Button("Add status") { save(.newStatus, isRequested: true) }
                     .buttonStyle(FieldButtonStyle())
                     .focusRing(radius: 8)
@@ -162,13 +161,13 @@ struct ProjectSettingsSheet: View {
         }
     }
 
-    private func view(of row: StatusRow, in project: BoardProject) -> some View {
+    private func view(of row: StatusRow, in project: BoardProject, _ scroll: ScrollViewProxy) -> some View {
         let status = row.status
         return HStack(spacing: Space.sm) {
             ColorMenu(status: status, project: project) { color in
                 change(row.id) { $0.setColor(color, for: $1) }
             }
-            nameField("Status name", for: .status(row.id), value: status.name)
+            nameField("Status name", for: .status(row.id), value: status.name, scroll)
             Toggle("Closed", isOn: Binding { status.closed } set: { closed in
                 change(row.id) { try $0.setClosed(closed, for: $1) }
             })
@@ -187,7 +186,9 @@ struct ProjectSettingsSheet: View {
         }
     }
 
-    private func nameField(_ name: String, for field: NameEdits.Field, value: String) -> some View {
+    private func nameField(
+        _ name: String, for field: NameEdits.Field, value: String, _ scroll: ScrollViewProxy
+    ) -> some View {
         TextField(name, text: text(of: field, value: value), prompt: Text(name).foregroundStyle(Color.muted))
             .textFieldStyle(.plain)
             .font(.ui(14))
@@ -201,6 +202,9 @@ struct ProjectSettingsSheet: View {
             .background(Color.field, in: .rect(cornerRadius: 8))
             .focusRing(radius: 8, isShown: focus == field)
             .scrollTarget(field)
+            .onGeometryChange(for: FieldPlace.self) { FieldPlace($0) } action: { old, new in
+                if focus == field, old.isVisible, !new.isVisible, old.offset == new.offset { showFocus(in: scroll) }
+            }
     }
 
     private var hasQuestionWithoutTasks: Bool {
@@ -358,6 +362,19 @@ struct ProjectSettingsSheet: View {
             if errorCount > count, model.actionError == nil { model.actionError = lastError }
             if edits.unsavedFields.isEmpty, errorCount == count, window.statusRemoval.question == nil { dismiss() }
         }
+    }
+}
+
+nonisolated private struct FieldPlace: Equatable {
+    static let content = "projectSettingsContent"
+
+    let isVisible: Bool
+    let offset: Double
+
+    init(_ field: GeometryProxy) {
+        let area = field.bounds(of: .scrollView) ?? .infinite
+        isVisible = area.minY <= 0.5 && area.maxY >= field.size.height - 0.5
+        offset = (field.frame(in: .named(Self.content)).minY + area.minY).rounded()
     }
 }
 
