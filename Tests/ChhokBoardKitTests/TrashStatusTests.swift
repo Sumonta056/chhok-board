@@ -234,6 +234,52 @@ private let changes = [
         expectClean(model)
     }
 
+    @Test("T10-29 A new order of a broken Task during the trash is saved after Undo and a repair")
+    func orderOfABrokenTaskStaysAfterUndo() async throws {
+        let model = try await makeModel(board, disk: trash.disk)
+        model.openTask = key
+        board.write("home/t1.md", text("To Do", extra: "<<<<<<< HEAD\n"))
+        await model.reload()
+        trash.hold()
+        let moving = Task { await model.trash(key) }
+        try await waits { trash.isBusy }
+        model.edit(key) { $0.order = 7000 }
+        trash.release()
+        await moving.value
+        try #require(model.tasks[key] == nil)
+
+        try await undoOnly(in: model)
+        #expect(model.tasks[key]?.order == 7000)
+        board.write("home/t1.md", text("To Do", title: "Title of the Agent"))
+        await model.reload()
+        await model.flush()
+        await model.reload()
+        #expect(board.read("home/t1.md") == text("To Do", title: "Title of the Agent", order: 7000))
+        #expect(model.tasks[key]?.order == 7000)
+        expectClean(model)
+    }
+
+    @Test("T10-36 After the Trash, a rename and Undo, a conflict in status shows the new name",
+          arguments: ["Done", "In Progress"])
+    func conflictAfterUndoShowsTheNewName(_ renamed: String) async throws {
+        let model = try await makeModel(board, disk: trash.disk)
+        board.write("home/t1.md", text("In Progress"))
+        model.setStatus("Done", for: key)
+        await model.flush()
+        try #require(model.conflicts[key]?.fields == [.status])
+        await model.trash(key)
+        try #require(model.tasks[key] == nil)
+        try await model.renameStatus(renamed, to: "Next", in: "home")
+        try await undo(in: model)
+
+        let conflict = try #require(model.conflicts[key])
+        #expect(conflict.fields == [.status])
+        #expect(conflict.mine.status == (renamed == "Done" ? "Next" : "Done"))
+        #expect(conflict.theirs.status == (renamed == "In Progress" ? "Next" : "In Progress"))
+        #expect(board.read("home/t1.md") == text("In Progress"))
+        #expect(!model.hasUnsavedEdits)
+    }
+
     private func textWithoutOrder(_ extra: String = "") -> String {
         "---\ntitle: Task t1\nstatus: To Do\n\(extra)---\n"
     }

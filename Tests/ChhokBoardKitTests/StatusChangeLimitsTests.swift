@@ -192,4 +192,74 @@ private enum Moment: CaseIterable, Sendable { case before, during, after }
         #expect(board.read("home/t1.md") == text(theirs))
         #expect(!model.hasUnsavedEdits)
     }
+
+    @Test("T10-34 A move of the person during a rename that stops halfway is saved with no conflict",
+          arguments: ["t2", "t3", "project"])
+    func moveDuringARenameThatStops(_ file: String) async throws {
+        let held = HeldDisk(board)
+        let model = try await makeModel(board, disk: held.disk)
+        board.setPermissions(0o444, of: "home/\(file).md")
+        var renaming: Task<Void, any Error>?
+        try await held.whileBusy {
+            renaming = Task { try await model.renameStatus("To Do", to: "Next", in: "home") }
+            for _ in 0..<50 { await Task.yield() }
+            model.setStatus("Done", for: key)
+        }
+        let work = try #require(renaming)
+        await #expect(throws: (any Error).self) { try await work.value }
+        await model.flush()
+        expectSaved(model, "Done")
+
+        board.setPermissions(0o644, of: "home/\(file).md")
+        try await model.renameStatus("To Do", to: "Next", in: "home")
+        expectSaved(model, "Done")
+        for id in ["t2", "t3"] { #expect(board.read("home/\(id).md").contains("status: Next\n")) }
+    }
+
+    @Test("T10-35 After a remove, a conflict in status shows the selected Status, and it ends when both sides are equal",
+          arguments: ["In Progress", "Review"], [false, true])
+    func removeAStatusOfAConflict(_ removed: String, _ isEqual: Bool) async throws {
+        let model = try await makeModel(board)
+        try await model.editProject("home") { try $0.addStatus("Review") }
+        try await startConflict(mine: "In Progress", theirs: "Review", in: model)
+        let other = removed == "Review" ? "In Progress" : "Review"
+        let target = isEqual ? other : "To Do"
+        try await model.removeStatus(removed, movingTasksTo: target, in: "home")
+
+        let theirs = removed == "Review" ? target : "Review"
+        if isEqual {
+            expectSaved(model, theirs)
+            return
+        }
+        let conflict = try #require(model.conflicts[key])
+        #expect(conflict.fields == [.status])
+        #expect(conflict.mine.status == (removed == "Review" ? "In Progress" : target))
+        #expect(conflict.theirs.status == theirs)
+        #expect(model.tasks[key]?.status == theirs)
+        #expect(board.read("home/t1.md") == text(theirs))
+        #expect(!model.hasUnsavedEdits)
+    }
+
+    @Test("T10-35 A conflict in the title stays when the conflict in status ends", arguments: [false, true])
+    func otherFieldStaysInConflict(_ isRename: Bool) async throws {
+        let model = try await makeModel(board)
+        let theirs = isRename ? "Doing" : "Done"
+        board.write("home/t1.md", text(theirs, title: "Theirs"))
+        model.edit(key) { $0.title = "Mine" }
+        model.setStatus("In Progress", for: key)
+        await model.flush()
+        try #require(model.conflicts[key]?.fields == [.title, .status])
+        if isRename {
+            try await model.renameStatus("In Progress", to: "Doing", in: "home")
+        } else {
+            try await model.removeStatus("In Progress", movingTasksTo: "Done", in: "home")
+        }
+
+        let conflict = try #require(model.conflicts[key])
+        #expect(conflict.fields == [.title])
+        #expect(conflict.mine.title == "Mine")
+        #expect(conflict.theirs.title == "Theirs")
+        #expect(board.read("home/t1.md") == text(theirs, title: "Theirs"))
+        #expect(!model.hasUnsavedEdits)
+    }
 }
