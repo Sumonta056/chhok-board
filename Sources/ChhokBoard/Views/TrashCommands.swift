@@ -33,7 +33,7 @@ struct TrashCommands: Commands {
 final class BoardFocus {
     static let shared = BoardFocus()
 
-    fileprivate(set) var card: TaskKey?
+    var card: TaskKey?
     private(set) var isOutsideBoard = true
     @ObservationIgnored private var responder: NSKeyValueObservation?
 

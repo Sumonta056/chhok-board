@@ -57,7 +57,6 @@ struct CardView: View {
         .opacity(window.drag.card == key ? 0.4 : 1)
         .onHover { isHovered = $0 }
         .quickMotion(isHovered)
-        .reportsFocus(of: key)
         .accessibilityLabel(task.title)
         .accessibilityValue(spokenDetails)
         .accessibilityAddTraits(selected ? .isSelected : [])
