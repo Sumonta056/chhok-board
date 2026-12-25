@@ -15,7 +15,11 @@ enum SafeFile {
         }
     }
 
-    static func write(_ data: Data, to file: URL, isNew: Bool) throws {
+    @discardableResult
+    static func replace(
+        _ file: URL, _ old: Data?, with new: Data, isCurrent: () throws -> Bool = { true }
+    ) throws -> Bool {
+        let isNew = old == nil
         let files = FileManager.default
         let folder = file.deletingLastPathComponent()
         guard files.fileExists(atPath: folder.path) else { throw SafeFileError.missingFolder(folder.path) }
@@ -25,18 +29,21 @@ enum SafeFile {
         let work = try files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: file, create: true)
         defer { try? files.removeItem(at: work) }
         let next = work.appending(component: file.lastPathComponent)
-        if !isNew { try files.copyItem(at: file, to: next) }
-        try data.write(to: next)
-        if isNew {
-            try files.moveItem(at: next, to: file)
-        } else if rename(next.path, file.path) != 0 {
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        if !isNew {
+            try files.copyItem(at: file, to: next)
+            guard try read(next) == old else { return false }
         }
+        try new.write(to: next)
+        guard try isCurrent() else { return false }
+        if renamex_np(next.path, file.path, isNew ? UInt32(RENAME_EXCL) : 0) == 0 { return true }
+        let code = errno
+        if isNew, code == EEXIST { return false }
+        throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
     }
 }
 
 enum SafeFileError: LocalizedError {
-    case notAFile, missingFolder(String), readOnlyFolder(String), brokenLink(String)
+    case notAFile, missingFolder(String), readOnlyFolder(String), brokenLink(String), keepsChanging
 
     var errorDescription: String? {
         switch self {
@@ -44,6 +51,7 @@ enum SafeFileError: LocalizedError {
         case .missingFolder(let path): "This folder does not exist: \(path)"
         case .readOnlyFolder(let path): "This folder is read-only: \(path)"
         case .brokenLink(let path): "This link leads to a file that does not exist: \(path)"
+        case .keepsChanging: "A different app changes this file at the same time. Close the file there and try again."
         }
     }
 }

@@ -3,10 +3,13 @@ import ChhokBoardKit
 import SwiftUI
 
 struct AgentNote: View {
+    static let problemID = "agentNoteProblem"
+
     let note: String
     let home: URL
     let repository: String?
     let isLocked: Bool
+    let onProblem: () -> Void
 
     @State private var files: [NoteFile] = []
     @State private var isMissing = false
@@ -14,11 +17,12 @@ struct AgentNote: View {
     @State private var refreshCount = 0
     @State private var problem: NoteProblem?
 
-    init(_ note: String, home: URL, repository: String? = nil, isLocked: Bool) {
+    init(_ note: String, home: URL, repository: String? = nil, isLocked: Bool, onProblem: @escaping () -> Void = {}) {
         self.note = note
         self.home = home
         self.repository = repository
         self.isLocked = isLocked
+        self.onProblem = onProblem
     }
 
     var body: some View {
@@ -32,10 +36,11 @@ struct AgentNote: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.field, in: .rect(cornerRadius: 8))
             ForEach(files) { row(of: $0) }
-            if let problem { ErrorNote(title: problem.title, message: problem.message) }
+            if let problem { ErrorNote(title: problem.title, message: problem.message).id(Self.problemID) }
         }
         .task(id: Refresh(repository: repository, count: refreshCount)) { await refresh() }
         .onChange(of: repository) { problem = nil }
+        .onChange(of: problem) { if problem != nil { onProblem() } }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
             refreshCount += 1
         }
@@ -51,18 +56,22 @@ struct AgentNote: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .help(file.url.path.homeRelativePath)
-                Text(file.hasNote ? "Has the note" : "No note")
+                Text(file.state.text)
                     .text(13, line: 20)
                     .foregroundStyle(Color.second)
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
-            Button(file.hasNote ? "Remove note" : "Add note") { change(file) }
-                .buttonStyle(FieldButtonStyle())
-                .focusRing(radius: 8)
-                .fixedSize()
-                .disabled(isLocked || isMissing || isWorking)
-                .accessibilityLabel(file.hasNote ? "Remove note from \(path)" : "Add note to \(path)")
+            HStack(spacing: Space.sm) {
+                ForEach(NoteAction.actions(for: file.state), id: \.self) { action in
+                    Button(action.name) { run(action, on: file) }
+                        .buttonStyle(FieldButtonStyle())
+                        .focusRing(radius: 8)
+                        .fixedSize()
+                        .accessibilityLabel("\(action.name) \(action.preposition) \(path)")
+                }
+            }
+            .disabled(isLocked || isMissing || isWorking)
         }
     }
 
@@ -74,20 +83,20 @@ struct AgentNote: View {
 
     private func refresh() async {
         let isMissing = await repository?.isMissingFolder() ?? false
-        let files = await NoteFile.all(home: home, repository: repository)
+        let files = await NoteFile.all(note, home: home, repository: repository)
         guard !Task.isCancelled else { return }
         self.isMissing = isMissing
         self.files = files
     }
 
-    private func change(_ file: NoteFile) {
+    private func run(_ action: NoteAction, on file: NoteFile) {
         guard !isWorking, NSApp.currentEvent?.isSecondClick != true else { return }
         isWorking = true
         Task {
             problem = nil
-            if let message = await file.change(note, home: home, repository: repository) {
+            if let message = await file.run(action, note, home: home, repository: repository) {
                 let path = path(of: file.url)
-                let title = file.hasNote ? "The note was not removed from \(path)" : "The note was not added to \(path)"
+                let title = "The note was not \(action.pastName) \(action.preposition) \(path)"
                 problem = NoteProblem(title: title, message: message)
                 AccessibilityNotification.Announcement("\(title). \(message)").post()
             }
@@ -103,32 +112,81 @@ private struct Refresh: Equatable {
     let count: Int
 }
 
-private struct NoteProblem {
+private struct NoteProblem: Equatable {
     let title: String
     let message: String
 }
 
+nonisolated private enum NoteAction: Sendable {
+    case add, update, remove
+
+    static func actions(for state: NoteState) -> [NoteAction] {
+        switch state {
+        case .missing: [.add]
+        case .different: [.update, .remove]
+        case .current: [.remove]
+        }
+    }
+
+    var name: String {
+        switch self {
+        case .add: "Add note"
+        case .update: "Update note"
+        case .remove: "Remove note"
+        }
+    }
+
+    var pastName: String {
+        switch self {
+        case .add: "added"
+        case .update: "updated"
+        case .remove: "removed"
+        }
+    }
+
+    var preposition: String {
+        switch self {
+        case .add: "to"
+        case .update: "in"
+        case .remove: "from"
+        }
+    }
+}
+
+private extension NoteState {
+    var text: String {
+        switch self {
+        case .missing: "No note"
+        case .different: "Has a different note"
+        case .current: "Has the note"
+        }
+    }
+}
+
 nonisolated private struct NoteFile: Identifiable, Sendable {
     let url: URL
-    let hasNote: Bool
+    let state: NoteState
 
     var id: URL { url }
 
     @concurrent
-    static func all(home: URL, repository: String?) async -> [NoteFile] {
+    static func all(_ note: String, home: URL, repository: String?) async -> [NoteFile] {
         let installer = NoteInstaller(home: home)
         let files = repository.map {
             installer.repositoryFiles(in: URL(filePath: $0.fullPath, directoryHint: .isDirectory))
         }
-        return (files ?? installer.globalFiles).map { NoteFile(url: $0, hasNote: installer.isInstalled(in: $0)) }
+        return (files ?? installer.globalFiles).map { NoteFile(url: $0, state: installer.state(of: note, in: $0)) }
     }
 
     @concurrent
-    func change(_ note: String, home: URL, repository: String?) async -> String? {
+    func run(_ action: NoteAction, _ note: String, home: URL, repository: String?) async -> String? {
         if let repository, await repository.isMissingFolder() { return "The folder of the repository no longer exists." }
         do {
             let installer = NoteInstaller(home: home)
-            if hasNote { try installer.remove(from: url) } else { try installer.install(note, in: url) }
+            switch action {
+            case .add, .update: try installer.install(note, in: url, ifStateIs: state)
+            case .remove: try installer.remove(note, from: url, ifStateIs: state)
+            }
             return nil
         } catch {
             return error.localizedDescription

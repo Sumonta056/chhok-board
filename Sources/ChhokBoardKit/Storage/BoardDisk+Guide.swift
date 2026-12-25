@@ -8,7 +8,7 @@ extension BoardDisk {
                 let file = root.appending(component: name)
                 let old = try SafeFile.read(file)
                 let new = Data(text.utf8)
-                if old != new { try SafeFile.write(new, to: file, isNew: old == nil) }
+                if old != new { try SafeFile.replace(file, old, with: new) }
             } catch {
                 problem = problem ?? GuideError(file: name, reason: error.localizedDescription)
             }

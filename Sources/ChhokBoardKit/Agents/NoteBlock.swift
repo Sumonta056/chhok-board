@@ -1,3 +1,9 @@
+import Foundation
+
+public enum NoteState: Sendable {
+    case missing, different, current
+}
+
 public enum NoteBlock {
     private static let start = "<!-- chhok-board:start -->"
     private static let end = "<!-- chhok-board:end -->"
@@ -16,6 +22,19 @@ public enum NoteBlock {
 
     public static func isPresent(in text: String) -> Bool {
         !places(in: text.unicodeScalars).isEmpty
+    }
+
+    static func state(of note: String, in text: String) -> NoteState {
+        let scalars = text.unicodeScalars
+        let places = places(in: scalars)
+        guard let place = places.first else { return .missing }
+        let lines = String(scalars[place.range]).plainLineEnds.trimmingCharacters(in: .newlines).split(
+            separator: "\n", omittingEmptySubsequences: false
+        )
+        let body = lines.dropFirst().dropLast().joined(separator: "\n")
+        let isCurrent = places.count == 1
+            && body.trimmingCharacters(in: .whitespacesAndNewlines) == note.trimmingCharacters(in: .whitespacesAndNewlines)
+        return isCurrent ? .current : .different
     }
 
     private struct Place {

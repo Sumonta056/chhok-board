@@ -10,7 +10,7 @@ enum Snapshot {
 
     private static let scale = 2.0
 
-    private static var size: CGSize { CGSize(width: width ?? 1472, height: 916) }
+    private static var size: CGSize { CGSize(width: width ?? 1472, height: height ?? 916) }
 
     static var folder: URL? {
         guard AppPaths.isTest else { return nil }
@@ -24,6 +24,10 @@ enum Snapshot {
     static var settingsTab: SettingsTab? {
         guard folder != nil, let scene = ProcessInfo.processInfo.environment["APP_SCENE"] else { return nil }
         return scene.hasPrefix("settings-general") ? .general : scene.hasPrefix("settings-agents") ? .agents : nil
+    }
+
+    private static var height: Double? {
+        ProcessInfo.processInfo.environment["APP_HEIGHT"].flatMap(Double.init)
     }
 
     static func run(in folder: URL, of model: BoardModel, state: WindowState) async {
