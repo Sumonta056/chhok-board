@@ -47,6 +47,9 @@ struct ProjectSettingsSheet: View {
             if old != .newStatus { edits.forgetSentName() }
         }
         .onChange(of: model.project(id) == nil) { dismiss() }
+        .onChange(of: hasQuestionWithoutTasks) {
+            if hasQuestionWithoutTasks { window.statusRemoval.end() }
+        }
         .onAppear { model.actionError = nil }
         .onDisappear {
             model.actionError = nil
@@ -139,6 +142,11 @@ struct ProjectSettingsSheet: View {
             .frame(height: 32)
             .background(Color.field, in: .rect(cornerRadius: 8))
             .focusRing(radius: 8, isShown: focus == field)
+    }
+
+    private var hasQuestionWithoutTasks: Bool {
+        guard !isRemoving, let status = window.statusRemoval.question else { return false }
+        return model.taskCount(of: model.statusName(of: status), in: id) == 0
     }
 
     private func question(_ status: StatusID, in project: BoardProject) -> some View {
