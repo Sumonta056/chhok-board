@@ -28,6 +28,14 @@ enum Snapshot {
             await model.start()
             arrange(model, for: name)
             try await breakFiles(of: model, for: name)
+            if name == "drag-search" {
+                for search in ["no such task", ""] {
+                    try await Task.sleep(for: .milliseconds(500))
+                    model.filter.search = search
+                }
+                try await Task.sleep(for: .milliseconds(500))
+            }
+            arrange(state.drag, for: name)
             state.showsNewProject = name == "new-project"
             let showsList = name.hasPrefix("problem-list")
             if name == "quick-add" {
@@ -89,6 +97,18 @@ enum Snapshot {
         default:
             break
         }
+    }
+
+    private static func arrange(_ drag: CardDrag, for scene: String) {
+        switch scene {
+        case "drag", "drag-empty", "drag-search":
+            drag.place = CardDrag.Place(status: "In Progress", y: 320)
+        case "drag-end":
+            drag.place = CardDrag.Place(status: "Done", y: .greatestFiniteMagnitude)
+        default:
+            return
+        }
+        drag.card = TaskKey(project: "chhok-board", id: "k7m2")
     }
 
     private static func window() async throws -> NSWindow {

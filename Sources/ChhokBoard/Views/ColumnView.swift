@@ -4,46 +4,119 @@ import SwiftUI
 struct ColumnView: View {
     let column: Column
     let project: BoardProject
+    let focusedCard: FocusState<TaskKey?>.Binding
+    let actions: CardActions
 
     @Environment(BoardModel.self) private var model
+    @Environment(WindowState.self) private var window
     @State private var position = ScrollPosition()
+    @State private var scroll = ScrollState()
+    @State private var visible = Span(minY: 0, maxY: 0)
+    @State private var frames: [String: Span] = [:]
+    @State private var corner = ColumnCorner()
 
     var body: some View {
         VStack(spacing: 0) {
             header
                 .padding(.bottom, Space.sm)
-            if let draft {
-                QuickAddField(draft: draft)
-                    .padding(.horizontal, Space.xs)
-                    .padding(.top, Space.sm)
-            }
-            ScrollView {
-                LazyVStack(spacing: Space.sm) {
-                    if column.tasks.isEmpty, draft == nil {
-                        Text("No tasks")
-                            .text(13, line: 20)
-                            .foregroundStyle(Color.muted)
-                            .padding(.horizontal, Space.sm)
-                            .padding(.vertical, Space.xxl)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    ForEach(column.tasks) { task in
-                        let key = TaskKey(project: project.id, id: task.id)
-                        CardView(key: key, task: task, selected: model.openTask == key)
-                            .zIndex(model.openTask == key ? 1 : 0)
-                    }
+            VStack(spacing: 0) {
+                if let draft {
+                    QuickAddField(draft: draft)
+                        .padding(.horizontal, Space.xs)
+                        .padding(.top, Space.sm)
                 }
-                .padding(.horizontal, Space.xs)
-                .padding(.top, Space.sm)
-                .padding(.bottom, Space.xxl)
+                ScrollView { cards }
+                    .scrollPosition($position)
+                    .onScrollGeometryChange(for: ScrollState.self) {
+                        ScrollState(offset: $0.contentOffset.y, end: max(0, $0.contentSize.height - $0.containerSize.height))
+                    } action: { scroll = $1 }
+                    .onGeometryChange(for: Span.self) { Span($0.frame(in: .named(Self.space))) } action: { visible = $0 }
             }
-            .scrollPosition($position)
+            .background(isTarget ? column.status.color.color.opacity(0.1) : .clear, in: .rect(cornerRadius: 12))
+            .quickMotion(isTarget)
         }
+        .task(id: scrollDirection) { await scrollCards(scrollDirection) }
         .onChange(of: draft == nil) { position.scrollTo(edge: .top) }
         .padding(Space.sm)
         .background(column.status.color.wash, in: .rect(cornerRadius: 12))
+        .contentShape(.rect)
+        .coordinateSpace(.named(Self.space))
+        .onGeometryChange(for: CGPoint.self) { $0.frame(in: .global).origin } action: { corner.point = $0 }
+        .onDrop(of: [.chhokTask], delegate: ColumnDrop(
+            project: project.id, status: column.status.name, drag: window.drag, corner: corner
+        ) { card, y in
+            model.move(card, to: column.status.name, before: next(at: y, dragging: card))
+        })
         .accessibilityElement(children: .contain)
         .accessibilityLabel(column.status.name)
+    }
+
+    private var cards: some View {
+        LazyVStack(spacing: Space.sm) {
+            if column.tasks.isEmpty, draft == nil {
+                Text("No tasks")
+                    .text(13, line: 20)
+                    .foregroundStyle(Color.muted)
+                    .padding(.horizontal, Space.sm)
+                    .padding(.vertical, Space.xxl)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            ForEach(column.tasks) { task in
+                let key = TaskKey(project: project.id, id: task.id)
+                CardView(
+                    key: key, task: task, selected: model.openTask == key, focusedCard: focusedCard, actions: actions
+                )
+                    .overlay(alignment: .top) {
+                        if isTarget, next == task.id {
+                            LandingLine(color: column.status.color)
+                                .padding(.horizontal, 1)
+                                .offset(y: -6)
+                        }
+                    }
+                    .zIndex(model.openTask == key ? 1 : 0)
+                    .onShownFrameChange { $0.frame(in: .named(Self.space)) } action: { frames[task.id] = $0.map(Span.init) }
+                    .task { actions.show(key) }
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if isTarget, next == nil {
+                LandingLine(color: column.status.color)
+                    .offset(y: column.tasks.isEmpty ? 3 : 11)
+            }
+        }
+        .padding(.horizontal, Space.xs)
+        .padding(.top, Space.sm)
+        .padding(.bottom, Space.xxl)
+    }
+
+    nonisolated private static let space = "column"
+
+    private var isTarget: Bool {
+        window.drag.card?.project == project.id && window.drag.place?.status == column.status.name
+    }
+
+    private var next: String? {
+        guard let card = window.drag.card, let place = window.drag.place else { return nil }
+        return next(at: place.y, dragging: card)
+    }
+
+    private var scrollDirection: Double {
+        guard isTarget, let place = window.drag.place else { return 0 }
+        return BoardOrder.scrollDirection(at: place.y, top: visible.minY, bottom: visible.maxY)
+    }
+
+    private func next(at y: Double, dragging card: TaskKey) -> String? {
+        let ids = column.tasks.map(\.id)
+        let shown = ids.compactMap { id in frames[id].map { (id, $0.minY, $0.maxY) } }
+        return BoardOrder.slot(at: y, frames: shown, dragging: card.id, in: ids)
+    }
+
+    private func scrollCards(_ direction: Double) async {
+        while direction != 0, !Task.isCancelled {
+            let target = min(max(scroll.offset + direction * 8, 0), scroll.end)
+            if target != scroll.offset { position.scrollTo(y: target) }
+            try? await Task.sleep(for: .milliseconds(16))
+        }
     }
 
     private var draft: QuickAdd? {
@@ -71,6 +144,24 @@ struct ColumnView: View {
         }
         .padding(.leading, Space.sm)
         .frame(height: 32)
+    }
+}
+
+nonisolated private struct ScrollState: Equatable {
+    var offset = 0.0
+    var end = 0.0
+}
+
+nonisolated private struct Span: Equatable {
+    let minY: Double, maxY: Double
+
+    init(minY: Double, maxY: Double) {
+        self.minY = minY
+        self.maxY = maxY
+    }
+
+    init(_ frame: CGRect) {
+        self.init(minY: frame.minY, maxY: frame.maxY)
     }
 }
 

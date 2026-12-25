@@ -25,6 +25,15 @@
 
 Build the stages in order. In each stage the tester commits failing tests first, and the builder then makes them pass. Add the test case IDs to the names of the example tests.
 
+### Stage 0: No lost write of an Agent
+
+The review of ticket 05 found this defect in the code of ticket 04. `BoardDisk.save` reads the file, merges, and then writes. When an Agent writes between the read and the write, its change is lost with no message. In a test with aimed writes, 16 of 200 were lost.
+
+- Read the file again directly before the write. When it changed, merge again.
+- Add 2 test cases to the test case file. An Agent writes a different field between the read and the write: both changes are in the file. An Agent writes the same field: a conflict shows, and no text is lost.
+- Decide these points from the review of ticket 09, and add a test case for each one: the person and an Agent both move a Task to the new name of a renamed Status (now a false conflict), a rename of a Status that stops halfway, and a Task without the key `status` after a remove.
+- After a rename of a Status, a conflict in `status` must show the new name.
+
 ### Stage 1: Git history
 
 **Files:** create `Sources/ChhokBoardKit/Storage/GitHistory.swift`. Test in `Tests/ChhokBoardKitTests/GitHistoryTests.swift`.
