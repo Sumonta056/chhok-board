@@ -1,4 +1,4 @@
-import ChhokBoardKit
+@testable import ChhokBoardKit
 import Foundation
 import Testing
 
@@ -180,7 +180,10 @@ import Testing
     func deletedProjectFolder() async throws {
         _ = try await makeModel(board)
         board.write("work/project.md", "---\nname: Work\n---\n")
-        let model = try await started()
+        let model = BoardModel(disk: BoardDisk(root: board.root), saveDelay: .seconds(60), changes: silentWatch)
+        await model.start()
+        try #require(model.loadError == nil)
+        try #require(model.problems.isEmpty)
         let open = TaskKey(project: "home", id: "t2")
         model.page = .project("work")
         model.openTask = open

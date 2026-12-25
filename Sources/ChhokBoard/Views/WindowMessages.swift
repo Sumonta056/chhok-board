@@ -6,8 +6,11 @@ struct WindowMessages: View {
 
     var body: some View {
         VStack(spacing: Space.md) {
+            if let error = model.loadError, !model.projects.isEmpty {
+                RetryNote(title: "The board is not up to date", message: error) { await model.reload() }
+            }
             if let error = model.saveError {
-                SaveErrorNote(message: error)
+                RetryNote(title: "Your last changes are not saved", message: error) { await model.flush() }
             }
             if let notice = model.notice {
                 NoticeBar(notice: notice)
@@ -19,22 +22,22 @@ struct WindowMessages: View {
     }
 }
 
-private struct SaveErrorNote: View {
+private struct RetryNote: View {
+    let title: String
     let message: String
-
-    @Environment(BoardModel.self) private var model
+    let retry: () async -> Void
 
     var body: some View {
         HStack(spacing: Space.md) {
-            ErrorNote(title: "Your last changes are not saved", message: message)
-            Button("Try again") { Task { await model.flush() } }
+            ErrorNote(title: title, message: message)
+            Button("Try again") { Task { await retry() } }
                 .buttonStyle(FieldButtonStyle())
                 .focusRing(radius: 8)
         }
         .frame(maxWidth: 560)
         .floating()
         .onAppear {
-            AccessibilityNotification.Announcement("Your last changes are not saved. \(message)").post()
+            AccessibilityNotification.Announcement("\(title). \(message)").post()
         }
     }
 }

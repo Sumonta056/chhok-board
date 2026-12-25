@@ -50,12 +50,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        FieldUndo.shared.start()
         BoardFocus.shared.start()
         if let folder = Snapshot.folder { Task { await Snapshot.run(in: folder, of: model, state: self.window) } }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        LiveTextView.finishLetter()
         guard model.hasUnfinishedWork else { return .terminateNow }
         guard closeTimer == nil else { return .terminateLater }
         closeAttempt += 1

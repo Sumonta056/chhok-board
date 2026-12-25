@@ -32,8 +32,7 @@ extension BoardModel {
     }
 
     public func setDescription(_ text: String, for key: TaskKey) {
-        let description = String(text.map { $0 == "\r\n" || $0 == "\r" ? "\n" : $0 })
-        edit(key) { $0.description = description }
+        edit(key) { $0.description = text.plainLineEnds }
     }
 
     public func setTags(_ text: String, for key: TaskKey) {
@@ -84,6 +83,16 @@ extension BoardModel {
         await flush.value
     }
 
+    func retryFailedSaves(after snapshot: BoardSnapshot) {
+        guard !saveErrors.isEmpty else {
+            retriedSnapshot = nil
+            return
+        }
+        guard snapshot != retriedSnapshot else { return }
+        retriedSnapshot = snapshot
+        startSaveTimer()
+    }
+
     private func startSaveTimer() {
         guard saveTimer == nil else { return }
         saveTimer = Task { [weak self, saveDelay] in
@@ -130,6 +139,7 @@ extension BoardModel {
         } else {
             drafts[key] = nil
             tasks[key] = outcome.isRemoved ? nil : outcome.task
+            if outcome.isRemoved, openTask == key { closeRemovedTask() }
             if let conflict = outcome.conflict {
                 conflicts[key] = conflicts[key].map(conflict.adding) ?? conflict
             }
