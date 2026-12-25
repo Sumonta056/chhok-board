@@ -511,6 +511,34 @@ private enum Call: CaseIterable, Sendable {
         #expect(filesOnDisk() == before)
     }
 
+    @Test("T10-45 A repository inside the Attachments gives an error with its folder, and all other files are committed",
+          arguments: [false, true], [false, true])
+    func repositoryInTheAttachments(_ hasInnerCommit: Bool, _ isKnownBefore: Bool) async throws {
+        let folder = "home/attachments/a/code"
+        let others = ["home/a.md", "home/attachments/a/x.png", "home/attachments/b/y.png", "work/c.md"]
+        for path in others + ["\(folder)/main.c"] { board.write(path, "one") }
+        let history = history
+        if isKnownBefore { try await history.commitAll("Before") }
+        let inner = board.root.appending(path: folder)
+        try git(inner, "init", "-q")
+        if hasInnerCommit {
+            try git(inner, "add", "-A")
+            try git(inner, "-c", "user.name=a", "-c", "user.email=a@a", "commit", "-qm", "Inner")
+        }
+        for path in others { board.write(path, "two") }
+        let before = filesOnDisk()
+
+        let message = try await gitError { try await history.commitAll("Save") }
+        #expect(message?.contains(folder) == true)
+        #expect(try messages().first == "Save")
+        #expect(try files().filter { !$0.hasPrefix(folder) } == Set(others))
+        for path in others { #expect(try content(path) == "two") }
+
+        try await history.record("mine", at: "home/a.md", message: "Keep")
+        #expect(try content("home/a.md") == "mine")
+        #expect(filesOnDisk() == before)
+    }
+
     @Test("T10-41 A global ignore file does not keep files of the board out of the history",
           arguments: IgnorePlace.allCases)
     fileprivate func globalIgnoreFile(_ place: IgnorePlace) async throws {

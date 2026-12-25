@@ -1,0 +1,44 @@
+import AppKit
+@testable import ChhokBoard
+@testable import ChhokBoardKit
+import Testing
+
+extension ViewTests {
+    @Suite(.serialized, .timeLimit(.minutes(2))) struct HistoryQuitTests {
+        @Test("T10-10 The app keeps no history in the folder of a test")
+        func noHistoryInATest() throws {
+            _ = try #require(TestApplication.start())
+            #expect(AppDelegate().model.history == nil)
+        }
+
+        @Test("T10-18 The app asks before it closes when git does not answer during a conflict", arguments: ["Keep open", "Close"])
+        func quitWithoutGit(_ answer: String) async throws {
+            _ = try #require(TestApplication.start())
+            let folder = FileManager.default.temporaryDirectory.appending(path: "ChhokBoardTests-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let program = folder.appending(path: "git"), hold = folder.appending(path: "hold")
+            try Data("#!/bin/sh\nn=0\nwhile [ -e \"${0%/*}/hold\" ] && [ $n -lt 600 ]; do sleep 0.05; n=$((n + 1)); done\nexec /usr/bin/git \"$@\"\n".utf8).write(to: program)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+            try Data().write(to: hold)
+
+            let delegate = AppDelegate()
+            let panel = try await Panel(delegate: delegate)
+            defer { panel.close() }
+            delegate.model.history = GitHistory(root: AppPaths.root, git: program)
+            delegate.model.edit(key) { $0.description = "Mine\n" }
+            try panel.write("Theirs\n")
+            await delegate.model.flush()
+            try #require(delegate.model.conflicts[key]?.fields == [.description])
+
+            #expect(try await panel.quit(delegate, answer: answer) == (answer == "Close"))
+            #expect(panel.app.alerts == 1, "The app does not ask")
+            #expect(panel.app.alertTexts.contains { $0.localizedCaseInsensitiveContains("history") })
+            #expect(!panel.app.alertTexts.contains { $0.contains("Trash") })
+            try FileManager.default.removeItem(at: hold)
+            #expect(await panel.waits { !delegate.model.hasUnfinishedWork })
+            #expect(try await panel.quit(delegate))
+            #expect(panel.app.alerts == 0)
+        }
+    }
+}
