@@ -25,3 +25,10 @@ Ticket: [10-keep-history-and-solve-conflicts](../../docs/tickets/10-keep-history
 | T10-19 | snapshot | Banner, card notice and question with one and with two fields | Same as the prototype |
 | T10-20 | manual | Edit a different field during a conflict | It works, and the conflict field is locked |
 | T10-21 | manual | Escape in the question | The question closes, and the conflict stays |
+| T10-22 | auto | Agent writes a different field between the read and the write of a save | Both changes are in the file |
+| T10-23 | auto | Agent writes the same field between the read and the write of a save | A conflict shows, and no text is lost |
+| T10-24 | auto | The person and an Agent both move a Task to the new name of a renamed Status | No conflict, and the Task has the new name |
+| T10-25 | auto | Rename of a Status stops halfway | An error, no Task is lost, and a second rename completes the work |
+| T10-26 | auto | Remove a Status that has a Task without the key `status` | The file has the Status that the person selected |
+| T10-27 | auto | Conflict in `status`, then a rename of that Status | The conflict shows the new name |
+| T10-28 | auto | Agent repairs a broken file with a new title while the trash starts and breaks it again, and the order changes during the trash. Then Undo and a repair | The title of the Agent stays |
