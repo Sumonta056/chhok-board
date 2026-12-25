@@ -33,6 +33,8 @@ The review of ticket 05 found this defect in the code of ticket 04. `BoardDisk.s
 - Add 2 test cases to the test case file. An Agent writes a different field between the read and the write: both changes are in the file. An Agent writes the same field: a conflict shows, and no text is lost.
 - Decide these points from the review of ticket 09, and add a test case for each one: the person and an Agent both move a Task to the new name of a renamed Status (now a false conflict), a rename of a Status that stops halfway, and a Task without the key `status` after a remove.
 - After a rename of a Status, a conflict in `status` must show the new name.
+- Add a test for a fix of ticket 09 that has none: an Agent repairs a broken file with a new title while the trash starts and breaks it again, and the order of the Task changes during the trash. After `Undo` and a repair, the title of the Agent stays.
+- Known limits to look at again: quit with a broken file after a rename or a remove of a Status, and a typed name in the project settings that is not sent before quit.
 
 ### Stage 1: Git history
 
