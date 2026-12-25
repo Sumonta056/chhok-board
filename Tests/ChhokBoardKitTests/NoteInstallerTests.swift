@@ -1,5 +1,6 @@
 @testable import ChhokBoardKit
 import Foundation
+import Synchronization
 import Testing
 
 private let claude = ".claude/CLAUDE.md"
@@ -9,6 +10,40 @@ private let own = "# My rules\n\nKeep this.\n"
 private func isReadable(_ error: (any Error)?) -> Bool {
     guard let message = error?.localizedDescription else { return false }
     return !message.isEmpty && !["ChhokBoardKit", "Error error", "NSCocoaErrorDomain"].contains(where: message.contains)
+}
+
+private enum NoteChange: String, CaseIterable, CustomTestStringConvertible {
+    case install, remove
+
+    var testDescription: String { rawValue }
+
+    func before(_ text: String) -> String { self == .install ? text : NoteBlock.adding("My note", to: text) }
+
+    func after(_ text: String) -> String { self == .install ? NoteBlock.adding("My note", to: text) : text }
+
+    func run(_ installer: NoteInstaller, in file: URL) throws {
+        switch self {
+        case .install: try installer.install("My note", in: file)
+        case .remove: try installer.remove(from: file)
+        }
+    }
+}
+
+private final class Editor: Sendable {
+    private let rounds = Mutex(0)
+    private let save: @Sendable (Int) throws -> Void
+
+    init(save: @escaping @Sendable (Int) throws -> Void) { self.save = save }
+
+    var roundCount: Int { rounds.withLock { $0 } }
+
+    func appReplacesTheFile() {
+        let round = rounds.withLock { rounds in
+            rounds += 1
+            return rounds
+        }
+        #expect(throws: Never.self) { try save(round) }
+    }
 }
 
 @Suite struct NoteInstallerTests {
@@ -159,6 +194,85 @@ private func isReadable(_ error: (any Error)?) -> Bool {
         let items = home.items()
         for path in [claude, codex] { #expect(items[path]?.content ?? Data() == Data()) }
         #expect(!installer.globalFiles.contains(where: installer.isInstalled))
+    }
+
+    private func makeAgentFile(_ text: String, isLink: Bool) throws -> String {
+        guard isLink else {
+            home.write(claude, text)
+            return claude
+        }
+        home.write("dotfiles/CLAUDE.md", text)
+        home.makeFolder(".claude")
+        try link(claude, toRelative: "../dotfiles/CLAUDE.md")
+        return "dotfiles/CLAUDE.md"
+    }
+
+    @Test("T14-34 The text that an editor saves during the change stays, and the note changes in the new text",
+          arguments: NoteChange.allCases, [false, true])
+    private func editorSavesOneTime(_ change: NoteChange, isLink: Bool) throws {
+        let path = try makeAgentFile(change.before(own), isLink: isLink)
+        let target = url(path)
+        let typed = own + "Typed in the editor.\n"
+        let editor = Editor { round in
+            if round == 1 { try Data(change.before(typed).utf8).write(to: target, options: .atomic) }
+        }
+
+        try change.run(NoteInstaller(home: home.root, beforeReplace: editor.appReplacesTheFile), in: url(claude))
+
+        #expect(home.read(path) == change.after(typed))
+        #expect(editor.roundCount == 2, "The app does not start again one time")
+        #expect(type(of: claude) == (isLink ? .typeSymbolicLink : .typeRegular))
+    }
+
+    @Test("T14-34 The app sees a new text with the same length and the same date", arguments: NoteChange.allCases)
+    private func editorKeepsTheLengthAndTheDate(_ change: NoteChange) throws {
+        home.write(claude, change.before(own))
+        let target = url(claude)
+        let date = try #require(try FileManager.default.attributesOfItem(atPath: target.path)[.modificationDate] as? Date)
+        let typed = own.replacing("Keep", with: "Read")
+        try #require(typed != own && typed.utf8.count == own.utf8.count)
+        let editor = Editor { round in
+            guard round == 1 else { return }
+            try Data(change.before(typed).utf8).write(to: target)
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: target.path)
+        }
+
+        try change.run(NoteInstaller(home: home.root, beforeReplace: editor.appReplacesTheFile), in: target)
+
+        #expect(home.read(claude) == change.after(typed))
+    }
+
+    @Test("T14-34 An editor makes the missing file during Add note, and its text stays")
+    func editorMakesTheFile() throws {
+        home.makeFolder(".claude")
+        let target = url(claude)
+        let editor = Editor { round in
+            if round == 1 { try Data(own.utf8).write(to: target, options: .atomic) }
+        }
+
+        try NoteInstaller(home: home.root, beforeReplace: editor.appReplacesTheFile).install("My note", in: target)
+
+        #expect(home.read(claude) == NoteBlock.adding("My note", to: own))
+    }
+
+    @Test("T14-34 An editor that saves in each round gives a readable error, and its last text stays",
+          arguments: NoteChange.allCases, [false, true])
+    private func editorSavesInEachRound(_ change: NoteChange, isLink: Bool) throws {
+        let path = try makeAgentFile(change.before(own), isLink: isLink)
+        let target = url(path)
+        let editor = Editor { round in
+            if round <= 100 { try Data(change.before(own + "Save \(round)\n").utf8).write(to: target, options: .atomic) }
+        }
+
+        let error = #expect(throws: (any Error).self) {
+            try change.run(NoteInstaller(home: home.root, beforeReplace: editor.appReplacesTheFile), in: url(claude))
+        }
+
+        #expect(isReadable(error))
+        #expect((2...100).contains(editor.roundCount), "The app does not try again, or it has no limit")
+        #expect(home.read(path) == change.before(own + "Save \(editor.roundCount)\n"))
+        #expect(type(of: claude) == (isLink ? .typeSymbolicLink : .typeRegular))
+        #expect(home.names(in: isLink ? "dotfiles" : ".claude") == ["CLAUDE.md"])
     }
 
     @Test("T14-31 A file that is not UTF-8 gives a readable error and stays")

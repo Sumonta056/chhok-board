@@ -4,7 +4,7 @@ import AppKit
 import SwiftUI
 import Testing
 
-private let own = "# My rules\n\nKeep this.\n"
+private nonisolated let own = "# My rules\n\nKeep this.\n"
 
 extension ViewTests {
     @Suite(.serialized, .timeLimit(.minutes(2))) struct AgentSettingsTests {
@@ -195,6 +195,209 @@ extension ViewTests {
             _ = buttons("Add note", in: panel).map { Panel.ask($0, "accessibilityPerformPress") }
             await panel.settle()
             #expect(!FileManager.default.fileExists(atPath: repository.path), "The app makes the folder")
+        }
+
+        private func isEnabled(_ buttons: [NSObject]) -> Bool {
+            !buttons.isEmpty && buttons.allSatisfy { Panel.ask($0, "isAccessibilityEnabled") }
+        }
+
+        @Test("T14-37 The Agents tab says that a file has a different note, and Update note replaces only that note")
+        func updatesADifferentNote() async throws {
+            let home = try makeHome(NoteBlock.adding("Old note", to: own) + "After\n")
+            defer { try? FileManager.default.removeItem(at: home) }
+            let files = NoteInstaller(home: home).globalFiles
+            let note = AgentGuide.globalNote(root: AppPaths.root.path)
+            try write(NoteBlock.adding(note, to: own), to: files[1])
+            let before = try content(of: files)
+            let panel = try await Panel()
+            defer { close(panel) }
+
+            await show(AgentSettings(home: home, isLocked: false), in: panel)
+            try #require(await panel.waits { isEnabled(buttons("Update note", in: panel)) }, "The window does not offer Update note")
+            #expect(buttons("Update note", in: panel).count == 1, "The file with the current note has the button too")
+            #expect(buttons("Remove note", in: panel).count == 2, "The person cannot remove each note")
+            #expect(buttons("Add note", in: panel).isEmpty)
+            #expect(shows("Has a different note", in: panel) && shows("Has the note", in: panel))
+            #expect(try content(of: files) == before, "The app changes a file before the click")
+
+            #expect(Panel.ask(try #require(buttons("Update note", in: panel).first), "accessibilityPerformPress"))
+            #expect(await panel.waits { buttons("Update note", in: panel).isEmpty && buttons("Remove note", in: panel).count == 2 })
+            #expect(!shows("Has a different note", in: panel))
+            #expect(try String(decoding: content(of: files)[0].content, as: UTF8.self) == NoteBlock.adding(note, to: own) + "After\n")
+            #expect(try content(of: files)[1] == before[1], "The click changes the other file")
+        }
+
+        @Test("T14-37 The person can remove a different note")
+        func removesADifferentNote() async throws {
+            let home = try makeHome(NoteBlock.adding("Old note", to: own))
+            defer { try? FileManager.default.removeItem(at: home) }
+            let files = NoteInstaller(home: home).globalFiles
+            let before = try content(of: files)
+            let panel = try await Panel()
+            defer { close(panel) }
+
+            await show(AgentSettings(home: home, isLocked: false), in: panel)
+            try #require(await panel.waits { buttons("Update note", in: panel).count == 2 })
+            try #require(buttons("Remove note", in: panel).count == 2)
+            #expect(Panel.ask(buttons("Remove note", in: panel)[0], "accessibilityPerformPress"))
+            #expect(await panel.waits { buttons("Add note", in: panel).count == 1 })
+            #expect(try String(decoding: content(of: files)[0].content, as: UTF8.self) == own)
+            #expect(try content(of: files)[1] == before[1], "The click changes the other file")
+        }
+
+        @Test("T14-37 The current note is not a different note, with and without a last line break in the text of the person",
+              arguments: [own, "Keep this.", ""])
+        func currentNote(text: String) async throws {
+            let home = try makeHome(NoteBlock.adding(AgentGuide.globalNote(root: AppPaths.root.path), to: text))
+            defer { try? FileManager.default.removeItem(at: home) }
+            let panel = try await Panel()
+            defer { close(panel) }
+
+            await show(AgentSettings(home: home, isLocked: false), in: panel)
+            try #require(await panel.waits { buttons("Remove note", in: panel).count == 2 })
+            #expect(buttons("Update note", in: panel).isEmpty)
+            #expect(shows("Has the note", in: panel) && !shows("Has a different note", in: panel))
+        }
+
+        @Test("T14-37 The Project settings offer Update note for the note of a different Project")
+        func noteOfADifferentProject() async throws {
+            let repository = try makeHome(nil)
+            defer { try? FileManager.default.removeItem(at: repository) }
+            let file = repository.appending(path: "CLAUDE.md")
+            let otherProject = BoardProject(id: "other-project", name: "Other")
+            try write(NoteBlock.adding(AgentGuide.repositoryNote(root: AppPaths.root.path, project: otherProject), to: own), to: file)
+            let panel = try await Panel()
+            defer { close(panel) }
+
+            try await load(repository, in: panel)
+            await show(ProjectSettingsSheet(id: key.project), in: panel)
+            try #require(await panel.waits { buttons("Update note", in: panel).count == 1 }, "The window does not offer Update note")
+            #expect(!isEnabled(buttons("Update note", in: panel)) && !isEnabled(buttons("Remove note", in: panel)), "A test can change the file")
+
+            await show(ProjectSettingsSheet(id: key.project, isLocked: false), in: panel)
+            try #require(await panel.waits { isEnabled(buttons("Update note", in: panel)) })
+            #expect(shows("Has a different note", in: panel))
+            #expect(Panel.ask(try #require(buttons("Update note", in: panel).first), "accessibilityPerformPress"))
+            #expect(await panel.waits { buttons("Update note", in: panel).isEmpty && buttons("Remove note", in: panel).count == 1 })
+            let project = try #require(panel.model.projects.first)
+            let note = AgentGuide.repositoryNote(root: AppPaths.root.path, project: project)
+            #expect(try String(decoding: content(of: [file])[0].content, as: UTF8.self) == NoteBlock.adding(note, to: own))
+        }
+
+        private func load(_ repository: URL?, statuses: [String] = [], in panel: Panel) async throws {
+            var lines = ["---", "name: Home"]
+            if let repository { lines.append("repository: \(repository.path)") }
+            if !statuses.isEmpty { lines += ["statuses:"] + statuses.map { "  - \($0) | blue" } }
+            try panel.write(file: (lines + ["---", ""]).joined(separator: "\n"), to: "project.md")
+            await panel.model.reload()
+            try #require(panel.model.projects.first?.repository == repository?.path)
+        }
+
+        private func showSettings(height: Double, state: WindowState, in panel: Panel) async -> NSHostingController<AnyView> {
+            let sheet = ProjectSettingsSheet(id: key.project, isLocked: false).environment(panel.model).environment(state)
+            let controller = NSHostingController(rootView: AnyView(sheet))
+            controller.sizingOptions = []
+            panel.window.contentViewController = controller
+            panel.app.setAccessibility(true)
+            await resize(to: height, panel)
+            return controller
+        }
+
+        private func resize(to height: Double, _ panel: Panel) async {
+            panel.window.setContentSize(NSSize(width: 560, height: height))
+            panel.window.contentView?.layoutSubtreeIfNeeded()
+            await panel.settle()
+        }
+
+        private func height(of controller: NSHostingController<AnyView>, offered: Double) -> Double {
+            controller.sizeThatFits(in: NSSize(width: 560, height: offered)).height
+        }
+
+        private func scrollViews(in view: NSView?) -> [NSScrollView] {
+            guard let view else { return [] }
+            return [view as? NSScrollView].compactMap(\.self) + view.subviews.flatMap(scrollViews)
+        }
+
+        private func hiddenHeight(of scroll: NSScrollView) -> Double {
+            (scroll.documentView?.frame.height ?? 0) - scroll.contentView.bounds.height
+        }
+
+        private func contentScroll(in panel: Panel) -> NSScrollView? {
+            scrollViews(in: panel.window.contentView).first { scroll in
+                fields(in: scroll).contains { $0.stringValue == "Home" }
+            }
+        }
+
+        private func fields(in view: NSView) -> [NSTextField] {
+            [view as? NSTextField].compactMap(\.self) + view.subviews.flatMap(fields)
+        }
+
+        private func expectVisible(_ name: String, outside scroll: NSScrollView?, in panel: Panel) throws {
+            let button = try #require(buttons(name, in: panel).first, "The sheet has no button \(name)")
+            let place = try #require(button.value(forKey: "accessibilityFrame") as? NSRect)
+            let content = try #require(panel.window.contentView)
+            let sheet = panel.window.convertToScreen(content.convert(content.bounds, to: nil))
+            #expect(place.height > 10 && sheet.contains(place), "\(name) is not visible")
+            guard let scroll else { return }
+            let scrolls = panel.window.convertToScreen(scroll.convert(scroll.bounds, to: nil))
+            #expect(!scrolls.insetBy(dx: 1, dy: 1).intersects(place), "\(name) is in the part that scrolls")
+        }
+
+        @Test("T14-35 The full Project settings scroll in a height of 600 points, and the buttons at the bottom stay visible", arguments: [false, true])
+        func fullSettingsInASmallHeight(hasQuestion: Bool) async throws {
+            let repository = try makeHome(nil)
+            defer { try? FileManager.default.removeItem(at: repository) }
+            for name in ["AGENTS.md", "CLAUDE.md"] {
+                let file = repository.appending(path: name)
+                try write(own, to: file)
+                try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: file.path)
+            }
+            let panel = try await Panel()
+            defer { close(panel) }
+            try await load(repository, statuses: ["To Do"] + (2...8).map { "Status \($0)" }, in: panel)
+            try #require(panel.model.projects.first?.statuses.count == 8)
+            let state = WindowState()
+            let controller = await showSettings(height: 600, state: state, in: panel)
+
+            try #require(await panel.waits { buttons("Add note", in: panel).count == 2 && isEnabled(buttons("Add note", in: panel)) })
+            #expect(Panel.ask(buttons("Add note", in: panel)[0], "accessibilityPerformPress"))
+            try #require(await panel.waits { shows("The note was not added", in: panel) })
+            if hasQuestion {
+                let isStarted = state.statusRemoval.start(panel.model.statusID(of: "To Do", in: key.project))
+                try #require(isStarted)
+                state.statusRemoval.finishCheck(asks: true)
+            }
+            await resize(to: 600, panel)
+            try #require((state.statusRemoval.question != nil) == hasQuestion)
+
+            #expect(height(of: controller, offered: 600) <= 600, "The sheet does not fit")
+            let scroll = contentScroll(in: panel)
+            #expect(scroll != nil, "The content does not scroll")
+            let names = ["Done"] + (hasQuestion ? ["Cancel", "Remove status"] : [])
+            for name in names { try expectVisible(name, outside: scroll, in: panel) }
+            guard let scroll else { return }
+            #expect(hiddenHeight(of: scroll) > 1, "All content shows, so this test proves nothing")
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: hiddenHeight(of: scroll)))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            await panel.settle()
+            #expect(abs(scroll.contentView.bounds.minY - hiddenHeight(of: scroll)) < 1, "The content does not scroll to its end")
+            for name in names { try expectVisible(name, outside: scroll, in: panel) }
+        }
+
+        @Test("T14-35 Project settings with little content keep their natural height and hide nothing")
+        func smallSettings() async throws {
+            let panel = try await Panel()
+            defer { close(panel) }
+            try await load(nil, in: panel)
+            let controller = await showSettings(height: 600, state: WindowState(), in: panel)
+
+            let natural = height(of: controller, offered: 600)
+            #expect((200...500).contains(natural), "The height is \(natural)")
+            #expect(abs(height(of: controller, offered: 2000) - natural) < 1, "The sheet takes more height than it needs")
+            await resize(to: natural, panel)
+            #expect(abs(height(of: controller, offered: natural) - natural) < 1)
+            #expect(scrollViews(in: panel.window.contentView).allSatisfy { hiddenHeight(of: $0) < 1 }, "A part of the content is hidden")
+            try expectVisible("Done", outside: contentScroll(in: panel), in: panel)
         }
 
         @Test("T14-15 A test never uses the real home folder, and the start of the app changes no global file")
