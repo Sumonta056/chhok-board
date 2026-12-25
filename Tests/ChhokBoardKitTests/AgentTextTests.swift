@@ -36,6 +36,14 @@ private let inlineMarkers = [
     "\(start)\(end)",
 ]
 
+private let indentedMarkers = [
+    "    \(start)\n    Middle\n    \(end)\n",
+    "\t\(start)\n\tMiddle\n\t\(end)\n",
+    " \(start)\nMiddle\n\(end)\n",
+    "\(start)\nMiddle\n \(end)\n",
+    "- Example:\r\n\r\n  \(start)\r\n  Middle\r\n  \(end)\r\n",
+]
+
 private func count(_ part: String, in text: String) -> Int {
     text.components(separatedBy: part).count - 1
 }
@@ -230,6 +238,44 @@ private func startsWithBytes(_ text: String, _ start: String) -> Bool {
             #expect(NoteBlock.isPresent(in: text))
             #expect(hasSameBytes(NoteBlock.removing(from: text), withCRLF(own)))
         }
+
+        @Test("T14-26 A marker with blanks before it is not a marker", arguments: indentedMarkers)
+        func aMarkerWithBlanksBeforeItIsNoMarker(own: String) {
+            #expect(!NoteBlock.isPresent(in: own))
+            #expect(hasSameBytes(NoteBlock.removing(from: own), own))
+
+            for (before, after) in [(own, ""), ("Before\n", own)] {
+                let first = NoteBlock.adding("One old note", to: before) + after
+                let second = NoteBlock.adding("Two new note", to: first)
+
+                #expect(startsWithBytes(second, before) && second.hasSuffix(after))
+                #expect(!second.contains("One old note") && count("Two new note", in: second) == 1)
+                #expect(hasSameBytes(NoteBlock.removing(from: second), before + after))
+            }
+        }
+
+        @Test("T14-27 Removal takes only the inner note away", arguments: ["", "\(start)\nOld two\n\(end)\n"])
+        func removalTakesOnlyTheInnerNote(next: String) {
+            let text = "Before\n\(start)\nM\n\(start)\nOld one\n\(end)\nL\n\(end)\n\(next)After\n"
+
+            #expect(NoteBlock.isPresent(in: text))
+            #expect(filledLines(NoteBlock.removing(from: text)) == ["Before", start, "M", "L", end, "After"])
+        }
+
+        @Test("T14-27 A new note replaces only the inner note", arguments: ["", "\(start)\nOld two\n\(end)\n"])
+        func aNewNoteReplacesOnlyTheInnerNote(next: String) {
+            let text = "Before\n\(start)\nM\n\(start)\nOld one\n\(end)\nL\n\(end)\n\(next)After\n"
+            let first = NoteBlock.adding("New note", to: text)
+            let second = NoteBlock.adding("Last note", to: first)
+
+            for (text, note) in [(first, "New note"), (second, "Last note")] {
+                let own = filledLines(text).filter { ![note, start, end].contains($0) }
+                #expect(count(note, in: text) == 1)
+                #expect(own == ["Before", "M", "L", "After"])
+                #expect(count(start, in: text) == 2 && count(end, in: text) == 2)
+                #expect(filledLines(NoteBlock.removing(from: text)) == ["Before", start, "M", "L", end, "After"])
+            }
+        }
     }
 
     @Suite struct AgentGuideTests {
@@ -359,6 +405,28 @@ private func startsWithBytes(_ text: String, _ start: String) -> Bool {
 
             #expect(note.contains("\(root)/chhok-board"))
             #expect(note.contains("\(root)/AGENTS.md"))
+        }
+
+        @Test("T14-28 A note shows the home folder as ~", arguments: ["/ChhokBoard", "/ChhokBoard/", "/My Boards/Work"])
+        func aNoteShowsTheHomeFolderAsATilde(path: String) {
+            let root = NSHomeDirectory() + path
+            let shown = "~" + (path.hasSuffix("/") ? String(path.dropLast()) : path)
+            let global = AgentGuide.globalNote(root: root)
+            let direct = AgentGuide.repositoryNote(root: root, project: project)
+
+            #expect(global.contains("My task board is in \(shown)."))
+            #expect(global.contains("\(shown)/AGENTS.md"))
+            #expect(direct.contains("\(shown)/chhok-board"))
+            #expect(direct.contains("\(shown)/AGENTS.md"))
+            #expect(!global.contains(NSHomeDirectory()) && !direct.contains(NSHomeDirectory()))
+        }
+
+        @Test("T14-28 A folder with a name that starts like the home folder stays as it is")
+        func aFolderNextToTheHomeFolderStays() {
+            let root = NSHomeDirectory() + "-other/board"
+
+            #expect(AgentGuide.globalNote(root: root).contains("\(root)/AGENTS.md"))
+            #expect(AgentGuide.repositoryNote(root: root, project: project).contains("\(root)/chhok-board"))
         }
 
         @Test("T14-06 The real notes go in and out without a change")
