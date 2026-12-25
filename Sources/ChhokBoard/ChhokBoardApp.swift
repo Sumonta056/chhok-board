@@ -53,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        LiveTextView.finishLetter()
         guard model.hasUnsavedEdits else { return .terminateNow }
         guard closeTimer == nil else { return .terminateLater }
         closeAttempt += 1
