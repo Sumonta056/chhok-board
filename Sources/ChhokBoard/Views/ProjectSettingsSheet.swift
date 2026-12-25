@@ -12,6 +12,7 @@ struct ProjectSettingsSheet: View {
     @State private var isRemoving = false
     @State private var errorCount = 0
     @State private var lastError: String?
+    @State private var savedName: String?
     @State private var lastWork: Task<Void, Never>?
     @FocusState private var focus: NameEdits.Field?
 
@@ -47,6 +48,10 @@ struct ProjectSettingsSheet: View {
             if old != .newStatus { edits.forgetSentName() }
         }
         .onChange(of: model.project(id) == nil) { dismiss() }
+        .onChange(of: model.project(id)?.name) { _, name in
+            if name != savedName, focus == .project { DispatchQueue.main.async { FieldUndo.shared.clear() } }
+            savedName = nil
+        }
         .onChange(of: hasQuestionWithoutTasks) {
             if hasQuestionWithoutTasks { window.statusRemoval.end() }
         }
@@ -230,7 +235,9 @@ struct ProjectSettingsSheet: View {
             var isGone = false
             let error = await attempt {
                 switch field {
-                case .project: try await model.editProject(id) { $0.name = text }
+                case .project:
+                    savedName = text.singleLine.cleanName
+                    try await model.editProject(id) { $0.name = text }
                 case .status(let status): try await model.renameStatus(model.existingName(of: status), to: text, in: id)
                 case .newStatus: try await model.editProject(id) { try $0.addStatus(text) }
                 }

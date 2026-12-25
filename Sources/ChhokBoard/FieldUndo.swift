@@ -9,6 +9,15 @@ final class FieldUndo: NSObject {
         }
     }
 
+    func clear() {
+        NSApp.windows
+            .filter { $0.attachedSheet == nil }
+            .compactMap { $0.firstResponder as? NSTextView }
+            .first(where: \.isFieldEditor)?
+            .undoManager?
+            .removeAllActions()
+    }
+
     @objc private func announceChange(_ notification: Notification) {
         guard let manager = notification.object as? UndoManager else { return }
         NSApp.windows
