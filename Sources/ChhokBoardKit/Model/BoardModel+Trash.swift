@@ -44,7 +44,7 @@ extension BoardModel {
             let trashed = try await disk.trash(key)
             saveCount += 1
             let removed = RemovedTask(
-                trashed: trashed, task: task, attachments: files, conflict: conflicts[key], draft: drafts[key],
+                trashed: trashed, task: tasks[key] ?? task, attachments: files, conflict: conflicts[key], draft: drafts[key],
                 skippedDraft: skippedDrafts[key]
             )
             forget(key)
@@ -93,7 +93,7 @@ extension BoardModel {
         saveCount += 1
         dropMessages(about: key)
         showAgain(removed)
-        skippedDrafts[key] = removed.skippedDraft
+        skippedDrafts[key] = removed.skippedDraft ?? removed.draft
         if conflicts[key] == nil { conflicts[key] = removed.conflict }
         await reload()
         if project(key.project) != nil, isBroken(key) { showAgain(removed) }
