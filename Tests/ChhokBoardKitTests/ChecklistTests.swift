@@ -13,6 +13,27 @@ private func item(_ text: String, done: Bool = false) -> ChecklistItem {
     ChecklistItem(text: text, done: done)
 }
 
+private enum LongChange: String, CaseIterable, CustomTestStringConvertible {
+    case oneText, allTexts, everySecondText, allTicks, order, allNew
+
+    var testDescription: String { rawValue }
+
+    func applied(to items: [ChecklistItem]) -> [ChecklistItem] {
+        switch self {
+        case .oneText: items.enumerated().map { $0 == items.count / 2 ? item($1.text + ", see log") : $1 }
+        case .allTexts: items.map { item($0.text + ", see log") }
+        case .everySecondText: items.enumerated().map { $0.isMultiple(of: 2) ? item($1.text + ", see log") : $1 }
+        case .allTicks: items.map { item($0.text, done: true) }
+        case .order: items.reversed()
+        case .allNew: items.indices.map { item("Agent \($0)") }
+        }
+    }
+}
+
+private func longList(_ count: Int) -> [ChecklistItem] {
+    (0..<count).map { item("Step \($0) of the plan") }
+}
+
 @Suite struct ChecklistDraftTests {
     private let three = [item("One"), item("Two", done: true), item("Three")]
 
@@ -347,6 +368,65 @@ private func item(_ text: String, done: Bool = false) -> ChecklistItem {
         draft.drag(ids[dragged], to: pointer, middles: middles)
         #expect(texts(draft) == expected)
         #expect(Set(draft.rows.map(\.id)).count == expected.count)
+    }
+
+    @Test("T11-56 The time of the match grows in line with the number of items", .serialized, arguments: LongChange.allCases)
+    private func timeOfTheMatch(change: LongChange) {
+        func time(_ count: Int) -> Double {
+            let items = longList(count)
+            let changed = change.applied(to: items)
+            var draft = ChecklistDraft(items)
+            let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+            draft.update(from: changed)
+            let end = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+            #expect(draft.items == changed)
+            return Double(end - start)
+        }
+        var small = Double.infinity, large = Double.infinity, rounds = 0
+        repeat {
+            small = min(small, (0..<5).map { _ in time(100) }.min() ?? small)
+            large = min(large, time(600))
+            rounds += 1
+        } while large / small >= 15 && rounds < 5
+        #expect(large / small < 15, "6 times more items need \(large / small) times more time")
+    }
+
+    @Test("T11-56 All items of a long list keep their IDs when an Agent changes each of them", arguments: [
+        LongChange.allTexts, .everySecondText, .allTicks,
+    ])
+    private func longListKeepsTheIDs(change: LongChange) {
+        let items = longList(500)
+        var draft = ChecklistDraft(items)
+        let ids = draft.rows.map(\.id)
+        draft.update(from: change.applied(to: items))
+        #expect(draft.rows.map(\.id) == ids)
+    }
+
+    @Test("T11-56 The item with the most similar text keeps the ID when an Agent changes 20 items and adds one before them")
+    func mostSimilarTextInAGroup() {
+        let items = longList(20)
+        var draft = ChecklistDraft(items)
+        let ids = draft.rows.map(\.id)
+        draft.update(from: [item("New")] + LongChange.allTexts.applied(to: items))
+        #expect(Array(draft.rows.map(\.id).dropFirst()) == ids)
+    }
+
+    @Test("T11-60 An item that stays while an Agent removes it is between the same items as before", arguments: [
+        ("Beta", ["Gamma", "Delta"], ["Beta", "Gamma", "Delta"]),
+        ("Gamma", ["Delta"], ["Gamma", "Delta"]),
+        ("Gamma", ["Alpha", "Delta"], ["Alpha", "Gamma", "Delta"]),
+        ("Beta", ["Alpha", "Delta"], ["Alpha", "Beta", "Delta"]),
+        ("Gamma", ["Alpha", "Beta"], ["Alpha", "Beta", "Gamma"]),
+        ("Delta", ["Alpha", "Beta"], ["Alpha", "Beta", "Delta"]),
+        ("Beta", [], ["Beta"]),
+    ])
+    func placeOfARemovedItem(kept: String, changed: [String], expected: [String]) throws {
+        var draft = ChecklistDraft(["Alpha", "Beta", "Gamma", "Delta"].map { item($0) })
+        let id = try #require(draft.rows.first { $0.text == kept }).id
+        draft.update(from: changed.map { item($0) }, keeping: id)
+        #expect(texts(draft) == expected)
+        draft.setText(kept + "x", of: id)
+        #expect(draft.items.map(\.text) == expected.map { $0 == kept ? kept + "x" : $0 })
     }
 
     @Test("T11-42 Add an item gives the empty last item and adds no second one", arguments: ["", " ", "\u{200B}"])

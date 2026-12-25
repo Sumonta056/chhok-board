@@ -681,4 +681,15 @@ private let movedText = "Attachment moved to the Trash"
         let file = ChhokBoardKit.Attachment(name: name, url: board.root.appending(component: name))
         #expect(file.opening == .finder)
     }
+
+    @Test("T11-59 A certificate or a keychain shows in Finder and does not open", arguments: [
+        "der", "pem", "keychain", "keychain-db",
+    ], [false, true])
+    func certificateShowsInFinder(ending: String, isUppercase: Bool) {
+        let board = TemporaryBoard()
+        let name = "plan.pdf." + (isUppercase ? ending.uppercased() : ending)
+        board.write(name, "text")
+        let file = ChhokBoardKit.Attachment(name: name, url: board.root.appending(component: name))
+        #expect(file.opening == .finder)
+    }
 }
