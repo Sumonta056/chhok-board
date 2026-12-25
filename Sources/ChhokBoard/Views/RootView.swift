@@ -39,6 +39,7 @@ struct RootView: View {
                         .id(key)
                 }
                 .frame(width: width)
+                .coversColumns()
                 .background {
                     if isOverlay { Color.card.shadow(color: .black.opacity(0.12), radius: 12, y: 8) }
                 }
