@@ -40,3 +40,4 @@ Ticket: [10-keep-history-and-solve-conflicts](../../docs/tickets/10-keep-history
 | T10-34 | auto | Rename of a Status stops halfway, and the person moves a Task during it | No conflict with the name that the app wrote |
 | T10-35 | auto | Conflict in `status`, then a remove of the Status on one side | The conflict shows the Status that the person selected. It ends when both sides are equal |
 | T10-36 | auto | Task with a conflict in `status` goes to the Trash, a rename of the Status, then Undo | The conflict shows the new name |
+| T10-37 | auto | Remove a Status that has no Task, but a conflict in `status` uses it | The Status is not empty, so the app asks for another Status |
