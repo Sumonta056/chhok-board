@@ -78,7 +78,7 @@ extension BoardModel {
         self.project(project) == nil && !isBroken(project)
     }
 
-    private func isBroken(_ key: TaskKey) -> Bool {
+    func isBroken(_ key: TaskKey) -> Bool {
         hasProblem(at: "\(key.project)/\(key.id).md") || isBroken(key.project)
     }
 

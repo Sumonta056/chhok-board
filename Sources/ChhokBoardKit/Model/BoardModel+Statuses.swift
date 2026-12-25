@@ -82,12 +82,21 @@ extension BoardModel {
         change: (inout BoardProject) throws -> Void
     ) {
         if let index = projects.firstIndex(where: { $0.id == id }) { try? change(&projects[index]) }
-        for key in tasks.keys where key.project == id && tasks[key]?.status == old { tasks[key]?.status = new }
-        for key in drafts.keys where key.project == id {
-            drafts[key]?.replaceStatus(
-                old, with: new, isRemoved: isRemoved, isFileChanged: moved.contains(key.id)
-            )
+        for (key, task) in tasks where key.project == id && task.status == old {
+            if drafts[key] == nil, skippedDrafts[key] == nil, !moved.contains(key.id) {
+                skippedDrafts[key] = TaskDraft(base: task, mine: task)
+            }
+            tasks[key]?.status = new
         }
+        func replace(in drafts: inout [TaskKey: TaskDraft]) {
+            for key in drafts.keys where key.project == id {
+                drafts[key]?.replaceStatus(
+                    old, with: new, isRemoved: isRemoved, isFileChanged: moved.contains(key.id)
+                )
+            }
+        }
+        replace(in: &drafts)
+        replace(in: &skippedDrafts)
         if quickAdd?.project == id, quickAdd?.status == old { quickAdd?.status = new }
     }
 }

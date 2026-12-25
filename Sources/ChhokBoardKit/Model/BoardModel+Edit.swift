@@ -23,7 +23,8 @@ extension BoardModel {
         var task = old
         change(&task)
         guard task != old else { return }
-        drafts[key, default: TaskDraft(base: old, mine: old)].edit(task)
+        if drafts[key] == nil { drafts[key] = skippedDrafts.removeValue(forKey: key) ?? TaskDraft(base: old, mine: old) }
+        drafts[key]?.edit(task)
         tasks[key] = task
         startSaveTimer()
     }

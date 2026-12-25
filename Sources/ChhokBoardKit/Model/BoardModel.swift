@@ -38,6 +38,7 @@ public final class BoardModel {
     let disk: BoardDisk
     let saveDelay: Duration
     var drafts: [TaskKey: TaskDraft] = [:]
+    var skippedDrafts: [TaskKey: TaskDraft] = [:]
     var saveErrors: [TaskKey: String] = [:]
     var saveCount = 0
     var renamedStatuses: [RenamedStatus] = []
@@ -116,6 +117,7 @@ public final class BoardModel {
             projects = snapshot.projects
             let shown = snapshot.tasks.merging(drafts.mapValues(\.mine)) { _, mine in mine }
             rememberBrokenTasks(missingFrom: shown)
+            skippedDrafts = skippedDrafts.filter { isBroken($0.key) }
             tasks = shown
             attachments = snapshot.attachments
             loadError = nil
