@@ -62,6 +62,13 @@ extension Panel {
         #expect(unsafeBitCast(button.method(for: press), to: Press.self)(button, press))
     }
 
+    var checkBoxNames: [String] {
+        app.setAccessibility(true)
+        defer { app.setAccessibility(false) }
+        guard let content = window.contentView else { return [] }
+        return Self.elements(in: content).filter { Self.text($0, "Role") == "AXCheckBox" }.map { Self.text($0, "Label") ?? "" }
+    }
+
     func preparedPress(_ label: String, action name: String? = nil) throws -> () -> Bool {
         typealias Press = @convention(c) (NSObject, Selector) -> Bool
         app.setAccessibility(true)

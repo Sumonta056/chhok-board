@@ -265,6 +265,53 @@ extension ViewTests {
             #expect(panel.model.conflicts.isEmpty)
         }
 
+        private nonisolated enum Step: String, CaseIterable, CustomTestStringConvertible {
+            case agentAddsFirst, agentRemovesFirst, move, remove, add
+
+            var testDescription: String { rawValue }
+
+            var texts: [String] {
+                switch self {
+                case .agentAddsFirst: ["Agent", "One", "Two", "Three"]
+                case .agentRemovesFirst: ["Two", "Three"]
+                case .move: ["Two", "One", "Three"]
+                case .remove: ["Two", "Three"]
+                case .add: ["One", "Two", "Three", ""]
+                }
+            }
+        }
+
+        @Test("T11-52 The fields have their numbers in the order on screen after each change", arguments: Step.allCases)
+        private func namesAfterAChange(step: Step) async throws {
+            let panel = try await opened(["[ ] One", "[ ] Two", "[ ] Three"])
+            defer {
+                panel.app.setAccessibility(false)
+                panel.close()
+            }
+            #expect(panel.checklistFields.map { $0.accessibilityLabel() } == (1...3).map { "Checklist item \($0)" })
+            try panel.moveFocus(to: panel.checklistFields[0])
+            await panel.settle()
+            switch step {
+            case .agentAddsFirst, .agentRemovesFirst: try await panel.change(checklist: step.texts.map { "[ ] \($0)" })
+            case .move: #expect(try panel.preparedPress("Move One", action: "Move down")())
+            case .remove: #expect(try panel.preparedPress("Remove One")())
+            case .add: try panel.pressButton("Add an item")
+            }
+            await panel.settle()
+            let fields = panel.checklistFields
+            try #require(fields.map(\.string) == step.texts)
+            #expect(fields.map { $0.accessibilityLabel() } == (1...step.texts.count).map { "Checklist item \($0)" })
+        }
+
+        @Test("T11-53 The name of the check box is the text of the item, one time")
+        func checkBoxName() async throws {
+            let panel = try await opened(["[ ] One", "[x] কাজ শেষ"])
+            defer { panel.close() }
+            #expect(panel.checkBoxNames == ["One", "কাজ শেষ"])
+            try await panel.change(checklist: ["[ ] One, see log", "[x] কাজ শেষ"])
+            #expect(panel.checkBoxNames == ["One, see log", "কাজ শেষ"])
+        }
+
         @Test("T11-47 A held Delete key removes the empty item and keeps the text of the item before it", arguments: [false, true])
         func heldDelete(isInTheMiddle: Bool) async throws {
             let panel = try await opened(isInTheMiddle ? ["[ ] One", "[ ] Middle", "[ ] Two"] : ["[ ] One"])

@@ -326,6 +326,29 @@ private func item(_ text: String, done: Bool = false) -> ChecklistItem {
         #expect(draft.rows.map { ids.firstIndex(of: $0.id) } == from)
     }
 
+    @Test("T11-54 A dragged item goes to the place of the pointer, also when an Agent changed the checklist", arguments: [
+        (["One", "Two", "Three"], 0, 80, ["Two", "Three", "One"]),
+        (["One", "Two", "Three"], 2, 0, ["Three", "One", "Two"]),
+        (["One", "Two", "Three"], 1, 45, ["One", "Two", "Three"]),
+        (["Agent", "One", "Two", "Three"], 0, 80, ["Agent", "Two", "Three", "One"]),
+        (["Agent", "One", "Two", "Three"], 0, 50, ["Agent", "Two", "One", "Three"]),
+        (["Agent", "One", "Two", "Three"], 1, 45, ["Agent", "One", "Two", "Three"]),
+        (["Agent", "One", "Two", "Three"], 2, 20, ["Agent", "One", "Three", "Two"]),
+        (["Agent", "Late", "One", "Two", "Three"], 0, 80, ["Agent", "Late", "Two", "Three", "One"]),
+        (["One", "Two", "Three", "Agent"], 0, 80, ["Two", "Three", "One", "Agent"]),
+        (["One", "Three"], 0, 80, ["Three", "One"]),
+        (["Two", "Three"], 0, 80, ["Two", "Three"]),
+    ] as [([String], Int, Double, [String])])
+    func dragDuringAChange(changed: [String], dragged: Int, pointer: Double, expected: [String]) {
+        var draft = ChecklistDraft(["One", "Two", "Three"].map { item($0) })
+        let ids = draft.rows.map(\.id)
+        let middles = Dictionary(uniqueKeysWithValues: zip(ids, [10.0, 40, 70]))
+        draft.update(from: changed.map { item($0) })
+        draft.drag(ids[dragged], to: pointer, middles: middles)
+        #expect(texts(draft) == expected)
+        #expect(Set(draft.rows.map(\.id)).count == expected.count)
+    }
+
     @Test("T11-42 Add an item gives the empty last item and adds no second one", arguments: ["", " ", "\u{200B}"])
     func addWithAnEmptyLastItem(text: String) {
         var draft = ChecklistDraft(three)
