@@ -7,6 +7,7 @@ struct PropertyGrid: View {
     let task: BoardTask
 
     @Environment(BoardModel.self) private var model
+    @Environment(ReminderService.self) private var reminders: ReminderService?
 
     var body: some View {
         Grid(alignment: .topLeading, horizontalSpacing: Space.md, verticalSpacing: Space.sm) {
@@ -32,7 +33,10 @@ struct PropertyGrid: View {
             if let due = task.due {
                 GridRow {
                     FieldLabel("Reminder", width: 96)
-                    ReminderField(key: key, due: due)
+                    VStack(alignment: .leading, spacing: Space.sm) {
+                        ReminderField(key: key, due: due)
+                        if reminders?.isOff == true { RemindersOffNote() }
+                    }
                 }
             }
             GridRow {
@@ -112,6 +116,7 @@ private struct DueField: View {
     let due: Due?
 
     @Environment(BoardModel.self) private var model
+    @Environment(ReminderService.self) private var reminders: ReminderService?
 
     var body: some View {
         if let due {
@@ -132,7 +137,10 @@ private struct DueField: View {
                 .accessibilityLabel("Remove the due date")
             }
         } else {
-            Button("Add a due date") { model.setDue(AppPaths.today, for: key) }
+            Button("Add a due date") {
+                model.setDue(AppPaths.today, for: key)
+                Task { await reminders?.personSetDueDate() }
+            }
                 .buttonStyle(PropertyButtonStyle(ink: .muted))
                 .focusRing(radius: 8)
         }
@@ -153,6 +161,20 @@ private struct ReminderField: View {
             let text = String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
             if let time = ClockTime(text) { model.setRemind(time, for: key) }
         })
+    }
+}
+
+private struct RemindersOffNote: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            Text("Reminders are off in System Settings")
+                .text(13, line: 20)
+                .foregroundStyle(Color.second)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Open System Settings") { SystemReminderCenter.openSettings() }
+                .buttonStyle(FieldButtonStyle())
+                .focusRing(radius: 8)
+        }
     }
 }
 

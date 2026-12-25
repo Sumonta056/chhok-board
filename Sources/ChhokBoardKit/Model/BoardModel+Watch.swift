@@ -75,6 +75,7 @@ extension BoardModel {
             let last = tasks
             if await load() {
                 leaveRemovedFiles(after: last)
+                openClickedReminder()
                 if watch != nil, isRootMoved { needsReload = true }
             }
         }

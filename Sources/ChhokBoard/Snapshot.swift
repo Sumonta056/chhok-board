@@ -21,6 +21,11 @@ enum Snapshot {
         folder.flatMap { _ in ProcessInfo.processInfo.environment["APP_WIDTH"].flatMap(Double.init) }
     }
 
+    static func reminders(for model: BoardModel) -> ReminderService? {
+        guard folder != nil, ProcessInfo.processInfo.environment["APP_SCENE"] == "reminders-off" else { return nil }
+        return ReminderService(model: model, isTest: false, center: { BlockedReminderCenter() })
+    }
+
     static func run(in folder: URL, of model: BoardModel, state: WindowState) async {
         let name = ProcessInfo.processInfo.environment["APP_SCENE"] ?? "board"
         do {
@@ -64,7 +69,7 @@ enum Snapshot {
 
     private static func arrange(_ model: BoardModel, for scene: String) {
         switch scene {
-        case "task", "task-narrow", "folder-gone", "folder-gone-edit":
+        case "task", "task-narrow", "reminders-off", "folder-gone", "folder-gone-edit":
             let shown = TaskKey(project: "chhok-board", id: "w3f6")
             if model.tasks[shown] != nil { model.openTask = shown }
         case "task-long":
@@ -218,4 +223,10 @@ enum Snapshot {
         let bitmap = NSBitmapImageRep(cgImage: image.takeRetainedValue())
         return bitmap.pixelsWide == Int(window.frame.width * scale) ? bitmap : nil
     }
+}
+
+private final class BlockedReminderCenter: ReminderCenter {
+    func replaceAll(with reminders: [Reminder]) async {}
+    func askForPermission() async {}
+    func permission() async -> ReminderPermission { .off }
 }

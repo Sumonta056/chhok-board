@@ -56,6 +56,8 @@ public final class BoardModel {
     var needsReload = false
     var retriedSnapshot: BoardSnapshot?
     var brokenTasks: [TaskKey: BoardTask] = [:]
+    var clickedReminder: TaskKey?
+    var projectLeftByReminder: String?
 
     public convenience init(disk: BoardDisk, saveDelay: Duration = .milliseconds(500)) {
         self.init(disk: disk, saveDelay: saveDelay, changes: FolderWatcher.changes(in:))
@@ -74,6 +76,7 @@ public final class BoardModel {
         await reload()
         if loadError == nil, !hasOpenedPage { page = firstPage }
         isStarted = true
+        openClickedReminder()
     }
 
     public func columns(of project: String) -> [Column] {

@@ -24,6 +24,7 @@ struct ChhokBoardApp: App {
             WindowContent()
                 .environment(delegate.model)
                 .environment(delegate.window)
+                .environment(delegate.reminders)
                 .defaultAppStorage(AppPaths.defaults)
         }
         .windowStyle(.hiddenTitleBar)
@@ -39,6 +40,7 @@ struct ChhokBoardApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = BoardModel(disk: BoardDisk(root: AppPaths.root))
     let window = WindowState()
+    lazy var reminders = Snapshot.reminders(for: model) ?? ReminderService(model: model)
     private var closeTimer: Timer?
     private var closeAttempt = 0
 
@@ -47,6 +49,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "NSAutomaticQuoteSubstitutionEnabled": false, "NSAutomaticDashSubstitutionEnabled": false,
         ])
         if Snapshot.folder != nil { NSApp.setActivationPolicy(.accessory) }
+        reminders.start()
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        Task { await reminders.updatePermission() }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
