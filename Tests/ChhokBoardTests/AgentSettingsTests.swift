@@ -6,6 +6,21 @@ import Testing
 
 private nonisolated let own = "# My rules\n\nKeep this.\n"
 
+private nonisolated struct OldButton: CustomTestStringConvertible {
+    let name: String
+    let state: NoteState
+    let newState: NoteState
+
+    var testDescription: String { "\(name), and the new state is \(newState)" }
+
+    static let all = [
+        OldButton(name: "Add note", state: .missing, newState: .different),
+        OldButton(name: "Update note", state: .different, newState: .missing),
+        OldButton(name: "Remove note", state: .current, newState: .different),
+        OldButton(name: "Remove note", state: .different, newState: .current),
+    ]
+}
+
 extension ViewTests {
     @Suite(.serialized, .timeLimit(.minutes(2))) struct AgentSettingsTests {
         private func makeHome(_ text: String? = own) throws -> URL {
@@ -398,6 +413,116 @@ extension ViewTests {
             #expect(abs(height(of: controller, offered: natural) - natural) < 1)
             #expect(scrollViews(in: panel.window.contentView).allSatisfy { hiddenHeight(of: $0) < 1 }, "A part of the content is hidden")
             try expectVisible("Done", outside: contentScroll(in: panel), in: panel)
+        }
+
+        private func text(with state: NoteState) -> String {
+            switch state {
+            case .missing: own
+            case .different: NoteBlock.adding("Old note", to: own)
+            case .current: NoteBlock.adding(AgentGuide.globalNote(root: AppPaths.root.path), to: own)
+            }
+        }
+
+        private func shownState(of file: String, in panel: Panel) -> NoteState? {
+            func has(_ name: String) -> Bool { buttons(name, in: panel).contains { Panel.text($0, "Label")?.contains(file) == true } }
+            return has("Update note") ? .different : has("Remove note") ? .current : has("Add note") ? .missing : nil
+        }
+
+        @Test("T14-41 A click on a button with an old state changes nothing, and the window shows the new state", arguments: OldButton.all)
+        private func oldButton(_ old: OldButton) async throws {
+            _ = try #require(TestApplication.start())
+            let home = try makeHome(text(with: old.state))
+            defer { try? FileManager.default.removeItem(at: home) }
+            let files = NoteInstaller(home: home).globalFiles
+            let panel = try await Panel()
+            defer { close(panel) }
+
+            await show(AgentSettings(home: home, isLocked: false), in: panel)
+            try #require(await panel.waits { isEnabled(buttons(old.name, in: panel)) })
+            try write(text(with: old.newState), to: files[0])
+            let before = try content(of: files)
+            try #require(shownState(of: ".claude", in: panel) == old.state, "The window knows the new state before the click")
+            let button = try #require(buttons(old.name, in: panel).first { Panel.text($0, "Label")?.contains(".claude") == true })
+            #expect(Panel.ask(button, "accessibilityPerformPress"))
+
+            #expect(await panel.waits { shownState(of: ".claude", in: panel) == old.newState }, "The window does not show the new state")
+            #expect(shownState(of: ".codex", in: panel) == old.state)
+            #expect(try content(of: files) == before, "The click changes a file")
+        }
+
+        @Test("T14-42 The Agents tab shows the state of a note with CRLF and of two notes")
+        func stateOfCRLFAndTwoNotes() async throws {
+            _ = try #require(TestApplication.start())
+            let home = try makeHome(text(with: .current).replacingOccurrences(of: "\n", with: "\r\n"))
+            defer { try? FileManager.default.removeItem(at: home) }
+            let note = NoteBlock.adding(AgentGuide.globalNote(root: AppPaths.root.path), to: "")
+            try write(own + note + note, to: NoteInstaller(home: home).globalFiles[1])
+            let panel = try await Panel()
+            defer { close(panel) }
+
+            await show(AgentSettings(home: home, isLocked: false), in: panel)
+            try #require(await panel.waits { buttons("Remove note", in: panel).count == 2 })
+            #expect(shownState(of: ".claude", in: panel) == .current)
+            #expect(shownState(of: ".codex", in: panel) == .different)
+            #expect(shows("Has the note", in: panel) && shows("Has a different note", in: panel))
+        }
+
+        private func focusedField(in panel: Panel) -> NSTextField? {
+            (panel.window.firstResponder as? NSTextView)?.delegate as? NSTextField
+        }
+
+        private func isFullyVisible(_ field: NSTextField, in scroll: NSScrollView) -> Bool {
+            let frame = field.convert(field.bounds, to: nil)
+            let box = frame.insetBy(dx: 0, dy: min(0, (frame.height - 30) / 2))
+            return frame.height > 10 && scroll.contentView.convert(scroll.contentView.bounds, to: nil).contains(box)
+        }
+
+        @Test("T14-39 Tab and Shift-Tab in long Project settings always show the field with the cursor", arguments: [Key.tab, .shiftTab], [300.0, 500.0])
+        func focusScrolls(key pressed: Key, height: Double) async throws {
+            let panel = try await Panel()
+            defer { close(panel) }
+            let names = ["To Do"] + (2...20).map { "Status \($0)" }
+            try await load(nil, statuses: names, in: panel)
+            _ = await showSettings(height: height, state: WindowState(), in: panel)
+            let scroll = try #require(contentScroll(in: panel))
+            try #require(hiddenHeight(of: scroll) > height, "Too much content shows, so this test proves nothing")
+            try panel.moveFocus(to: try #require(fields(in: scroll).first { $0.stringValue == "Home" }))
+            await panel.settle()
+
+            let order = names + ["", "Home"]
+            for name in pressed == .tab ? order : order.dropLast().reversed() + ["Home"] {
+                try await panel.press(pressed)
+                let isWrap = name == (pressed == .tab ? "Home" : "")
+                if isWrap, focusedField(in: panel) == nil { try await panel.press(pressed) }
+                let field = try #require(focusedField(in: panel), "The focus is not in a field")
+                try #require(field.stringValue == name)
+                try #require(await panel.waits(upTo: .seconds(3)) { isFullyVisible(field, in: scroll) }, "The field \(name.isEmpty ? "New status" : name) is hidden")
+            }
+        }
+
+        @Test("T14-39 A changed name and typing keep the field with the cursor visible")
+        func typingAfterTabShowsTheField() async throws {
+            let panel = try await Panel()
+            defer { close(panel) }
+            try await load(nil, statuses: ["To Do"] + (2...20).map { "Status \($0)" }, in: panel)
+            _ = await showSettings(height: 400, state: WindowState(), in: panel)
+            let scroll = try #require(contentScroll(in: panel))
+            try panel.moveFocus(to: try #require(fields(in: scroll).first { $0.stringValue == "Home" }))
+            await panel.settle()
+
+            for index in 0..<20 {
+                try await panel.press(.tab)
+                let field = try #require(focusedField(in: panel), "The focus is not in a field")
+                let editor = try #require(panel.window.firstResponder as? NSTextView)
+                editor.selectAll(nil)
+                editor.type("New \(index)")
+                await panel.settle()
+                try #require(await panel.waits(upTo: .seconds(3)) { isFullyVisible(field, in: scroll) }, "The field New \(index) is hidden")
+            }
+            try await panel.press(.tab)
+            #expect(await panel.waits { panel.model.projects.first?.statuses.map(\.name) == (0..<20).map { "New \($0)" } })
+            let last = try #require(focusedField(in: panel))
+            #expect(last.stringValue.isEmpty && isFullyVisible(last, in: scroll))
         }
 
         @Test("T14-15 A test never uses the real home folder, and the start of the app changes no global file")

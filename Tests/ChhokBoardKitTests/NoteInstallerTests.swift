@@ -27,6 +27,37 @@ private enum NoteChange: String, CaseIterable, CustomTestStringConvertible {
         case .remove: try installer.remove(from: file)
         }
     }
+
+    func run(_ installer: NoteInstaller, in file: URL, ifStateIs state: NoteState) throws {
+        switch self {
+        case .install: try installer.install("My note", in: file, ifStateIs: state)
+        case .remove: try installer.remove("My note", from: file, ifStateIs: state)
+        }
+    }
+}
+
+private enum NewPlace: String, CaseIterable, CustomTestStringConvertible {
+    case link, file
+
+    var testDescription: String { rawValue }
+}
+
+private struct OldState: CustomTestStringConvertible {
+    let change: NoteChange
+    let state: NoteState
+    let textOfButton: String
+    let text: String
+    let testDescription: String
+
+    private static let current = NoteBlock.adding("My note", to: own)
+    private static let different = NoteBlock.adding("Different note", to: own)
+
+    static let all = [
+        OldState(change: .install, state: .missing, textOfButton: own, text: different, testDescription: "Add, and the file has a different note"),
+        OldState(change: .install, state: .different, textOfButton: different, text: own + "New\n", testDescription: "Update, and the file has no note"),
+        OldState(change: .remove, state: .current, textOfButton: current, text: different, testDescription: "Remove, and the file has a different note"),
+        OldState(change: .remove, state: .different, textOfButton: different, text: current, testDescription: "Remove, and the file has the current note"),
+    ]
 }
 
 private final class Editor: Sendable {
@@ -273,6 +304,115 @@ private final class Editor: Sendable {
         #expect(home.read(path) == change.before(own + "Save \(editor.roundCount)\n"))
         #expect(type(of: claude) == (isLink ? .typeSymbolicLink : .typeRegular))
         #expect(home.names(in: isLink ? "dotfiles" : ".claude") == ["CLAUDE.md"])
+    }
+
+    @Test("T14-43 New permissions during the change stay", arguments: NoteChange.allCases, [0o600, 0o640])
+    private func permissionsChange(_ change: NoteChange, mode: Int) throws {
+        for isLink in [false, true] {
+            let home = TemporaryBoard()
+            let path = isLink ? "dotfiles/CLAUDE.md" : claude
+            home.write(path, change.before(own))
+            home.setPermissions(0o644, of: path)
+            if isLink { home.link(claude, to: path) }
+            let editor = Editor { round in if round == 1 { home.setPermissions(mode, of: path) } }
+
+            try change.run(
+                NoteInstaller(home: home.root, beforeReplace: editor.appReplacesTheFile), in: home.root.appending(path: claude)
+            )
+
+            #expect(home.read(path) == change.after(own))
+            #expect(home.items()[path]?.permissions == mode, "The app gives the old permissions back")
+        }
+    }
+
+    @Test("T14-43 A file that becomes read-only during the change stays read-only", arguments: NoteChange.allCases)
+    private func fileBecomesReadOnly(_ change: NoteChange) {
+        home.write(claude, change.before(own))
+        home.setPermissions(0o644, of: claude)
+        let editor = Editor { [home] round in if round == 1 { home.setPermissions(0o444, of: claude) } }
+
+        try? change.run(NoteInstaller(home: home.root, beforeReplace: editor.appReplacesTheFile), in: url(claude))
+
+        #expect(home.items()[claude]?.permissions == 0o444)
+        #expect([change.before(own), change.after(own)].contains(home.read(claude)))
+    }
+
+    @Test("T14-41 A link that changes during the write: only its new target changes", arguments: NoteChange.allCases, NewPlace.allCases)
+    private func linkChangesDuringTheWrite(_ change: NoteChange, to place: NewPlace) throws {
+        let text = change.before(own)
+        for path in ["dotfiles/old.md", "dotfiles/new.md"] { home.write(path, text) }
+        home.link(claude, to: "dotfiles/old.md")
+        let old = home.items()["dotfiles/old.md"]
+        let editor = Editor { [home] round in
+            guard round == 1 else { return }
+            let file = home.root.appending(path: claude)
+            try FileManager.default.removeItem(at: file)
+            switch place {
+            case .link: home.link(claude, to: "dotfiles/new.md")
+            case .file: home.write(claude, text)
+            }
+        }
+
+        try change.run(NoteInstaller(home: home.root, beforeReplace: editor.appReplacesTheFile), in: url(claude))
+
+        #expect(home.items()["dotfiles/old.md"] == old, "The app changes the old target")
+        #expect(home.read(claude) == change.after(own))
+        #expect(home.read("dotfiles/new.md") == (place == .link ? change.after(own) : text))
+        #expect(type(of: claude) == (place == .link ? .typeSymbolicLink : .typeRegular))
+    }
+
+    @Test("T14-41 A file with a different state than the button does not change", arguments: OldState.all)
+    private func oldState(_ old: OldState) throws {
+        home.write(claude, old.text)
+        let before = home.items()
+        try #require(installer.state(of: "My note", in: url(claude)) != old.state)
+
+        try old.change.run(installer, in: url(claude), ifStateIs: old.state)
+
+        #expect(home.items() == before)
+    }
+
+    @Test("T14-41 A state that changes during the write stops the change", arguments: OldState.all)
+    private func stateChangesDuringTheWrite(_ old: OldState) throws {
+        home.write(claude, old.textOfButton)
+        let target = url(claude)
+        try #require(installer.state(of: "My note", in: target) == old.state)
+        let editor = Editor { round in
+            if round == 1 { try Data(old.text.utf8).write(to: target, options: .atomic) }
+        }
+
+        try old.change.run(
+            NoteInstaller(home: home.root, beforeReplace: editor.appReplacesTheFile), in: target, ifStateIs: old.state
+        )
+
+        #expect(editor.roundCount == 1)
+        #expect(home.read(claude) == old.text)
+    }
+
+    @Test("T14-41 A file with the state of the button changes", arguments: OldState.all)
+    private func currentState(_ old: OldState) throws {
+        home.write(claude, old.textOfButton)
+
+        try old.change.run(installer, in: url(claude), ifStateIs: old.state)
+
+        #expect(home.read(claude) == (old.change == .install ? NoteBlock.adding("My note", to: own) : own))
+    }
+
+    @Test("T14-42 A complete note with CRLF is the current note", arguments: ["My note", "First line\n\nLast line"], [own, "Keep this.", ""])
+    func stateWithCRLF(note: String, text: String) {
+        let mixed = text + (text.isEmpty || text.hasSuffix("\n") ? "" : "\n")
+            + NoteBlock.adding(note, to: "").replacingOccurrences(of: "\n", with: "\r\n")
+        for content in [NoteBlock.adding(note, to: text).replacingOccurrences(of: "\n", with: "\r\n"), mixed] {
+            home.write(claude, content)
+            #expect(installer.state(of: note, in: url(claude)) == .current)
+            #expect(installer.state(of: note + " more", in: url(claude)) == .different)
+        }
+    }
+
+    @Test("T14-42 Two notes are a different note", arguments: [["My note", "My note"], ["My note", "Old"], ["Old", "My note"], ["Old", "Old"]], ["", "Between\n"])
+    func stateOfTwoNotes(notes: [String], between: String) {
+        home.write(claude, own + notes.map { NoteBlock.adding($0, to: "") }.joined(separator: between))
+        #expect(installer.state(of: "My note", in: url(claude)) == .different)
     }
 
     @Test("T14-31 A file that is not UTF-8 gives a readable error and stays")

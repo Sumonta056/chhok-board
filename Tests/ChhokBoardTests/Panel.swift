@@ -370,8 +370,8 @@ final class Panel {
         await draws()
     }
 
-    func waits(until isDone: () -> Bool) async -> Bool {
-        let end = ContinuousClock.now + .seconds(10)
+    func waits(upTo limit: Duration = .seconds(10), until isDone: () -> Bool) async -> Bool {
+        let end = ContinuousClock.now + limit
         while !isDone(), .now < end { try? await Task.sleep(for: .milliseconds(20)) }
         return isDone()
     }
