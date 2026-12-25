@@ -93,23 +93,16 @@ private struct TitleField: View {
     let task: BoardTask
 
     @Environment(BoardModel.self) private var model
-    @FocusState private var isFocused: Bool
+    @State private var isFocused = false
 
     var body: some View {
-        LiveText(value: task.title, isFocused: isFocused) {
+        LiveTextField(name: "Title", kind: .title, value: task.title, isFocused: $isFocused) {
             model.tasks[key]?.title
         } send: { text, first in
             model.setTitle(text, for: key, first: first)
-        } content: { text in
-            TextField("Title", text: text, axis: .vertical)
-                .textFieldStyle(.plain)
-                .text(20, line: 28, .semibold)
-                .foregroundStyle(Color.ink)
-                .focused($isFocused)
-                .onSubmit { isFocused = false }
-                .focusRing(radius: 4, isShown: isFocused)
-                .accessibilityLabel("Title")
         }
+        .padding(.horizontal, -2)
+        .focusRing(radius: 4, isShown: isFocused)
     }
 }
 
@@ -118,34 +111,17 @@ private struct DescriptionField: View {
     let task: BoardTask
 
     @Environment(BoardModel.self) private var model
-    @FocusState private var isFocused: Bool
+    @State private var isFocused = false
 
     var body: some View {
-        LiveText(value: task.description, isFocused: isFocused) {
+        LiveTextField(name: "Description", kind: .editor, value: task.description, isFocused: $isFocused) {
             model.tasks[key]?.description
         } send: { text, _ in
             model.setDescription(text, for: key)
-        } content: { text in
-            TextEditor(text: text)
-                .textEditorStyle(.plain)
-                .text(14, line: 22)
-                .foregroundStyle(Color.ink)
-                .scrollDisabled(true)
-                .focused($isFocused)
-                .onKeyPress(keys: [.tab, KeyEquivalent("\u{19}")]) { press in
-                    if press.modifiers.contains(.shift) {
-                        NSApp.keyWindow?.selectPreviousKeyView(nil)
-                    } else {
-                        NSApp.keyWindow?.selectNextKeyView(nil)
-                    }
-                    return .handled
-                }
-                .accessibilityLabel("Description")
-                .padding(.vertical, Space.md)
-                .padding(.horizontal, 7)
-                .frame(minHeight: 240, alignment: .top)
-                .background(Color.field, in: .rect(cornerRadius: 8))
-                .focusRing(radius: 8, isShown: isFocused)
         }
+        .padding(.vertical, Space.md)
+        .padding(.horizontal, 7)
+        .background(Color.field, in: .rect(cornerRadius: 8))
+        .focusRing(radius: 8, isShown: isFocused)
     }
 }

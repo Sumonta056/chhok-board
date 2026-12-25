@@ -1,0 +1,211 @@
+import AppKit
+import ChhokBoardKit
+
+final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegate {
+    private static weak var unfinished: LiveTextView?
+
+    static func finishLetter() {
+        unfinished?.finishLetter()
+    }
+
+    var newest: () -> String? = { nil }
+    var send: (String, String) -> Void = { _, _ in }
+    var focusChanged: (Bool) -> Void = { _ in }
+
+    private var isFocused = false {
+        didSet {
+            updateDragTypeRegistration()
+            focusChanged(isFocused)
+        }
+    }
+
+    private let content = NSTextContentStorage()
+    private let undoSteps = UndoManager()
+    private var kind = LiveTextKind.editor
+    private var typed = TypedText("")
+    private var first = ""
+
+    convenience init(_ text: String, name: String, kind: LiveTextKind) {
+        let layout = NSTextLayoutManager()
+        let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        layout.textContainer = container
+        self.init(frame: .zero, textContainer: container)
+        content.addTextLayoutManager(layout)
+        self.kind = kind
+        typed = TypedText(text)
+        first = text
+        layout.delegate = self
+        container.widthTracksTextView = true
+        container.lineFragmentPadding = kind.padding
+        isRichText = false
+        importsGraphics = false
+        allowsUndo = true
+        drawsBackground = false
+        usesFontPanel = false
+        usesRuler = false
+        isVerticallyResizable = false
+        font = kind.font
+        textColor = NSColor(.ink)
+        selectedTextAttributes = [.backgroundColor: NSColor.selectedTextBackgroundColor]
+        defaultParagraphStyle = kind.paragraph
+        typingAttributes = kind.attributes
+        setAccessibilityLabel(name)
+        if let hint = kind.hint {
+            isAutomaticQuoteSubstitutionEnabled = false
+            isAutomaticDashSubstitutionEnabled = false
+            writingToolsBehavior = .limited
+            setAccessibilityRole(.textField)
+            setAccessibilityPlaceholderValue(hint.string)
+        } else {
+            usesFindBar = true
+            isIncrementalSearchingEnabled = true
+        }
+        for name in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
+            NotificationCenter.default.addObserver(self, selector: #selector(didChangeText), name: name, object: undoSteps)
+        }
+        write(text)
+    }
+
+    override var undoManager: UndoManager? { undoSteps }
+
+    @objc func undo(_ sender: Any?) {
+        undoSteps.undo()
+    }
+
+    @objc func redo(_ sender: Any?) {
+        undoSteps.redo()
+    }
+
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        switch item.action {
+        case #selector(undo): undoSteps.canUndo
+        case #selector(redo): undoSteps.canRedo
+        default: super.validateUserInterfaceItem(item)
+        }
+    }
+
+    func textLayoutManager(_ manager: NSTextLayoutManager, textLayoutFragmentFor location: NSTextLocation, in element: NSTextElement) -> NSTextLayoutFragment {
+        let fragment = LiftedTextFragment(textElement: element, range: element.elementRange)
+        fragment.lift = kind.lift
+        return fragment
+    }
+
+    func showNewest() {
+        guard let new = typed.show(newest() ?? typed.text, over: string, isUnfinished: hasMarkedText()) else { return }
+        first = new
+        let selected = selectedRange()
+        let place = isFocused ? TextPlace.moved(selected.location..<NSMaxRange(selected), from: string, to: new) : 0..<0
+        write(new)
+        setSelectedRange(NSRange(location: place.lowerBound, length: place.count))
+        undoSteps.removeAllActions()
+    }
+
+    func height(width: Double) -> Double {
+        guard let container = textContainer, let layout = textLayoutManager else { return 0 }
+        if container.size.width != width { container.size.width = width }
+        defer { if bounds.width > 0, width != bounds.width { container.size.width = bounds.width } }
+        layout.ensureLayout(for: layout.documentRange)
+        return max(layout.usageBoundsForTextContainer.maxY.rounded(.up), kind.minHeight)
+    }
+
+    func finishLetter() {
+        guard hasMarkedText() else { return }
+        unmarkText()
+        type()
+        inputContext?.discardMarkedText()
+    }
+
+    override func didChangeText() {
+        super.didChangeText()
+        invalidateIntrinsicContentSize()
+        needsDisplay = true
+        if !hasMarkedText() { type() }
+        DispatchQueue.main.async { self.showNewest() }
+    }
+
+    override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+        Self.unfinished = self
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        guard super.becomeFirstResponder() else { return false }
+        isFocused = true
+        if kind.isField { selectAll(nil) } else { setSelectedRange(selectedRange()) }
+        return true
+    }
+
+    override func resignFirstResponder() -> Bool {
+        guard super.resignFirstResponder() else { return false }
+        finishLetter()
+        showNewest()
+        isFocused = false
+        clean()
+        return true
+    }
+
+    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting || !isFocused)
+    }
+
+    override func viewWillMove(toWindow window: NSWindow?) {
+        if window == nil { finishLetter() }
+        super.viewWillMove(toWindow: window)
+    }
+
+    override func updateDragTypeRegistration() {
+        if kind.isField, !isFocused { unregisterDraggedTypes() } else { super.updateDragTypeRegistration() }
+    }
+
+    override func doCommand(by selector: Selector) {
+        switch selector {
+        case #selector(insertTab): window?.selectKeyView(following: self)
+        case #selector(insertBacktab): window?.selectKeyView(preceding: self)
+        case #selector(insertNewline) where kind.isField: window?.makeFirstResponder(nil)
+        default: super.doCommand(by: selector)
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard string.isEmpty, let hint = kind.hint else { return }
+        hint.draw(in: bounds.insetBy(dx: kind.padding, dy: 0))
+    }
+
+    private func type() {
+        guard string != typed.text else { return }
+        typed.type(string, newest: newest() ?? typed.text) {
+            send($0, first)
+            return newest()
+        }
+    }
+
+    private func clean() {
+        first = newest() ?? first
+        if kind.isField { setSelectedRange(NSRange(location: 0, length: 0)) }
+        guard typed.text.plainLineEnds != first else { return }
+        typed = TypedText(first)
+        let all = NSRange(location: 0, length: string.utf16.count)
+        guard shouldChangeText(in: all, replacementString: first) else { return }
+        write(first)
+        didChangeText()
+    }
+
+    private func write(_ text: String) {
+        textStorage?.setAttributedString(NSAttributedString(string: text, attributes: kind.attributes))
+        invalidateIntrinsicContentSize()
+        needsDisplay = true
+    }
+}
+
+nonisolated private final class LiftedTextFragment: NSTextLayoutFragment {
+    var lift = 0.0
+
+    override var renderingSurfaceBounds: CGRect {
+        super.renderingSurfaceBounds.offsetBy(dx: 0, dy: -lift)
+    }
+
+    override func draw(at point: CGPoint, in context: CGContext) {
+        super.draw(at: CGPoint(x: point.x, y: point.y - lift), in: context)
+    }
+}

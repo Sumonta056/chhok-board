@@ -221,28 +221,18 @@ private struct TagsField: View {
     let task: BoardTask
 
     @Environment(BoardModel.self) private var model
-    @FocusState private var isFocused: Bool
+    @State private var isFocused = false
 
     var body: some View {
-        LiveText(value: text(task), isFocused: isFocused) {
+        LiveTextField(name: "Tags", kind: .tags, value: text(task), isFocused: $isFocused) {
             model.tasks[key].map(text)
-        } send: { new, _ in
-            model.setTags(new, for: key)
-        } content: { text in
-            TextField(
-                "Tags", text: text, prompt: Text("Bug, Design").foregroundStyle(Color.muted), axis: .vertical
-            )
-                .textFieldStyle(.plain)
-                .text(14, line: 20)
-                .foregroundStyle(Color.ink)
-                .focused($isFocused)
-                .onSubmit { isFocused = false }
-                .accessibilityLabel("Tags")
-                .padding(.horizontal, Space.sm)
-                .padding(.vertical, 6)
-                .background(Color.field, in: .rect(cornerRadius: 8))
-                .focusRing(radius: 8, isShown: isFocused)
+        } send: { text, _ in
+            model.setTags(text, for: key)
         }
+        .padding(.horizontal, Space.sm - 2)
+        .padding(.vertical, 6)
+        .background(Color.field, in: .rect(cornerRadius: 8))
+        .focusRing(radius: 8, isShown: isFocused)
     }
 
     private func text(_ task: BoardTask) -> String { task.tags.joined(separator: ", ") }
