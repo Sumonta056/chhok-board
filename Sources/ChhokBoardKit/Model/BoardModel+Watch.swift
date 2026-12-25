@@ -16,8 +16,12 @@ extension BoardModel {
         watchedPath = FolderWatcher.realPath(of: disk.root)
         let changes = changes(disk.root)
         watch = Task { [weak self] in
-            for await _ in changes { await self?.reload() }
+            for await _ in changes {
+                self?.commitWhenQuiet()
+                await self?.reload()
+            }
         }
+        if isReady { commitWhenQuiet() }
     }
 
     func closeRemovedTask(titled title: String?) {

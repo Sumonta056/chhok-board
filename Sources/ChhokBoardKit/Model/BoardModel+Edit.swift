@@ -153,7 +153,9 @@ extension BoardModel {
             tasks[key] = outcome.saved.isRemoved ? nil : outcome.saved.task
             if outcome.saved.isRemoved, openTask == key { closeRemovedTask(titled: sent.mine.title) }
             if let conflict = outcome.saved.conflict {
-                conflicts[key] = conflicts[key].map(conflict.adding) ?? conflict
+                let all = conflicts[key].map(conflict.adding) ?? conflict
+                conflicts[key] = all
+                keepVersion(of: all)
             }
         }
     }

@@ -5,11 +5,20 @@ extension BoardModel {
         trashing.contains(key)
     }
 
-    public var hasUnfinishedWork: Bool { hasUnsavedEdits || !trashWork.isEmpty || isChangingProject }
+    public var hasUnfinishedWork: Bool {
+        hasUnsavedEdits || !trashWork.isEmpty || isChangingProject || !unkeptVersions.isEmpty
+    }
 
     public var isChangingProject: Bool { projectChanges > 0 }
 
     public func finishWork() async {
+        await finishSaves()
+        guard !unkeptVersions.isEmpty else { return }
+        await finishHistory()
+        await finishSaves()
+    }
+
+    private func finishSaves() async {
         repeat {
             while let work = trashWork.values.first { await work.value }
             await flush()

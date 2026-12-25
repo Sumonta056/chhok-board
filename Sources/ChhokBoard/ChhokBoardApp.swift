@@ -37,7 +37,9 @@ struct ChhokBoardApp: App {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let model = BoardModel(disk: BoardDisk(root: AppPaths.root))
+    let model = BoardModel(
+        disk: BoardDisk(root: AppPaths.root), history: AppPaths.hasHistory ? GitHistory(root: AppPaths.root) : nil
+    )
     let window = WindowState()
     private var closeTimer: Timer?
     private var closeAttempt = 0
@@ -89,7 +91,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.alertStyle = .warning
         alert.messageText = "Close without saving?"
         alert.informativeText = model.saveError ?? "The disk does not answer. Your last changes are not saved."
-        if !model.hasUnsavedEdits, model.isChangingProject {
+        if model.waitsOnlyForHistory {
+            alert.messageText = "Close before your version is kept?"
+            alert.informativeText = "You and an agent changed the same task, and git has not saved your version in the history. If you close now, your version is lost. Keep the app open and close it again later to try again."
+        } else if !model.hasUnsavedEdits, model.isChangingProject {
             alert.messageText = "Close before the project is changed?"
             alert.informativeText = "The disk does not answer. The app still changes the project, so some of its tasks can have the old status."
         } else if !model.hasUnsavedEdits {
