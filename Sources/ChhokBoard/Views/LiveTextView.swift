@@ -24,6 +24,7 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
     private var kind = LiveTextKind.editor
     private var typed = TypedText("")
     private var first = ""
+    private var cursorToShow: Int?
 
     convenience init(_ text: String, name: String, kind: LiveTextKind) {
         let layout = NSTextLayoutManager()
@@ -97,6 +98,7 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
         let place = isFocused ? TextPlace.moved(selected.location..<NSMaxRange(selected), from: string, to: new) : 0..<0
         write(new)
         setSelectedRange(NSRange(location: place.lowerBound, length: place.count))
+        if cursorToShow != nil { showCursor(at: place.upperBound) }
         undoSteps.removeAllActions()
     }
 
@@ -120,6 +122,7 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
         invalidateIntrinsicContentSize()
         needsDisplay = true
         if !hasMarkedText() { type() }
+        showCursor(at: NSMaxRange(selectedRange()))
         DispatchQueue.main.async { self.showNewest() }
     }
 
@@ -157,6 +160,21 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
         kind.isField
     }
 
+    override func layout() {
+        super.layout()
+        guard let cursorToShow, let layout = textLayoutManager,
+              let cursor = layout.location(layout.documentRange.location, offsetBy: min(cursorToShow, string.utf16.count)) else { return }
+        layout.ensureLayout(for: layout.documentRange)
+        var place = NSRect.zero
+        layout.enumerateTextSegments(in: NSTextRange(location: cursor), type: .standard) { _, frame, _, _ in
+            place = frame
+            return false
+        }
+        guard place.maxY <= bounds.maxY else { return }
+        self.cursorToShow = nil
+        scrollToVisible(place)
+    }
+
     override func updateDragTypeRegistration() {
         if kind.isField, !isFocused { unregisterDraggedTypes() } else { super.updateDragTypeRegistration() }
     }
@@ -166,7 +184,10 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
         case #selector(insertTab): window?.selectKeyView(following: self)
         case #selector(insertBacktab): window?.selectKeyView(preceding: self)
         case #selector(insertNewline) where kind.isField: window?.makeFirstResponder(nil)
-        default: super.doCommand(by: selector)
+        default:
+            let old = selectedRange()
+            super.doCommand(by: selector)
+            showMovedEnd(from: old, to: selectedRange())
         }
     }
 
@@ -174,6 +195,18 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
         super.draw(dirtyRect)
         guard string.isEmpty, let hint = kind.hint else { return }
         hint.draw(in: bounds.insetBy(dx: kind.padding, dy: 0))
+    }
+
+    private func showMovedEnd(from old: NSRange, to new: NSRange) {
+        guard new != old else { return }
+        let ends = [old.location, NSMaxRange(old)]
+        showCursor(at: ends.contains(NSMaxRange(new)) && !ends.contains(new.location) ? new.location : NSMaxRange(new))
+    }
+
+    private func showCursor(at place: Int) {
+        guard isFocused else { return }
+        cursorToShow = place
+        needsLayout = true
     }
 
     private func type() {
