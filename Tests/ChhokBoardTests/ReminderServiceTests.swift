@@ -12,8 +12,12 @@ private final class FakeCenter: ReminderCenter {
     var questions = 0
     var state = ReminderPermission.notAsked
     var answer = ReminderPermission.on
+    var work: () async -> Void = {}
 
-    func replaceAll(with reminders: [Reminder]) async { plans.append(reminders) }
+    func replaceAll(with reminders: [Reminder]) async {
+        await work()
+        plans.append(reminders)
+    }
 
     func askForPermission() async {
         questions += 1
@@ -25,6 +29,20 @@ private final class FakeCenter: ReminderCenter {
     var lastDays: [String]? {
         plans.last?.map { Day($0.date, calendar: .current).text }
     }
+}
+
+private nonisolated enum DatePicker: String, CaseIterable, CustomTestStringConvertible {
+    case dueDate, reminder
+
+    var testDescription: String { rawValue }
+    var elements: NSDatePicker.ElementFlags { self == .dueDate ? .yearMonthDay : .hourMinute }
+    var step: TimeInterval { self == .dueDate ? 86_400 : 3_600 }
+}
+
+private nonisolated enum LastChange: String, CaseIterable, CustomTestStringConvertible {
+    case close, removeTheDate, trash, removedByAnAgent, none
+
+    var testDescription: String { rawValue }
 }
 
 private struct ReminderHost: View {
@@ -292,6 +310,199 @@ extension ViewTests {
             await panel.settle()
             #expect(await waits { panel.shownTexts().isDisjoint(with: [sentence, settingsButton]) })
             #expect(panel.shownTexts().contains("Reminder"))
+        }
+
+        private func picker(_ kind: DatePicker, in view: NSView?) -> NSDatePicker? {
+            if let picker = view as? NSDatePicker, picker.datePickerElements == kind.elements { return picker }
+            return view?.subviews.lazy.compactMap { self.picker(kind, in: $0) }.first
+        }
+
+        private func planned(_ center: FakeCenter) -> [String]? {
+            center.plans.last?.map(\.id).sorted()
+        }
+
+        @Test("T15-28 When macOS never asked, a new date or time of the person asks, and the open panel does not",
+              arguments: DatePicker.allCases)
+        private func changedDateAsks(kind: DatePicker) async throws {
+            let panel = try await Panel()
+            defer { panel.close() }
+            try await agentWrites(due: "2099-01-01", in: panel)
+            let center = FakeCenter()
+            let service = service(panel.model, center)
+            service.start()
+            await show(service, in: panel)
+            #expect(await waits { center.lastDays == ["2099-01-01"] })
+            let picker = try #require(picker(kind, in: panel.window.contentView), "The panel does not have this field")
+            try #require(panel.window.makeFirstResponder(picker))
+            await panel.settle()
+            try await pause()
+            #expect(center.questions == 0, "The open panel asks")
+
+            let old = panel.model.tasks[key]?.due
+            picker.dateValue += kind.step
+            try #require(picker.sendAction(picker.action, to: picker.target))
+            #expect(panel.model.tasks[key]?.due != old)
+            #expect(await waits { center.questions > 0 }, "The change of the person does not ask")
+        }
+
+        @Test("T15-28 When the person removes the date, there is no question")
+        func removedDateDoesNotAsk() async throws {
+            let panel = try await Panel()
+            defer { panel.close() }
+            try await agentWrites(due: "2099-01-01", in: panel)
+            let center = FakeCenter()
+            let service = service(panel.model, center)
+            service.start()
+            await show(service, in: panel)
+            #expect(await waits { center.lastDays == ["2099-01-01"] })
+            try panel.pressButton("Remove the due date")
+            #expect(panel.model.tasks[key]?.due == nil)
+            #expect(await waits { center.lastDays == [] })
+            try await pause()
+            #expect(center.questions == 0)
+        }
+
+        @Test("T15-29 The end of the service makes the waiting plan at once, and waits for it")
+        func finishMakesTheWaitingPlan() async throws {
+            _ = try #require(TestApplication.start())
+            let model = model()
+            try setDue("2099-01-01", in: model)
+            let center = FakeCenter()
+            center.work = { try? await Task.sleep(for: .milliseconds(200)) }
+            let service = service(model, center, delay: .seconds(600))
+            service.start()
+            await service.finish()
+            #expect(center.lastDays == ["2099-01-01"])
+
+            model.tasks[key]?.status = "Done"
+            await service.finish()
+            #expect(center.lastDays == [])
+            #expect(center.questions == 0)
+        }
+
+        @Test("T15-29 A change during a running plan is in the last plan")
+        func finishDuringAPlan() async throws {
+            _ = try #require(TestApplication.start())
+            let model = model()
+            try setDue("2099-01-01", in: model)
+            let center = FakeCenter()
+            var isBusy = false
+            center.work = {
+                isBusy = true
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+            let service = service(model, center)
+            service.start()
+            try #require(await waits { isBusy })
+            model.tasks[key] = nil
+            await service.finish()
+            #expect(center.lastDays == [])
+        }
+
+        @Test("T15-29 The service still plans when the person keeps the app open")
+        func planAfterFinish() async throws {
+            _ = try #require(TestApplication.start())
+            let model = model()
+            try setDue("2099-01-01", in: model)
+            let center = FakeCenter()
+            let service = service(model, center)
+            service.start()
+            await service.finish()
+            try setDue("2099-02-01", in: model)
+            #expect(await waits { center.lastDays == ["2099-02-01"] })
+        }
+
+        @Test("T15-29 A board that is not loaded keeps the pending Reminders at the end", arguments: [false, true])
+        func finishWithoutABoard(isStarted: Bool) async throws {
+            _ = try #require(TestApplication.start())
+            let model = model(isLoaded: isStarted)
+            model.tasks = [:]
+            if isStarted { model.loadError = "The folder cannot be read" }
+            let center = FakeCenter()
+            let service = service(model, center, delay: .seconds(600))
+            service.start()
+            await service.finish()
+            try await pause()
+            #expect(center.plans.isEmpty)
+        }
+
+        @Test("T15-29 In test mode the end of the service makes no contact")
+        func finishInTestMode() async throws {
+            _ = try #require(TestApplication.start())
+            let model = model()
+            try setDue("2099-01-01", in: model)
+            var contacts = 0
+            let service = ReminderService(model: model, delay: .seconds(600), center: {
+                contacts += 1
+                return FakeCenter()
+            })
+            service.start()
+            await service.finish()
+            #expect(contacts == 0)
+        }
+
+        @Test("T15-29 The app quits with a current plan, after the saves", arguments: LastChange.allCases)
+        private func quitWithACurrentPlan(change: LastChange) async throws {
+            _ = try #require(TestApplication.start())
+            let delegate = AppDelegate()
+            let trash = ViewTrash()
+            try trash.replaceSystemTrash(below: AppPaths.root)
+            defer { ViewTrash.bringBackSystemTrash() }
+            let center = FakeCenter()
+            delegate.reminders = service(delegate.model, center, delay: .seconds(600))
+            let panel = try await Panel(delegate: delegate)
+            defer { panel.close() }
+            for name in ["t1", "t2"] {
+                try panel.write(file: "---\ntitle: \(name)\nstatus: To Do\ndue: 2099-01-01\n---\n", to: "\(name).md")
+            }
+            await delegate.model.reload()
+            try #require(delegate.model.tasks.values.filter { $0.due != nil }.count == 2)
+            delegate.reminders.start()
+            await delegate.reminders.finish()
+            #expect(planned(center) == ["home/t1", "home/t2"])
+
+            var unsaved: [Bool] = []
+            center.work = {
+                try? await Task.sleep(for: .milliseconds(200))
+                unsaved.append(delegate.model.hasUnfinishedWork)
+            }
+            switch change {
+            case .close: delegate.model.setStatus("Done", for: key)
+            case .removeTheDate: delegate.model.setDue(nil, for: key)
+            case .trash:
+                trash.hold()
+                Task { await delegate.model.trash(key) }
+                try #require(await waits { trash.isBusy })
+                Task {
+                    try? await Task.sleep(for: .milliseconds(300))
+                    trash.release()
+                }
+            case .removedByAnAgent:
+                try panel.remove("t1.md")
+                await delegate.model.reload()
+            case .none: break
+            }
+            #expect(try await panel.quit(delegate), "The app does not close")
+            #expect(panel.app.alerts == 0)
+            #expect(planned(center) == (change == .none ? ["home/t1", "home/t2"] : ["home/t2"]))
+            #expect(unsaved.last != true, "The last plan is before the saves")
+            #expect(!delegate.model.hasUnfinishedWork)
+        }
+
+        @Test("T15-29 The app quits without a question when the notification service does not answer")
+        func quitWithoutAnAnswer() async throws {
+            _ = try #require(TestApplication.start())
+            let delegate = AppDelegate()
+            let center = FakeCenter()
+            delegate.reminders = service(delegate.model, center, delay: .seconds(600))
+            let panel = try await Panel(delegate: delegate)
+            defer { panel.close() }
+            delegate.reminders.start()
+            center.work = { try? await Task.sleep(for: .seconds(30)) }
+            delegate.model.setTitle("New title", for: key)
+            #expect(try await panel.quit(delegate), "The app does not close")
+            #expect(panel.app.alerts == 0)
+            #expect(try await panel.fileTasks()[key]?.title == "New title")
         }
     }
 }
