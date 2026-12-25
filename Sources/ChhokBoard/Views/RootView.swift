@@ -18,6 +18,7 @@ struct RootView: View {
         }
         .overlay(alignment: .bottom) { WindowMessages() }
         .background(Color.page)
+        .onChange(of: shownProject) { window.showsIconPicker = false }
         .task { if Snapshot.folder == nil { await model.start() } }
         .sheet(isPresented: $window.showsNewProject) { NewProjectSheet() }
         .sheet(isPresented: $window.showsProjectSettings) {
@@ -48,6 +49,11 @@ struct RootView: View {
                 }
             }
         }
+    }
+
+    private var shownProject: String? {
+        guard case .project(let id) = model.page else { return nil }
+        return model.project(id)?.id
     }
 
     private var openTask: (TaskKey, BoardTask)? {
