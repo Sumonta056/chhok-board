@@ -50,13 +50,7 @@ final class SystemReminderCenter: NSObject, ReminderCenter, UNUserNotificationCe
         withCompletionHandler finish: @escaping () -> Void
     ) {
         let id = response.notification.request.identifier
-        Task { @MainActor in
-            open(id)
-            NSApp.activate()
-            let window = NSApp.windows.first { $0.identifier?.rawValue == "main" }
-            window?.deminiaturize(nil)
-            window?.makeKeyAndOrderFront(nil)
-        }
+        Task { @MainActor in open(id) }
         finish()
     }
 

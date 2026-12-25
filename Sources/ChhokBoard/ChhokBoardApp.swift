@@ -18,8 +18,10 @@ enum Appearance: String {
 @main
 struct ChhokBoardApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Scene {
+        let _ = delegate.window.openMain = { openWindow(id: "main") }
         Window("Chhok Board", id: "main") {
             WindowContent()
                 .environment(delegate.model)
@@ -49,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "NSAutomaticQuoteSubstitutionEnabled": false, "NSAutomaticDashSubstitutionEnabled": false,
         ])
         if Snapshot.folder != nil { NSApp.setActivationPolicy(.accessory) }
+        reminders.showWindow = { [window] in window.show() }
         reminders.start()
     }
 
@@ -64,7 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         LiveTextView.finishLetter()
-        guard model.hasUnfinishedWork else { return .terminateNow }
+        guard model.hasUnfinishedWork || reminders.canPlan else { return .terminateNow }
         guard closeTimer == nil else { return .terminateLater }
         closeAttempt += 1
         let attempt = closeAttempt
@@ -75,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         RunLoop.main.add(timer, forMode: .common)
         Task {
             await model.finishWork()
+            await reminders.finish()
             RunLoop.main.perform(inModes: [.common]) {
                 MainActor.assumeIsolated { self.finishClose(attempt) }
             }

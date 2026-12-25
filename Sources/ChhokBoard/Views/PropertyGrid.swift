@@ -122,7 +122,9 @@ private struct DueField: View {
         if let due {
             HStack(spacing: Space.sm) {
                 DateField(name: "Due date", elements: .yearMonthDay, date: Binding { due.day.start } set: { date in
-                    if model.tasks[key]?.due != nil { model.setDue(Day(date, calendar: .gmt), for: key) }
+                    guard model.tasks[key]?.due != nil else { return }
+                    model.setDue(Day(date, calendar: .gmt), for: key)
+                    Task { await reminders?.personSetDueDate() }
                 })
                 Button {
                     model.setDue(nil, for: key)
@@ -152,6 +154,7 @@ private struct ReminderField: View {
     let due: Due
 
     @Environment(BoardModel.self) private var model
+    @Environment(ReminderService.self) private var reminders: ReminderService?
 
     var body: some View {
         DateField(name: "Reminder", elements: .hourMinute, date: Binding {
@@ -159,7 +162,9 @@ private struct ReminderField: View {
         } set: { date in
             let parts = Calendar.gmt.dateComponents([.hour, .minute], from: date)
             let text = String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
-            if let time = ClockTime(text) { model.setRemind(time, for: key) }
+            guard model.tasks[key]?.due != nil, let time = ClockTime(text) else { return }
+            model.setRemind(time, for: key)
+            Task { await reminders?.personSetDueDate() }
         })
     }
 }
