@@ -4,7 +4,7 @@
 
 **Blocked by:** 04: Edit a task safely
 
-**Status:** review
+**Status:** done
 
 **Test cases:** [09-change-projects-and-statuses](../../.claude/test-cases/09-change-projects-and-statuses.md)
 
@@ -12,14 +12,14 @@
 
 ## Done when
 
-- [ ] The person can select one of 12 icons, and the sidebar shows it
-- [ ] The person can add, rename, reorder, recolor, close and remove a Status
-- [ ] A new Status gets its own color
-- [ ] After a rename, all Tasks with that Status have the new name, also Tasks with an unsaved edit
-- [ ] The app asks for a new Status before it removes one that has Tasks
-- [ ] A Project always keeps one open Status and one closed Status
-- [ ] Empty names, equal names and names with `|` are refused with a clear sentence
-- [ ] When the app stops during a rename, the same rename can finish the work
+- [x] The person can select one of 12 icons, and the sidebar shows it
+- [x] The person can add, rename, reorder, recolor, close and remove a Status
+- [x] A new Status gets its own color
+- [x] After a rename, all Tasks with that Status have the new name, also Tasks with an unsaved edit
+- [x] The app asks for a new Status before it removes one that has Tasks
+- [x] A Project always keeps one open Status and one closed Status
+- [x] Empty names, equal names and names with `|` are refused with a clear sentence
+- [x] When the app stops during a rename, the same rename can finish the work
 
 ## Stages
 
