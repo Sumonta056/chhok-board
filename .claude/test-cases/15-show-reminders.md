@@ -35,3 +35,4 @@ Ticket: [15-show-reminders](../../docs/tickets/15-show-reminders.md)
 | T15-29 | auto | The person closes or removes a Task and quits at once | The plan is current before the app ends, so no old Reminder shows |
 | T15-30 | auto | Click on a Reminder of a Task with a broken file | The app opens with `The task of this reminder cannot be read` |
 | T15-31 | manual | Click on a Reminder while the app runs without a window | The window opens with the Task |
+| T15-32 | manual | Change the Due Date, quit at once, and wait for the new time | The notification shows at the new time only |
