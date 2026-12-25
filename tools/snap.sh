@@ -121,6 +121,37 @@ settings() {
   shoot "$scene" "$root"
 }
 
+attachments() {
+  local scene="$1" root="$work/$1" folder
+  cp -R Tests/Fixtures/board "$root"
+  cat > "$root/chhok-board/w3f6.md" <<'END'
+---
+title: Card jumps to the top after a drop
+status: In Progress
+priority: high
+tags: [Bug, Board]
+order: 1000
+checklist:
+  - "[x] Record the bug"
+  - "[ ] Save the order before the board reloads, and check with a very long checklist item that the text goes to a second and a third line and nothing of it is cut off at the end of the panel"
+  - "[ ] বাংলা লেখা ঠিক আছে কি না দেখো"
+  - "[x] ALongWordWithoutASpaceThatIsWiderThanThePanelALongWordWithoutASpaceThatIsWiderThanThePanelALongWordWithoutASpace"
+---
+
+Drop a card between two others.
+END
+  folder="$root/chhok-board/attachments/w3f6"
+  case "$scene" in
+    attachments-none) rm -r "$folder" ;;
+    attachments-many)
+      cp "$folder/drop-bug.png" "$folder/ছবি.png"
+      cp "$folder/drop-bug.png" "$folder/A-very-long-name-of-a-screenshot-from-an-agent-that-does-not-fit-below-the-picture.png"
+      for name in plan.pdf README run.command broken.png; do echo x > "$folder/$name"; done
+      ;;
+  esac
+  shoot "$scene" "$root"
+}
+
 scene() {
   case "$1" in
     board|edge) fixture "$1" ;;
@@ -146,6 +177,7 @@ scene() {
       for name in empty duplicate character last-open last-closed; do settings "project-settings-$name"; done
       ;;
     trash|trash-failed) view "$1" ;;
+    attachments-none|attachments-one|attachments-many) attachments "$1" ;;
     trash-narrow) view trash-narrow 632 ;;
     drag-empty)
       cp -R Tests/Fixtures/board "$work/drag-empty"
@@ -166,5 +198,5 @@ scene() {
   esac
 }
 
-[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed problem problem-collapsed problems problems-collapsed problem-list problem-list-collapsed unknown-status all-broken folder-gone folder-gone-edit all filter no-result narrow narrow-tag task task-narrow task-long icon-picker add-status project-settings drag drag-end drag-empty drag-search trash trash-failed trash-narrow
+[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed problem problem-collapsed problems problems-collapsed problem-list problem-list-collapsed unknown-status all-broken folder-gone folder-gone-edit all filter no-result narrow narrow-tag task task-narrow task-long icon-picker add-status project-settings drag drag-end drag-empty drag-search trash trash-failed trash-narrow attachments-none attachments-one attachments-many
 for name in "$@"; do scene "$name"; done
