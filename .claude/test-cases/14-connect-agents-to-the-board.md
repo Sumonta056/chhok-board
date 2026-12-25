@@ -47,3 +47,4 @@ Ticket: [14-connect-agents-to-the-board](../../docs/tickets/14-connect-agents-to
 | T14-41 | auto | A click on a button with an old state, and a link that changes during the write | The file with the old state does not change and the state is new. Only the new target of the link gets the note |
 | T14-42 | auto | State of a file with CRLF, and of a file with two notes | A complete note with CRLF is `Has the note`. Two notes are `Has a different note` |
 | T14-43 | auto | The permissions of the file change during the write | The new permissions stay |
+| T14-44 | auto | An error in long Project settings in a small window, while the cursor is in a field that is far away: a wrong name, `Closed` for the last open Status, and an error of a note | The error always shows, and also the field with the cursor after Tab. An error of the Project shows in the fixed part above `Done` |
