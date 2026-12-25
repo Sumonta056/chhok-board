@@ -14,7 +14,11 @@ struct TrashCommands: Commands {
     }
 
     private var key: TaskKey? {
-        [BoardFocus.shared.card, model.openTask].lazy.compactMap(\.self).first { model.tasks[$0] != nil }
+        Self.task(focusedCard: BoardFocus.shared.card, in: model)
+    }
+
+    static func task(focusedCard: TaskKey?, in model: BoardModel) -> TaskKey? {
+        [focusedCard, model.openTask].lazy.compactMap(\.self).first { model.tasks[$0] != nil }
     }
 
     private func moveToTrash() {
