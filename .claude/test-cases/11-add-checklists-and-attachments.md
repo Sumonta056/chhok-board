@@ -55,3 +55,6 @@ Ticket: [11-add-checklists-and-attachments](../../docs/tickets/11-add-checklists
 | T11-49 | auto | An Agent changes the checklist, and the person types, ticks, moves, adds or removes an item before the change shows | Both changes stay, as in T05-56 |
 | T11-50 | auto | An Agent removes the item with the cursor while a letter is not finished, for example in Bangla | The letter is not lost without a conflict |
 | T11-51 | auto | An Agent adds an item directly before the item with the cursor and also changes the text of that item | The cursor stays in the item with the most similar text |
+| T11-52 | auto | Names for VoiceOver after an item is added, moved or removed | `Checklist item 1`, `Checklist item 2` and so on, in the order on screen |
+| T11-53 | auto | Name of the check box of an item for VoiceOver | The text of the item, one time |
+| T11-54 | auto | An Agent adds an item at the top while the person drags an item | The item goes to the place of the pointer, and the item of the Agent stays |
