@@ -34,3 +34,12 @@ Ticket: [11-add-checklists-and-attachments](../../docs/tickets/11-add-checklists
 | T11-28 | auto | Name with two types, such as `backup.tar.gz` | `backup-tar.gz` |
 | T11-29 | auto | Model: remove an Attachment, then Undo | The list, the notice `Attachment moved to the Trash`, and the list as before |
 | T11-30 | auto | Model: store a large file | The main thread stays free during the copy |
+| T11-31 | auto | Quit during a copy, a remove or an Undo of an Attachment | The app waits for the end of the work, and the message is correct for an Attachment |
+| T11-32 | auto | A reload runs during an attach or a remove | The list on screen is the list on disk |
+| T11-33 | auto | Return in an empty last item | No second empty item |
+| T11-34 | auto | An empty item in the middle while an Agent changes the checklist | It stays after the same item. When that item is gone, it goes to the end |
+| T11-35 | auto | The file already has an empty item | It shows, and it goes away at the next change of the checklist |
+| T11-36 | auto | An item with only invisible signs, such as U+200B | It counts as empty |
+| T11-37 | auto | An Attachment that can run, such as `run.command` or an app | It shows in Finder and does not start |
+| T11-38 | auto | An Attachment with a type that no app knows | It shows in Finder |
+| T11-39 | auto | A dropped link or alias | The app stores the target file under the name of the target. A target that is a folder or is missing gives a message |
