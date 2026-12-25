@@ -45,7 +45,7 @@ extension BoardModel {
             saveCount += 1
             let removed = RemovedTask(
                 trashed: trashed, task: tasks[key] ?? task, attachments: files, conflict: conflicts[key], draft: drafts[key],
-                skippedDraft: skippedDrafts[key]
+                skippedDraft: skippedDrafts[key], statusChangeCount: statusChanges.count
             )
             forget(key)
             dropMessages(about: key)
@@ -94,10 +94,11 @@ extension BoardModel {
         dropMessages(about: key)
         showAgain(removed)
         skippedDrafts[key] = removed.skippedDraft ?? removed.draft
-        if conflicts[key] == nil { conflicts[key] = removed.conflict }
+        if conflicts[key] == nil {
+            conflicts[key] = removed.conflict?.replacingStatuses(statusChanges.dropFirst(removed.statusChangeCount))
+        }
         await reload()
         if project(key.project) != nil, isBroken(key) { showAgain(removed) }
-        if let draft = removed.draft { edit(key) { $0.order = draft.mine.order } }
         open(key)
         if project(key.project) == nil || isBroken(key.project) {
             show("The file of the task is back, but the Project cannot be read.", about: key)
@@ -136,11 +137,12 @@ private final class RemovedTask {
     let conflict: TaskConflict?
     let draft: TaskDraft?
     let skippedDraft: TaskDraft?
+    let statusChangeCount: Int
     var isUsed = false
 
     init(
         trashed: TrashedTask, task: BoardTask, attachments: [Attachment]?, conflict: TaskConflict?, draft: TaskDraft?,
-        skippedDraft: TaskDraft?
+        skippedDraft: TaskDraft?, statusChangeCount: Int
     ) {
         self.trashed = trashed
         self.task = task
@@ -148,5 +150,6 @@ private final class RemovedTask {
         self.conflict = conflict
         self.draft = draft
         self.skippedDraft = skippedDraft
+        self.statusChangeCount = statusChangeCount
     }
 }

@@ -5,6 +5,7 @@ struct TaskDraft: Sendable {
     private(set) var fileStatus: String?
     private var oldFileStatuses: Set<String> = []
     private var oldNamesOfMine: Set<String> = []
+    private var isMissingStatusReplaced = false
 
     init(base: BoardTask, mine: BoardTask) {
         self.base = base
@@ -20,20 +21,24 @@ struct TaskDraft: Sendable {
         return isMoved ? others.union([.status]) : others
     }
 
-    func isUnchanged(_ status: String, in statuses: [String]) -> Bool {
-        if status == fileStatus { return true }
+    func fillsMissingStatus(hasStatus: Bool) -> Bool { !hasStatus && isMissingStatusReplaced }
+
+    func isUnchanged(_ status: String, hasStatus: Bool, in statuses: [String]) -> Bool {
+        if status == fileStatus || fillsMissingStatus(hasStatus: hasStatus) { return true }
         return !statuses.contains(status) && (oldFileStatuses.contains(status) || oldNamesOfMine.contains(status))
     }
 
-    mutating func edit(_ task: BoardTask) {
+    mutating func edit(_ task: BoardTask, oldNamesOfStatus: Set<String>) {
         if task.status != mine.status {
             isMoved = task.status != fileStatus
-            oldNamesOfMine = []
+            oldNamesOfMine = oldNamesOfStatus
         }
         mine = task
     }
 
-    mutating func replaceStatus(_ old: String, with new: String, isRemoved: Bool, isFileChanged: Bool) {
+    mutating func replaceStatus(_ change: StatusChange, isFirst: Bool, isFileChanged: Bool) {
+        let old = change.old, new = change.new, isRemoved = change.isRemoved
+        if isFileChanged { isMissingStatusReplaced = false } else if isRemoved, isFirst { isMissingStatusReplaced = true }
         if fileStatus == old {
             fileStatus = isRemoved && !isFileChanged ? nil : new
             if isFileChanged { oldFileStatuses = [] } else { oldFileStatuses.insert(old) }
@@ -44,12 +49,15 @@ struct TaskDraft: Sendable {
         }
     }
 
-    func applied(to file: BoardTask, in statuses: [String]) -> TaskDraft? {
-        guard file.status != mine.status, statuses.contains(mine.status), isUnchanged(file.status, in: statuses) else { return nil }
+    func applied(to file: BoardTask, hasStatus: Bool, in statuses: [String]) -> TaskDraft? {
+        let changesStatus = (file.status != mine.status || fillsMissingStatus(hasStatus: hasStatus))
+            && statuses.contains(mine.status) && isUnchanged(file.status, hasStatus: hasStatus, in: statuses)
         var task = file
-        task.status = mine.status
+        if changesStatus { task.status = mine.status }
+        if mine.order != base.order { task.order = mine.order }
+        guard changesStatus || task != file else { return nil }
         var next = TaskDraft(base: file, mine: task)
-        next.copyStatusState(from: self)
+        if changesStatus { next.copyStatusState(from: self) }
         return next
     }
 
@@ -58,6 +66,7 @@ struct TaskDraft: Sendable {
         fileStatus = draft.fileStatus
         oldFileStatuses = draft.oldFileStatuses
         oldNamesOfMine = draft.oldNamesOfMine
+        isMissingStatusReplaced = draft.isMissingStatusReplaced
     }
 
     func rebased(after sent: BoardTask, outcome: DraftOutcome) -> TaskDraft {

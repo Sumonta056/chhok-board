@@ -46,6 +46,7 @@ public final class BoardModel {
     var saveErrors: [TaskKey: String] = [:]
     var saveCount = 0
     var renamedStatuses: [RenamedStatus] = []
+    var statusChanges: [StatusChange] = []
     private var hasOpenedPage = false
     var saveTimer: Task<Void, Never>?
     var lastFlush: Task<Void, Never>?

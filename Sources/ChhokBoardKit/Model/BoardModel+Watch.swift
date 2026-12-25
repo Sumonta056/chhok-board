@@ -45,7 +45,9 @@ extension BoardModel {
         for (key, draft) in skippedDrafts where !isBroken(key) {
             skippedDrafts[key] = nil
             guard drafts[key] == nil, let task = snapshot.tasks[key], let project = project(key.project),
-                  let repaired = draft.applied(to: task, in: project.statuses.map(\.name)) else { continue }
+                  let repaired = draft.applied(
+                      to: task, hasStatus: !snapshot.tasksWithoutStatus.contains(key), in: project.statuses.map(\.name)
+                  ) else { continue }
             drafts[key] = repaired
             startSaveTimer()
         }
