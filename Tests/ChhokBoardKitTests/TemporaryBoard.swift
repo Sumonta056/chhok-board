@@ -1,6 +1,8 @@
 import Foundation
 import Testing
 
+let guideFiles = ["AGENTS.md", "CLAUDE.md"]
+
 final class TemporaryBoard: Sendable {
     let root: URL
 

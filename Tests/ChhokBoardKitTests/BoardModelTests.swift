@@ -151,7 +151,7 @@ func makeModel(
         task("home/b2", status: "Blocked", order: 1500)
         task("home/c3", status: "To Do", order: 2000)
         task("home/d4", status: "Done")
-        let before = board.items()
+        let before = board.items().filter { $0.key.hasPrefix("home") }
         let model = await started()
         #expect(cards(model) == [["a1", "b2", "c3"], [], ["d4"]])
         #expect(model.hasUnknownStatus(key("b2")))
@@ -159,7 +159,8 @@ func makeModel(
         #expect(model.tasks[key("b2")]?.status == "Blocked")
         #expect(model.openCount(of: "home") == 3)
         await model.reload()
-        #expect(board.items() == before)
+        #expect(board.items().filter { $0.key.hasPrefix("home") } == before)
+        #expect(board.names(in: "") == guideFiles + ["home"])
     }
 
     @Test("T01-38 A Status of another Project is unknown")

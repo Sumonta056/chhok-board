@@ -151,7 +151,7 @@ private final class SaveStep {
         #expect(model.quickAdd == nil)
         #expect(model.page == .all)
         #expect(model.actionError == nil)
-        #expect(board.names(in: "") == [])
+        #expect(board.names(in: "") == guideFiles)
     }
 
     @Test("T03-16 The add button of a column keeps the title in the same Project, and starts empty in another")

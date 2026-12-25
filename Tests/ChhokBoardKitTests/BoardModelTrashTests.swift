@@ -467,7 +467,7 @@ private let unreadableProjectText = "The file of the task is back, but the Proje
         await undo()
         expectUndoFailed(model)
         #expect(model.openTask == nil)
-        #expect(board.names(in: "") == [])
+        #expect(board.names(in: "") == guideFiles)
         #expect(trash.items.count == 2)
     }
 
