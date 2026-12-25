@@ -42,15 +42,18 @@ extension BoardDisk {
         return moved
     }
 
-    public func removeStatusIfEmpty(_ name: String, in project: String) throws -> Bool {
+    public func removeStatusIfEmpty(
+        _ name: String, shownTasks: Set<String> = [], in project: String
+    ) throws -> Bool {
         let folder = try projectFolder(project)
         let start = try readProject(project, in: folder)
         var changed = start
         try changed.remove(name)
         var isEmpty = true
-        try readTasks(in: folder, defaultStatus: start.statuses[0].name) { _, _, task in
+        let broken = try readTasks(in: folder, defaultStatus: start.statuses[0].name) { _, _, task in
             if task.status == name { isEmpty = false }
         }
+        if !broken.isDisjoint(with: shownTasks) { isEmpty = false }
         guard isEmpty else { return false }
         try update(project, in: folder) { try $0.remove(name) }
         return true
@@ -76,20 +79,25 @@ extension BoardDisk {
         return moved
     }
 
+    @discardableResult
     private func readTasks(
         in folder: URL, defaultStatus: String, _ action: (DiskItem, String, BoardTask) throws -> Void
-    ) throws {
+    ) throws -> Set<String> {
+        var broken: Set<String> = []
         for file in try DiskItem.list(folder) where file.isTaskFile {
+            let id = String(file.name.dropLast(3))
             let text: String
             let task: BoardTask
             do {
                 text = try file.text()
-                task = try TaskFile.decode(text, id: String(file.name.dropLast(3)), defaultStatus: defaultStatus)
+                task = try TaskFile.decode(text, id: id, defaultStatus: defaultStatus)
             } catch let error where error is FormatError || error is DiskError {
+                broken.insert(id)
                 continue
             }
             try action(file, text, task)
         }
+        return broken
     }
 }
 

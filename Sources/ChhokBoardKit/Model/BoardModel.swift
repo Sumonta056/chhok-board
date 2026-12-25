@@ -115,9 +115,9 @@ public final class BoardModel {
             problems = snapshot.problems
             keepOpenWork(in: &snapshot)
             projects = snapshot.projects
+            saveRepairedTasks(in: snapshot)
             let shown = snapshot.tasks.merging(drafts.mapValues(\.mine)) { _, mine in mine }
             rememberBrokenTasks(missingFrom: shown)
-            skippedDrafts = skippedDrafts.filter { isBroken($0.key) }
             tasks = shown
             attachments = snapshot.attachments
             loadError = nil

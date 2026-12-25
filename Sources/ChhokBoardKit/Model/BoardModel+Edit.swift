@@ -97,7 +97,7 @@ extension BoardModel {
         startSaveTimer()
     }
 
-    private func startSaveTimer() {
+    func startSaveTimer() {
         guard saveTimer == nil else { return }
         saveTimer = Task { [weak self, saveDelay] in
             try? await Task.sleep(for: saveDelay)

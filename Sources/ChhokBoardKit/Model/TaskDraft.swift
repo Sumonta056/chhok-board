@@ -42,6 +42,22 @@ struct TaskDraft: Sendable {
         }
     }
 
+    func applied(to file: BoardTask, in statuses: [String]) -> TaskDraft? {
+        guard file.status != mine.status, statuses.contains(mine.status), isUnchanged(file.status, in: statuses) else { return nil }
+        var task = file
+        task.status = mine.status
+        var next = TaskDraft(base: file, mine: task)
+        next.copyStatusState(from: self)
+        return next
+    }
+
+    private mutating func copyStatusState(from draft: TaskDraft) {
+        isMoved = draft.isMoved
+        fileStatus = draft.fileStatus
+        oldFileStatuses = draft.oldFileStatuses
+        oldNamesOfMine = draft.oldNamesOfMine
+    }
+
     func rebased(after sent: BoardTask, outcome: DraftOutcome) -> TaskDraft {
         let saved = outcome.saved.task
         let clean = sent.cleaned
@@ -55,12 +71,7 @@ struct TaskDraft: Sendable {
             if !TaskMerge.same(field, clean, saved) { TaskMerge.copy(field, from: base, to: &newBase) }
         }
         var next = TaskDraft(base: newBase, mine: newMine)
-        if kept.contains(.status), outcome.hasStatusOfAgent {
-            next.isMoved = isMoved
-            next.fileStatus = fileStatus
-            next.oldFileStatuses = oldFileStatuses
-            next.oldNamesOfMine = oldNamesOfMine
-        }
+        if kept.contains(.status), outcome.hasStatusOfAgent { next.copyStatusState(from: self) }
         return next
     }
 }

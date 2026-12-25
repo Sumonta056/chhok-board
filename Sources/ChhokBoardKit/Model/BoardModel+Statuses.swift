@@ -41,7 +41,8 @@ extension BoardModel {
                 try rest?.removeStatus(name)
                 return false
             }
-            guard try await disk.removeStatusIfEmpty(name, in: project) else { return false }
+            let shown = tasks.filter { $0.key.project == project && $0.value.status == name }.map(\.key.id)
+            guard try await disk.removeStatusIfEmpty(name, shownTasks: Set(shown), in: project) else { return false }
             let other = self.project(project)?.statuses.first { $0.name != name }
             replaceStatus(name, with: other?.name ?? name, in: project, isRemoved: true, moved: []) {
                 try $0.removeStatus(name)
