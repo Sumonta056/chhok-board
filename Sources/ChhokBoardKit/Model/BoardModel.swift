@@ -31,12 +31,15 @@ public final class BoardModel {
     public var openTask: TaskKey?
     public var quickAdd: QuickAdd?
     public var filter = BoardFilter()
-    public var notice: Notice?
+    var shownNotice: Notice?
+    var waitingNotice: Notice?
 
     public internal(set) var conflicts: [TaskKey: TaskConflict] = [:]
 
     let disk: BoardDisk
     let saveDelay: Duration
+    var trashing: Set<TaskKey> = []
+    var trashWork: [UUID: Task<Void, Never>] = [:]
     var drafts: [TaskKey: TaskDraft] = [:]
     var skippedDrafts: [TaskKey: TaskDraft] = [:]
     var saveErrors: [TaskKey: String] = [:]
@@ -113,6 +116,7 @@ public final class BoardModel {
             var snapshot = try await loadAfterSaves()
             retryFailedSaves(after: snapshot)
             problems = snapshot.problems
+            dropMovesOfRemovedFiles(in: snapshot)
             keepOpenWork(in: &snapshot)
             projects = snapshot.projects
             saveRepairedTasks(in: snapshot)

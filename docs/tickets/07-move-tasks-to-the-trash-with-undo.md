@@ -4,7 +4,7 @@
 
 **Blocked by:** 04: Edit a task safely
 
-**Status:** review
+**Status:** done
 
 **Test cases:** [07-move-tasks-to-the-trash-with-undo](../../.claude/test-cases/07-move-tasks-to-the-trash-with-undo.md)
 
@@ -12,12 +12,12 @@
 
 ## Done when
 
-- [ ] The Task file and its Attachments go to the Trash
-- [ ] A message offers Undo for six seconds
-- [ ] Undo restores the Task with its last edit and opens it
-- [ ] A deleted Task does not come back because of a late save
-- [ ] When a new file with the same ID exists, Undo does not overwrite it, and the app says that the Task is in the Trash
-- [ ] Command-Delete deletes text in a text field and moves the Task to the Trash in all other places
+- [x] The Task file and its Attachments go to the Trash
+- [x] A message offers Undo for six seconds
+- [x] Undo restores the Task with its last edit and opens it
+- [x] A deleted Task does not come back because of a late save
+- [x] When a new file with the same ID exists, Undo does not overwrite it, and the app says that the Task is in the Trash
+- [x] Command-Delete deletes text in a text field and moves the Task to the Trash in all other places
 
 ## Stages
 

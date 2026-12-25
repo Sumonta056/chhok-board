@@ -46,8 +46,10 @@ enum Snapshot {
             try await openSettings(for: name, of: model, state: state)
             for appearance in [Appearance.light, .dark] {
                 NSApp.appearance = appearance.value
+                if let notice = notice(for: name) { model.notice = notice }
                 state.showsProblems = showsList
                 let data = try await settledImage(of: window)
+                if notice(for: name) != nil, model.notice == nil { throw Failure(description: "no notice") }
                 if state.showsNewProject || state.showsProjectSettings, window.attachedSheet == nil { throw Failure(description: "no sheet") }
                 if state.showsIconPicker, popover(of: window) == nil { throw Failure(description: "no popover") }
                 if showsList, popover(of: window) == nil { throw Failure(description: "no list") }
@@ -112,6 +114,14 @@ enum Snapshot {
 
     private static func popover(of window: NSWindow) -> NSWindow? {
         window.childWindows?.first { $0.isVisible }
+    }
+
+    private static func notice(for scene: String) -> Notice? {
+        switch scene {
+        case "trash", "trash-narrow": Notice(text: "Task moved to the Trash") {}
+        case "trash-failed": Notice(text: "The task was not moved to the Trash, because its last changes are not saved")
+        default: nil
+        }
     }
 
     private static func breakFiles(of model: BoardModel, for scene: String) async throws {

@@ -13,6 +13,8 @@ struct TaskDraft: Sendable {
         fileStatus = base.status
     }
 
+    var changesOnlyOrder: Bool { changes(in: mine).isSubset(of: [.order]) }
+
     func changes(in mine: BoardTask) -> Set<TaskField> {
         let others = TaskMerge.changes(from: base, to: mine).subtracting([.status])
         return isMoved ? others.union([.status]) : others

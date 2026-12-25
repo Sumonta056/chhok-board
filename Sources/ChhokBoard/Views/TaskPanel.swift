@@ -33,6 +33,7 @@ struct TaskPanel: View {
         .overlay(alignment: .leading) { Color.hairline.frame(width: 1) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Task")
+        .disabled(model.isMovingToTrash(key))
     }
 
     private var top: some View {
@@ -52,8 +53,7 @@ struct TaskPanel: View {
             .accessibilityLabel("Show the file in Finder")
             .accessibilityValue(path)
             .frame(maxWidth: .infinity, alignment: .leading)
-            PanelButton(name: "Move to Trash", symbol: "trash") {}
-                .disabled(true)
+            PanelButton(name: "Move the task to the Trash", symbol: "trash") { model.finishLetterAndTrash(key) }
             PanelButton(name: "Close the task", symbol: "xmark") { model.openTask = nil }
         }
         .frame(height: 40)

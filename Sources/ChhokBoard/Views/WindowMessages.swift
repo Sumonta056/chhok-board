@@ -46,6 +46,7 @@ private struct NoticeBar: View {
     let notice: Notice
 
     @Environment(BoardModel.self) private var model
+    @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
 
     var body: some View {
         HStack(spacing: Space.lg) {
@@ -54,29 +55,43 @@ private struct NoticeBar: View {
                 .foregroundStyle(Color.ink)
                 .fixedSize(horizontal: false, vertical: true)
             if let undo = notice.undo {
-                Button("Undo") {
-                    close()
-                    Task { await undo() }
+                HStack(spacing: Space.sm) {
+                    Button("Undo") {
+                        model.closeNotice(notice)
+                        Task { await undo() }
+                    }
+                    .buttonStyle(FieldButtonStyle())
+                    .focusRing(radius: 8)
+                    if isVoiceOverOn { closeButton }
                 }
-                .buttonStyle(FieldButtonStyle())
-                .focusRing(radius: 8)
             }
         }
         .padding(.leading, Space.sm)
         .padding(.trailing, notice.undo == nil ? Space.sm : 0)
         .frame(minHeight: 32)
         .floating()
-        .task {
-            AccessibilityNotification.Announcement(notice.text).post()
-            do {
-                try await Task.sleep(for: .seconds(6))
-                close()
-            } catch {}
-        }
+        .onAppear { AccessibilityNotification.Announcement(announcement).post() }
+        .task(id: isVoiceOverOn) { await model.closeNoticeLater(notice, isVoiceOverOn: isVoiceOverOn) }
     }
 
-    private func close() {
-        if model.notice?.id == notice.id { model.notice = nil }
+    private var closeButton: some View {
+        Button {
+            model.closeNotice(notice)
+        } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 13, weight: .medium))
+                .frame(width: 16, height: 16)
+        }
+        .buttonStyle(FieldButtonStyle(isSquare: true))
+        .focusRing(radius: 8)
+        .help("Close")
+        .accessibilityLabel("Close")
+    }
+
+    private var announcement: AttributedString {
+        var text = AttributedString(notice.text)
+        text.accessibilitySpeechAnnouncementPriority = .high
+        return text
     }
 }
 

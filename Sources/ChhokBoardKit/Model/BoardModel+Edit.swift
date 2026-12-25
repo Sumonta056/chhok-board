@@ -22,6 +22,11 @@ extension BoardModel {
         guard let old = tasks[key] else { return }
         var task = old
         change(&task)
+        if trashing.contains(key) {
+            let order = task.order
+            task = old
+            task.order = order
+        }
         guard task != old else { return }
         if drafts[key] == nil { drafts[key] = skippedDrafts.removeValue(forKey: key) ?? TaskDraft(base: old, mine: old) }
         drafts[key]?.edit(task)
@@ -59,7 +64,8 @@ extension BoardModel {
     }
 
     public func setStatus(_ name: String, for key: TaskKey) {
-        guard let task = tasks[key], task.status != name, project(key.project)?.status(named: name) != nil else { return }
+        guard !trashing.contains(key), let task = tasks[key], task.status != name,
+              project(key.project)?.status(named: name) != nil else { return }
         let column = cards(in: name, of: key.project)
         var orders = BoardOrder.place(key.id, before: nil, in: column.filter { $0.id == key.id || $0.status == name })
         var order = orders.removeValue(forKey: key.id) ?? task.order
@@ -126,10 +132,12 @@ extension BoardModel {
         do {
             let outcome = try await disk.save(sent, in: key.project)
             saveCount += 1
+            guard drafts[key] != nil else { return true }
             saveErrors[key] = nil
             finish(sent, with: outcome, for: key)
             return true
         } catch {
+            guard drafts[key] != nil else { return true }
             saveErrors[key] = error.localizedDescription
             return false
         }
@@ -143,7 +151,7 @@ extension BoardModel {
         } else {
             drafts[key] = nil
             tasks[key] = outcome.saved.isRemoved ? nil : outcome.saved.task
-            if outcome.saved.isRemoved, openTask == key { closeRemovedTask() }
+            if outcome.saved.isRemoved, openTask == key { closeRemovedTask(titled: sent.mine.title) }
             if let conflict = outcome.saved.conflict {
                 conflicts[key] = conflicts[key].map(conflict.adding) ?? conflict
             }

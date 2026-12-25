@@ -67,14 +67,18 @@ final class Panel {
     let state = WindowState()
     private let root: URL
 
-    init(showsBoard: Bool = false, width: Double? = nil, text: String = start, delegate: AppDelegate? = nil) async throws {
+    init(
+        showsBoard: Bool = false, width: Double? = nil, text: String = start, delegate: AppDelegate? = nil,
+        state: WindowState = WindowState(), trash: ViewTrash? = nil
+    ) async throws {
         app = try #require(TestApplication.start())
         root = delegate == nil
             ? FileManager.default.temporaryDirectory.appending(path: "ChhokBoardTests-\(UUID().uuidString)") : AppPaths.root
         try FileManager.default.createDirectory(at: root.appending(path: "home"), withIntermediateDirectories: true)
         try Data("---\nname: Home\n---\n".utf8).write(to: root.appending(path: "home/project.md"))
+        let disk = if let trash { BoardDisk(root: root, moveToTrash: trash.take) } else { BoardDisk(root: root) }
         model = delegate?.model
-            ?? BoardModel(disk: BoardDisk(root: root), saveDelay: .seconds(60), changes: { _ in AsyncStream { _ in } })
+            ?? BoardModel(disk: disk, saveDelay: .seconds(60), changes: { _ in AsyncStream { _ in } })
         window = HiddenWindow(contentRect: NSRect(x: 0, y: 0, width: width ?? (showsBoard ? 1400 : 600), height: 900), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         app.testWindow = window
@@ -224,11 +228,15 @@ final class Panel {
     }
 
     func press(_ key: Key) async throws {
+        try await press(key.characters, code: key.code, modifiers: key == .shiftTab ? .shift : [])
+    }
+
+    func press(_ characters: String, code: UInt16, modifiers: NSEvent.ModifierFlags = []) async throws {
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             let event = try #require(NSEvent.keyEvent(
-                with: type, location: .zero, modifierFlags: key == .shiftTab ? .shift : [], timestamp: 0,
-                windowNumber: window.windowNumber, context: nil, characters: key.characters,
-                charactersIgnoringModifiers: key.characters, isARepeat: false, keyCode: key.code
+                with: type, location: .zero, modifierFlags: modifiers, timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, characters: characters,
+                charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code
             ))
             window.sendEvent(event)
         }
@@ -307,6 +315,11 @@ final class Panel {
     func setReadOnly(_ isReadOnly: Bool) throws {
         let folder = root.appending(path: "home").path
         try FileManager.default.setAttributes([.posixPermissions: isReadOnly ? 0o555 : 0o755], ofItemAtPath: folder)
+    }
+
+    func write(_ id: String, order: Int) throws {
+        try Data("---\ntitle: Task \(id)\nstatus: To Do\norder: \(order)\n---\n".utf8)
+            .write(to: root.appending(path: "home/\(id).md"), options: .atomic)
     }
 
     func writeOther() throws {
@@ -466,6 +479,8 @@ final class HiddenWindow: NSWindow {
     override func makeKeyAndOrderFront(_ sender: Any?) {}
 
     override func makeKey() {}
+
+    override func noResponder(for eventSelector: Selector) {}
 
     override func nextEvent(
         matching mask: NSEvent.EventTypeMask, until expiration: Date?, inMode mode: RunLoop.Mode, dequeue deqFlag: Bool
