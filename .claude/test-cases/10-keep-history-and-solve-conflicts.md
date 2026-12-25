@@ -53,3 +53,9 @@ Ticket: [10-keep-history-and-solve-conflicts](../../docs/tickets/10-keep-history
 | T10-47 | auto | The Central Folder goes away while the app is open | No message about git shows. The one message of the session stays available for a later error |
 | T10-48 | auto | git fails while a different message is open | The open message stays. The message about git shows after it |
 | T10-49 | auto | `index.lock` of a stopped git stays in `.git` | The app does not remove it and shows one message. When it is gone, the next commit has all changes |
+| T10-50 | auto | An Agent changes the conflict field again before the answer | `Version on disk` shows the newest text. When the Agent writes the same text as the person, the conflict ends |
+| T10-51 | auto | The file is broken when the person answers | An error, the conflict stays, and no file changes |
+| T10-52 | auto | The write of the answer fails | An error, and the version of the person is not lost |
+| T10-53 | auto | Panel with a conflict in each kind of field: Title, Description, Status, Priority, Tags, Due Date, Reminder and Checklist | The field in the conflict is locked, also for the keyboard, a drag and Undo. All other fields work |
+| T10-54 | auto | The person moves the card by drag or changes the Status on the Board during a conflict in `status` | The conflict and both versions stay |
+| T10-55 | auto | Two very long versions in a small window | Both sides scroll, and the buttons stay visible |
