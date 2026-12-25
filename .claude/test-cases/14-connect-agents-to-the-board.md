@@ -42,3 +42,8 @@ Ticket: [14-connect-agents-to-the-board](../../docs/tickets/14-connect-agents-to
 | T14-36 | manual | Snapshots of the settings window | The real preferences of the app do not change |
 | T14-37 | auto | The file has a note with a different text, for example of a different Project | The window says so and offers `Update note`. The click replaces only the note |
 | T14-38 | manual | Built app with a window of about 600 points: Project settings with eight Statuses and two Agent files | The sheet stays on the screen and scrolls, and the buttons at the bottom are visible |
+| T14-39 | auto | The person moves the focus with Tab and Shift-Tab in long Project settings in a small window | The sheet scrolls, and the field with the cursor always shows |
+| T14-40 | auto | `Add note` to a missing file and the first Agent Guide on a disk without an exclusive rename, for example exFAT | The app makes the file, and it does not replace a file that a different app makes at the same time |
+| T14-41 | auto | A click on a button with an old state, and a link that changes during the write | The file with the old state does not change and the state is new. Only the new target of the link gets the note |
+| T14-42 | auto | State of a file with CRLF, and of a file with two notes | A complete note with CRLF is `Has the note`. Two notes are `Has a different note` |
+| T14-43 | auto | The permissions of the file change during the write | The new permissions stay |
