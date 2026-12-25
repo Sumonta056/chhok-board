@@ -422,4 +422,64 @@ import Testing
         #expect(changes.removed.filter { $0 != "home/good" } == ["home/removed"])
         #expect(changes.added == (try plan(new)))
     }
+
+    @Test("T15-42 A request whose time passed stays with its old title, because the time decides", arguments: [
+        "2026-12-25T03:00:30Z", "2026-12-25T12:00:00Z",
+    ])
+    func passedRequestStaysWithItsOldTitle(now: String) throws {
+        let date = try due("2026-12-25")
+        let requests = try pending(board(task("t1", date)))
+        var project = home
+        project.name = "House"
+        let changes = try changes(from: requests, to: board(task("t1", date, title: "Buy bread")), projects: [project], now: now)
+        #expect(changes.removed.isEmpty)
+        #expect(changes.added.isEmpty)
+    }
+
+    private func after(_ changes: (removed: [String], added: [Reminder]), _ pending: [String: Reminder?]) -> [String: Reminder?] {
+        let added = Dictionary(uniqueKeysWithValues: changes.added.map { ($0.id, Reminder?.some($0)) })
+        return pending.filter { !changes.removed.contains($0.key) }.merging(added) { _, new in new }
+    }
+
+    @Test("T15-44 Pending Reminders of broken Tasks and 64 planned ones give the nearest 64", arguments: [false, true])
+    func brokenTasksAtTheLimit(isPlanPending: Bool) throws {
+        let good = Dictionary(uniqueKeysWithValues: try manyTasks(64, from: "2026-12-26T03:00:00Z").map {
+            (TaskKey(project: "home", id: $0.task.id), $0.task)
+        })
+        let broken = board(
+            task("broken-near", try due("2026-12-25")), task("broken-middle", try due("2027-01-10", "14:30")),
+            task("broken-far", try due("2027-12-25"))
+        )
+        let requests = try pending(broken).merging(isPlanPending ? try pending(good) : [:]) { first, _ in first }
+        let expected = try plan(good.merging(broken) { first, _ in first })
+        try #require(expected.count == 64)
+        let changes = try changes(from: requests, to: good, isBroken: { $0.id.hasPrefix("broken") })
+        let result = after(changes, requests)
+        #expect(result.keys.sorted() == expected.map(\.id).sorted())
+        #expect(result["home/broken-near"] != nil && result["home/broken-middle"] != nil)
+        #expect(result["home/broken-far"] == nil && result["home/t62"] == nil && result["home/t63"] == nil)
+        let next = try self.changes(from: result, to: good, isBroken: { $0.id.hasPrefix("broken") })
+        #expect(next.removed.isEmpty && next.added.isEmpty, "The same plan changes the requests again")
+    }
+
+    @Test("T15-44 With the same time at the limit, the ID decides also between a broken Task and a planned one", arguments: [
+        ("a", ["home/a", "home/b"]), ("c", ["home/b", "home/c"]), ("e", ["home/b", "home/d"]),
+    ])
+    func sameTimeWithABrokenTask(broken: String, expected: [String]) throws {
+        let date = try due("2026-12-25")
+        let requests = try pending(board(task(broken, date)))
+        let good = board(task("b", date), task("d", date))
+        let changes = try changes(from: requests, to: good, limit: 2, isBroken: { $0.id == broken })
+        #expect(after(changes, requests).keys.sorted() == expected)
+    }
+
+    @Test("T15-44 A broken Task that still shows on the board uses one place, and one without a pending Reminder uses none")
+    func brokenTaskUsesOnePlace() throws {
+        let tasks = board(task("a", try due("2026-12-25")), task("b", try due("2026-12-26")))
+        let requests = try pending(tasks)
+        let shown = try changes(from: requests, to: tasks, limit: 2, isBroken: { $0.id == "a" })
+        #expect(shown.removed.isEmpty && shown.added.isEmpty)
+        let noRequest = try changes(from: [:], to: tasks, limit: 2, isBroken: { $0.id == "c" })
+        #expect(noRequest.added.map(\.id) == ["home/a", "home/b"])
+    }
 }

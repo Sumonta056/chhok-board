@@ -18,6 +18,8 @@ private final class FakeCenter: ReminderCenter {
     var state = ReminderPermission.notAsked
     var answer = ReminderPermission.on
     var work: () async -> Void = {}
+    var changeWork: () async -> Void = {}
+    var showed: (Reminder) -> Bool = { _ in false }
 
     private var silent: [CheckedContinuation<Void, Never>] = []
 
@@ -27,6 +29,7 @@ private final class FakeCenter: ReminderCenter {
 
     func pending() async -> [String: Reminder?] {
         reads += 1
+        requests = requests.filter { !($0.value.map(showed) ?? false) }
         let found = requests
         await work()
         await waits(in: .pending)
@@ -35,6 +38,7 @@ private final class FakeCenter: ReminderCenter {
     }
 
     func change(removing ids: [String], adding reminders: [Reminder]) async {
+        await changeWork()
         await waits(in: .change)
         for id in ids { requests[id] = nil }
         for reminder in reminders { requests.updateValue(reminder, forKey: reminder.id) }
@@ -632,6 +636,7 @@ extension ViewTests {
             let center = FakeCenter()
             var times: [Date] = []
             center.work = { times.append(now()) }
+            center.showed = { $0.date <= now() }
             let service = service(model, center, now: now)
             service.start()
             try #require(await waits { center.last?.count == 64 })
@@ -860,6 +865,76 @@ extension ViewTests {
             await panel.settle()
             #expect(panel.model.quickAdd?.title == "Typed task")
             #expect(panel.state.newStatus?.name == "Typed status")
+        }
+
+        @Test("T15-43 A Task that the person changes while the quit waits for the notification service is in the last plan",
+              arguments: ["date", "close"], FakeCenter.Call.allCases)
+        private func changeDuringTheQuit(change: String, call: FakeCenter.Call) async throws {
+            _ = try #require(TestApplication.start())
+            let delegate = AppDelegate()
+            let center = FakeCenter()
+            delegate.reminders = service(delegate.model, center, delay: .seconds(600))
+            let panel = try await Panel(delegate: delegate)
+            defer { panel.close() }
+            for name in ["t1", "t2"] { try panel.write(file: task(due: "2099-01-01"), to: "\(name).md") }
+            await delegate.model.reload()
+            delegate.reminders.start()
+            await delegate.reminders.finish()
+            try #require(planned(center) == ["home/t1", "home/t2"])
+
+            let newDay = try #require(Day("2099-02-01"))
+            var isChanged = false
+            let slowAnswer = {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard !isChanged else { return }
+                isChanged = true
+                if change == "date" { delegate.model.setDue(newDay, for: key) } else { delegate.model.setStatus("Done", for: key) }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            if call == .pending { center.work = slowAnswer } else { center.changeWork = slowAnswer }
+            delegate.model.setDue(try #require(Day("2099-03-01")), for: other)
+            #expect(try await panel.quit(delegate), "The app does not close")
+            #expect(panel.app.alerts == 0, "\(panel.app.alertTexts)")
+            #expect(isChanged)
+            #expect(center.lastDays == (change == "date" ? ["2099-02-01", "2099-03-01"] : ["2099-03-01"]))
+            let saved = try await panel.fileTasks()[key]
+            #expect(change == "date" ? saved?.due?.day == newDay : saved?.status == "Done")
+        }
+
+        private func typeNewTask(in project: String, of panel: Panel) async {
+            panel.model.startQuickAdd(to: "To Do", in: project)
+            panel.model.quickAdd?.title = "Typed task"
+            panel.state.newStatus = NewStatus(project: project, name: "Typed status")
+            await panel.settle()
+        }
+
+        @Test("T15-45 After two clicks that come back at once, the new Task closes when the person leaves the page",
+              arguments: ["home", "work"])
+        func leavesThePageAfterTheClicks(project: String) async throws {
+            let panel = try await Panel(showsBoard: true)
+            defer { panel.close() }
+            for id in ["work", "shop"] {
+                try panel.writeProject(id, name: id)
+                try panel.write(file: task(due: "2099-01-01"), to: "../\(id)/x.md")
+            }
+            await panel.model.reload()
+            await typeNewTask(in: "home", of: panel)
+            panel.model.openReminder("work/x")
+            panel.model.openReminder("home/t1")
+            await panel.settle()
+            #expect(panel.model.page == .project("home"))
+            #expect(panel.model.quickAdd?.title == "Typed task")
+            #expect(panel.state.newStatus?.name == "Typed status")
+            if project == "work" {
+                panel.model.page = .project("work")
+                await panel.settle()
+                await typeNewTask(in: "work", of: panel)
+                try #require(panel.model.quickAdd?.project == "work")
+            }
+            panel.model.page = .project("shop")
+            await panel.settle()
+            #expect(panel.model.quickAdd == nil)
+            #expect(panel.state.newStatus == nil)
         }
     }
 }
