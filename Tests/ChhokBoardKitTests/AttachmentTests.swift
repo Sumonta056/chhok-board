@@ -197,6 +197,146 @@ import Testing
         try await expectAttachFails(to: TaskKey(project: "work", id: "a1"))
     }
 
+    @Test("T11-19 A long name is shortened, keeps its type and stays unique", arguments: [
+        (String(repeating: "a", count: 300), ".png"),
+        (String(repeating: "a", count: 251), ".png"),
+        (String(repeating: "\u{E9}", count: 251), ".png"),
+        (String(repeating: "ছ", count: 300), ".png"),
+        (String(repeating: "ক্ষি", count: 100), ".pdf"),
+        (String(repeating: "b", count: 300), ""),
+    ])
+    func longNameIsShortened(stem: String, type: String) async throws {
+        let saved = try await attach([stem + type, stem + type, stem.uppercased() + type])
+        #expect(Set(saved.map { $0.name.lowercased() }).count == 3)
+        #expect(saved.allSatisfy { $0.name.hasSuffix(type) })
+        let first = try #require(saved.first).name.dropLast(type.count)
+        #expect(!first.isEmpty)
+        #expect(stem.unicodeScalars.starts(with: first.unicodeScalars))
+        #expect(board.names(in: folder).count == 3)
+        try await expectStored(saved)
+    }
+
+    @Test("T11-20 A hidden joiner goes away and does not split the word", arguments: [
+        ("র\u{200D}্যাব.png", "র্যাব.png"),
+        ("শব্\u{200C}দ নোট.txt", "শব্দ-নোট.txt"),
+    ])
+    func joinerGoesAway(name: String, expected: String) async throws {
+        let saved = try await attach([name])
+        #expect(saved.map(\.name) == [expected])
+        try await expectStored(saved)
+    }
+
+    @Test("T11-21 A name that is empty or a path removes nothing", arguments: [
+        "", ".", "..", "/", "../b2/a.png", "../../project.md", "../../a1.md", "../../../outside.txt",
+    ])
+    func trashOfAPathFails(name: String) async throws {
+        board.write("outside.txt", "outside")
+        _ = try await attach(["a.png"])
+        _ = try await disk.attach(Data("other".utf8), named: "a.png", to: other)
+        try await expectTrashFails(name)
+    }
+
+    @Test("T11-22 An Attachment that an Agent removed gives an error and changes nothing", arguments: [
+        "home/attachments/a1/a.png", "home/attachments/a1", "home/attachments",
+    ])
+    func trashOfAMissingAttachment(removed: String) async throws {
+        _ = try await attach(["a.png", "b.png"])
+        try remove(removed)
+        try await expectTrashFails("a.png")
+    }
+
+    @Test("T11-23 When the Trash does not take the Attachment, an error shows and the file stays")
+    func trashRefusesTheAttachment() async throws {
+        _ = try await attach(["a.png", "b.png"])
+        trash.refuse(.all)
+        try await expectTrashFails("a.png")
+    }
+
+    @Test("T11-24 A restore does not overwrite a new Attachment with the same name")
+    func restoreKeepsTheNewAttachment() async throws {
+        _ = try await disk.attach(Data("old".utf8), named: "a.png", to: key)
+        let trashed = try await disk.trashAttachment("a.png", of: key)
+        let new = try await disk.attach(Data("new".utf8), named: "a.png", to: key)
+        try #require(new.name == "a.png")
+        let before = content()
+        let error = await #expect(throws: (any Error).self) { try await disk.restore(trashed) }
+        expectReadable(error)
+        #expect(content() == before)
+        #expect(board.read("\(folder)/a.png") == "new")
+        #expect(try trash.items.map { try Data(contentsOf: $0) } == [Data("old".utf8)])
+    }
+
+    @Test("T11-25 The last Attachment comes back when its folders are gone", arguments: [
+        "home/attachments/a1", "home/attachments",
+    ])
+    func restoreWithoutTheFolders(removed: String) async throws {
+        _ = try await attach(["a.png"])
+        let before = content()
+        let snapshot = try await disk.load()
+        let trashed = try await disk.trashAttachment("a.png", of: key)
+        if before.keys.contains(removed), content().keys.contains(removed) { try remove(removed) }
+        try await disk.restore(trashed)
+        #expect(content() == before)
+        #expect(try await disk.load() == snapshot)
+        #expect(trash.items == [])
+    }
+
+    @Test("T11-26 A failed write leaves no file and no new folder", arguments: [
+        "home", "home/attachments", "home/attachments/a1",
+    ])
+    func failedWriteLeavesNothing(locked: String) async throws {
+        if locked != "home" { _ = try await disk.attach(Data("other".utf8), named: "a.png", to: other) }
+        if locked == folder { _ = try await attach(["a.png"]) }
+        try refuseNewFiles(in: locked)
+        try await expectAttachFails(to: key)
+    }
+
+    @Test("T11-27 A link to another folder is not used", arguments: ["home/attachments", "home/attachments/a1"])
+    func linkToAnotherFolder(link: String) async throws {
+        let outside = TemporaryBoard()
+        outside.write("a.png", "outside")
+        outside.write("a1/a.png", "outside")
+        let parent = board.root.appending(path: link).deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            atPath: board.root.appending(path: link).path, withDestinationPath: outside.root.path
+        )
+        let before = outside.items()
+        try await expectAttachFails(to: key)
+        try await expectTrashFails("a.png")
+        #expect(outside.items() == before)
+    }
+
+    @Test("T11-28 A name with two types keeps only the last dot")
+    func nameWithTwoTypes() async throws {
+        let saved = try await attach(["backup.tar.gz", "backup.tar.gz"])
+        #expect(saved.map(\.name) == ["backup-tar.gz", "backup-tar-2.gz"])
+        try await expectStored(saved)
+    }
+
+    private func remove(_ path: String) throws {
+        try FileManager.default.removeItem(at: board.root.appending(path: path))
+    }
+
+    private func refuseNewFiles(in path: String) throws {
+        let process = Process()
+        process.executableURL = URL(filePath: "/bin/chmod")
+        process.arguments = [
+            "+a", "everyone deny add_file,directory_inherit", board.root.appending(path: path).path,
+        ]
+        try process.run()
+        process.waitUntilExit()
+        try #require(process.terminationStatus == 0)
+    }
+
+    private func expectTrashFails(_ name: String) async throws {
+        let before = content()
+        let error = await #expect(throws: (any Error).self) { try await disk.trashAttachment(name, of: key) }
+        expectReadable(error)
+        #expect(content() == before)
+        #expect(trash.items == [])
+    }
+
     private func expectAttachFails(to key: TaskKey) async throws {
         let before = content()
         let error = await #expect(throws: (any Error).self) {
