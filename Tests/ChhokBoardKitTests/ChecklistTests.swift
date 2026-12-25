@@ -1,0 +1,288 @@
+import ChhokBoardKit
+import Foundation
+import Testing
+
+private let original = "---\ntitle: Task t1\nstatus: To Do\norder: 1000\n---\n"
+
+private func fileText(_ entries: [String]) -> String {
+    let lines = entries.map { "  - \"\($0)\"\n" }.joined()
+    return original.replacingOccurrences(of: "order: 1000\n", with: "order: 1000\nchecklist:\n\(lines)")
+}
+
+private func item(_ text: String, done: Bool = false) -> ChecklistItem {
+    ChecklistItem(text: text, done: done)
+}
+
+@Suite struct ChecklistDraftTests {
+    private let three = [item("One"), item("Two", done: true), item("Three")]
+
+    private func texts(_ draft: ChecklistDraft) -> [String] {
+        draft.rows.map(\.text)
+    }
+
+    @Test("T11-01 A draft shows the items of the file in their order")
+    func showsTheItems() {
+        let draft = ChecklistDraft(three)
+        #expect(texts(draft) == ["One", "Two", "Three"])
+        #expect(draft.rows.map(\.done) == [false, true, false])
+        #expect(Set(draft.rows.map(\.id)).count == 3)
+        #expect(draft.items == three)
+    }
+
+    @Test("T11-01 Return in the last field adds an empty item and gives its ID")
+    func returnInTheLastField() throws {
+        var draft = ChecklistDraft(three)
+        let ids = draft.rows.map(\.id)
+        let new = draft.pressReturn(in: ids[2])
+        #expect(texts(draft) == ["One", "Two", "Three", ""])
+        #expect(draft.rows.map(\.id) == ids + [try #require(new)])
+        #expect(draft.rows.last?.done == false)
+    }
+
+    @Test("T11-01 Return in a different field adds nothing and goes to the next item")
+    func returnInTheMiddle() {
+        var draft = ChecklistDraft(three)
+        let before = draft
+        let next = draft.pressReturn(in: before.rows[0].id)
+        #expect(next == before.rows[1].id)
+        #expect(draft == before)
+    }
+
+    @Test("T11-01 The first item can be added to an empty checklist")
+    func firstItem() {
+        var draft = ChecklistDraft([])
+        let id = draft.add()
+        #expect(draft.rows.map(\.id) == [id])
+        draft.setText("One", of: id)
+        #expect(draft.items == [item("One")])
+    }
+
+    @Test("T11-01 Delete in an empty item removes it and goes to the item before it", arguments: [
+        (0, 0), (1, 0), (2, 1),
+    ])
+    func deleteInAnEmptyItem(index: Int, next: Int) {
+        var draft = ChecklistDraft(three)
+        let id = draft.rows[index].id
+        draft.setText("", of: id)
+        let others = draft.rows.filter { $0.id != id }
+        let focused = draft.pressDelete(in: id)
+        #expect(focused == others[next].id)
+        #expect(draft.rows == others)
+    }
+
+    @Test("T11-01 Delete in the only item leaves an empty checklist")
+    func deleteTheOnlyItem() {
+        var draft = ChecklistDraft([])
+        let id = draft.add()
+        let next = draft.pressDelete(in: id)
+        #expect(next == nil)
+        #expect(draft.rows.isEmpty)
+    }
+
+    @Test("T11-01 Delete in an item with text does not remove it", arguments: ["One", " "])
+    func deleteInAnItemWithText(text: String) {
+        var draft = ChecklistDraft(three)
+        draft.setText(text, of: draft.rows[0].id)
+        let before = draft
+        let next = draft.pressDelete(in: before.rows[0].id)
+        #expect(next == nil)
+        #expect(draft == before)
+    }
+
+    @Test("T11-01 An item moves to a new position and keeps its ID and its tick", arguments: [
+        (0, 2, ["Two", "Three", "One"]), (2, 0, ["Three", "One", "Two"]), (0, 1, ["Two", "One", "Three"]),
+        (1, 1, ["One", "Two", "Three"]),
+    ])
+    func moves(from: Int, to: Int, expected: [String]) {
+        var draft = ChecklistDraft(three)
+        let row = draft.rows[from]
+        draft.move(row.id, to: to)
+        #expect(texts(draft) == expected)
+        #expect(draft.rows[to] == row)
+        #expect(draft.items.first { $0.text == "Two" }?.done == true)
+    }
+
+    @Test("T11-01 An action on an item that is gone changes nothing")
+    func unknownItem() {
+        var draft = ChecklistDraft(three)
+        let before = draft
+        let id = UUID()
+        draft.setText("Late", of: id)
+        draft.setDone(true, of: id)
+        draft.move(id, to: 0)
+        draft.remove(id)
+        let afterReturn = draft.pressReturn(in: id)
+        let afterDelete = draft.pressDelete(in: id)
+        #expect(afterReturn == nil && afterDelete == nil)
+        #expect(draft == before)
+    }
+
+    @Test("T11-03 An empty item shows, but it is not in the items to save", arguments: ["", " ", "\n", " \t "])
+    func emptyItemIsNotInTheItems(text: String) {
+        var draft = ChecklistDraft(three)
+        draft.setText(text, of: draft.add())
+        #expect(draft.rows.count == 4)
+        #expect(draft.items == three)
+    }
+
+    @Test("T11-03 An empty item stays visible after a save, with the same ID and position")
+    func emptyItemStaysAfterASave() {
+        var draft = ChecklistDraft(three)
+        _ = draft.add()
+        draft.setText("", of: draft.rows[1].id)
+        let before = draft
+        draft.update(from: draft.items)
+        #expect(draft == before)
+    }
+
+    @Test("T11-03 A space at the end stays while the person types")
+    func typedSpaceStays() {
+        var draft = ChecklistDraft(three)
+        draft.setText("One and ", of: draft.rows[0].id)
+        let before = draft
+        #expect(draft.items.first == item("One and"))
+        draft.update(from: draft.items)
+        #expect(draft == before)
+    }
+
+    @Test("T11-03 An empty last item stays when an Agent changes the checklist")
+    func emptyItemStaysAfterAChangeOfAnAgent() {
+        var draft = ChecklistDraft(three)
+        let id = draft.add()
+        let first = draft.rows[0].id
+        let changed = [item("One"), item("Two"), item("Three"), item("Four")]
+        draft.update(from: changed)
+        #expect(texts(draft) == ["One", "Two", "Three", "Four", ""])
+        #expect(draft.rows.first?.id == first)
+        #expect(draft.rows.last?.id == id)
+        #expect(draft.items == changed)
+        draft.setText("Five", of: id)
+        #expect(draft.items == changed + [item("Five")])
+    }
+
+    @Test("T11-01 Two items with the same text are two items")
+    func equalItems() {
+        var draft = ChecklistDraft([item("Same"), item("Same")])
+        draft.setDone(true, of: draft.rows[1].id)
+        #expect(draft.items == [item("Same"), item("Same", done: true)])
+        let before = draft
+        draft.update(from: draft.items)
+        #expect(draft == before)
+        draft.remove(draft.rows[0].id)
+        #expect(draft.items == [item("Same", done: true)])
+    }
+}
+
+@MainActor
+@Suite(.mainActorLimit) struct ChecklistTests {
+    private let board = TemporaryBoard()
+    private let path = "home/t1.md"
+    private let key = TaskKey(project: "home", id: "t1")
+
+    private func save(_ draft: ChecklistDraft, in model: BoardModel) async {
+        model.setChecklist(draft.items, for: key)
+        await model.flush()
+        #expect(model.saveError == nil)
+        #expect(model.conflicts.isEmpty)
+    }
+
+    private func restarted() async throws -> BoardModel {
+        let model = BoardModel(disk: BoardDisk(root: board.root))
+        await model.start()
+        try #require(model.problems.isEmpty)
+        return model
+    }
+
+    @Test("T11-01 The file is correct after each change of the checklist")
+    func fileIsCorrectEachTime() async throws {
+        let model = try await makeModel(board)
+        var draft = ChecklistDraft([])
+        let one = draft.add()
+        draft.setText("One", of: one)
+        await save(draft, in: model)
+        #expect(board.read(path) == fileText(["[ ] One"]))
+
+        let newRow = draft.pressReturn(in: one)
+        let two = try #require(newRow)
+        draft.setText("Two", of: two)
+        await save(draft, in: model)
+        #expect(board.read(path) == fileText(["[ ] One", "[ ] Two"]))
+
+        draft.setText("One more", of: one)
+        await save(draft, in: model)
+        #expect(board.read(path) == fileText(["[ ] One more", "[ ] Two"]))
+
+        draft.setDone(true, of: two)
+        await save(draft, in: model)
+        #expect(board.read(path) == fileText(["[ ] One more", "[x] Two"]))
+
+        draft.move(two, to: 0)
+        await save(draft, in: model)
+        #expect(board.read(path) == fileText(["[x] Two", "[ ] One more"]))
+
+        draft.setDone(false, of: two)
+        draft.remove(one)
+        await save(draft, in: model)
+        #expect(board.read(path) == fileText(["[ ] Two"]))
+
+        draft.remove(two)
+        await save(draft, in: model)
+        #expect(board.read(path) == original)
+    }
+
+    @Test("T11-02 Items with special signs are the same after a restart")
+    func itemsAfterARestart() async throws {
+        let items = [
+            item("[x] Box in the text"), item("[ধাপ] এক: বাংলা", done: true), item("Quote \" and 'one' # sign: yes"),
+            item("- dash"), item("{a: b}", done: true), item("C:\\temp\\new"), item("😀 ক্ষ"),
+        ]
+        let model = try await makeModel(board)
+        await save(ChecklistDraft(items), in: model)
+        #expect(model.tasks[key]?.checklist == items)
+        #expect(try await restarted().tasks[key]?.checklist == items)
+    }
+
+    @Test("T11-02 A line break in an item becomes a space, and the file can be read", arguments: [
+        "One\ntwo", "One\r\ntwo", "One\u{2028}two", "One \n two\n",
+    ])
+    func lineBreakInAnItem(text: String) async throws {
+        let model = try await makeModel(board)
+        model.setChecklist([item(text)], for: key)
+        await model.flush()
+        #expect(model.tasks[key]?.checklist == [item("One two")])
+        #expect(try await restarted().tasks[key]?.checklist == [item("One two")])
+    }
+
+    @Test("T11-03 An empty item is not saved", arguments: ["", "  ", "\n"])
+    func emptyItemIsNotSaved(text: String) async throws {
+        let model = try await makeModel(board)
+        model.setChecklist([item(text)], for: key)
+        #expect(!model.hasUnsavedEdits)
+        await model.flush()
+        #expect(board.read(path) == original)
+
+        model.setChecklist([item("One"), item(text, done: true), item("Two")], for: key)
+        await model.flush()
+        #expect(board.read(path) == fileText(["[ ] One", "[ ] Two"]))
+    }
+
+    @Test("T11-03 A new empty item stays while an Agent changes the checklist, and its text is saved later")
+    func agentChangesTheChecklist() async throws {
+        let model = try await makeModel(board)
+        var draft = ChecklistDraft([item("One")])
+        await save(draft, in: model)
+        let newRow = draft.pressReturn(in: draft.rows[0].id)
+        let id = try #require(newRow)
+        model.setChecklist(draft.items, for: key)
+
+        board.write(path, fileText(["[x] One", "[ ] Agent"]))
+        await model.reload()
+        draft.update(from: try #require(model.tasks[key]).checklist)
+        #expect(draft.rows.map(\.text) == ["One", "Agent", ""])
+        #expect(draft.rows.last?.id == id)
+
+        draft.setText("Mine", of: id)
+        await save(draft, in: model)
+        #expect(board.read(path) == fileText(["[x] One", "[ ] Agent", "[ ] Mine"]))
+    }
+}
