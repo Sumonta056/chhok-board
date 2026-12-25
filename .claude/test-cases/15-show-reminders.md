@@ -31,3 +31,7 @@ Ticket: [15-show-reminders](../../docs/tickets/15-show-reminders.md)
 | T15-25 | manual | More than 64 Reminders, and the first ones show while the app stays open | The next ones enter the plan |
 | T15-26 | manual | Notifications go on in System Settings, and the person comes back | The sentence goes away, and the Reminders are planned |
 | T15-27 | manual | Click on a Reminder of a Task in another Project, and while a sheet is open | The correct Project and Task show, and no typed text is lost |
+| T15-28 | auto | macOS never asked, an Agent set the Due Date, and the person changes the date or the Reminder time | macOS asks one time |
+| T15-29 | auto | The person closes or removes a Task and quits at once | The plan is current before the app ends, so no old Reminder shows |
+| T15-30 | auto | Click on a Reminder of a Task with a broken file | The app opens with `The task of this reminder cannot be read` |
+| T15-31 | manual | Click on a Reminder while the app runs without a window | The window opens with the Task |
