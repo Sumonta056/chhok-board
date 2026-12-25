@@ -41,3 +41,10 @@ Ticket: [10-keep-history-and-solve-conflicts](../../docs/tickets/10-keep-history
 | T10-35 | auto | Conflict in `status`, then a remove of the Status on one side | The conflict shows the Status that the person selected. It ends when both sides are equal |
 | T10-36 | auto | Task with a conflict in `status` goes to the Trash, a rename of the Status, then Undo | The conflict shows the new name |
 | T10-37 | auto | Remove a Status that has no Task, but a conflict in `status` uses it | The Status is not empty, so the app asks for another Status |
+| T10-38 | auto | An Agent runs `git init` in a Project folder, with no commit there | The files of all Projects are in the commit, or the other Projects are in the commit and an error names this folder |
+| T10-39 | auto | A Project folder is a repository with a commit | The other Projects are in the commit, and an error names this folder |
+| T10-40 | auto | `record` for a Task in a Project folder that is a repository | The version is in the history, or an error. Never a silent loss |
+| T10-41 | auto | A global ignore file has a rule for `*.md` or for Attachments | All files of the board are in the commit |
+| T10-42 | auto | `.gitignore` in the Central Folder | `commitAll` follows it, and `record` still saves the version of the person |
+| T10-43 | auto | `record` with the same text as the last commit | No commit |
+| T10-44 | auto | The Central Folder is removed while the app runs | An error, and git does not make the folder |
