@@ -55,7 +55,8 @@ extension BoardModel {
     }
 
     public func setStatus(_ name: String, for key: TaskKey) {
-        guard let task = tasks[key], task.status != name, project(key.project)?.status(named: name) != nil else { return }
+        guard !trashing.contains(key), let task = tasks[key], task.status != name,
+              project(key.project)?.status(named: name) != nil else { return }
         let column = cards(in: name, of: key.project)
         var orders = BoardOrder.place(key.id, before: nil, in: column.filter { $0.id == key.id || $0.status == name })
         var order = orders.removeValue(forKey: key.id) ?? task.order
