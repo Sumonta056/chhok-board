@@ -285,4 +285,141 @@ import Testing
         let tasks = board(task("a", date, status: "Waiting"), task("b", date, status: "Done"), in: "work")
         #expect(try plan(tasks, projects: [work]).map(\.id) == ["work/a"])
     }
+
+    private func changes(
+        from pending: [String: Reminder?], to tasks: [TaskKey: BoardTask], projects: [BoardProject]? = nil,
+        now: String? = nil, limit: Int = 64, isBroken: (TaskKey) -> Bool = { _ in false }
+    ) throws -> (removed: [String], added: [Reminder]) {
+        let changes = ReminderPlan.changes(
+            from: pending, tasks: tasks, projects: projects ?? [home], now: try moment(now ?? self.now),
+            calendar: try calendar(), limit: limit, isBroken: isBroken
+        )
+        return (changes.removed.sorted(), changes.added)
+    }
+
+    private func pending(_ tasks: [TaskKey: BoardTask]) throws -> [String: Reminder?] {
+        let reminders = try plan(tasks)
+        try #require(reminders.count == tasks.count)
+        return Dictionary(uniqueKeysWithValues: reminders.map { ($0.id, $0) })
+    }
+
+    @Test("T15-33 With no pending request, each Reminder of the plan is new, the nearest first")
+    func firstPlanIsNew() throws {
+        let tasks = board(task("a", try due("2026-12-26")), task("b", try due("2026-12-25")))
+        let changes = try changes(from: [:], to: tasks)
+        #expect(changes.removed.isEmpty)
+        #expect(changes.added == (try plan(tasks)))
+        #expect(changes.added.map(\.id) == ["home/b", "home/a"])
+    }
+
+    @Test("T15-33 A plan that is the same changes no request")
+    func samePlanChangesNothing() throws {
+        let tasks = board(task("a", try due("2026-12-26")), task("b", try due("2026-12-25")))
+        let changes = try changes(from: try pending(tasks), to: tasks)
+        #expect(changes.removed.isEmpty)
+        #expect(changes.added.isEmpty)
+    }
+
+    @Test("T15-33 Only the requests of a closed Task, a removed Task and a Task without a date go away")
+    func oldRequestsGoAway() throws {
+        let date = try due("2026-12-25")
+        let old = board(task("closed", date), task("empty", date), task("open", date), task("removed", date))
+        let new = board(task("closed", date, status: "Done"), task("empty", nil), task("open", date))
+        let changes = try changes(from: try pending(old), to: new)
+        #expect(changes.removed == ["home/closed", "home/empty", "home/removed"])
+        #expect(changes.added.isEmpty)
+    }
+
+    @Test("T15-33 The requests of a removed Project go away")
+    func requestsOfARemovedProject() throws {
+        let changes = try changes(from: try pending(board(task(try due("2026-12-25")))), to: [:], projects: [])
+        #expect(changes.removed == ["home/t1"])
+        #expect(changes.added.isEmpty)
+    }
+
+    @Test("T15-33 A new date, a new time, a new title and a new Project name replace only the request of this Task",
+          arguments: ["date", "time", "title", "project"])
+    func changedRequestIsNew(change: String) throws {
+        let date = try due("2026-12-25")
+        let other = BoardProject(id: "work", name: "Work")
+        let old = board(task(date)).merging(board(task(date), in: "work")) { first, _ in first }
+        let requests = Dictionary(uniqueKeysWithValues: try plan(old, projects: [home, other]).map { ($0.id, Reminder?.some($0)) })
+        var new = old, project = home
+        let key = TaskKey(project: "home", id: "t1")
+        switch change {
+        case "date": new[key]?.due = try due("2026-12-28")
+        case "time": new[key]?.due = try due("2026-12-25", "14:30")
+        case "title": new[key]?.title = "Buy bread"
+        default: project.name = "House"
+        }
+        let changes = try changes(from: requests, to: new, projects: [project, other])
+        #expect(changes.added == (try plan(new, projects: [project, other]).filter { $0.id == "home/t1" }))
+        #expect(changes.added.count == 1)
+        #expect(changes.removed.allSatisfy { $0 == "home/t1" })
+    }
+
+    @Test("T15-33 A request with an unknown ID or without a readable date goes away, and a Task of the plan gets a new one")
+    func unreadableRequests() throws {
+        let tasks = board(task(try due("2026-12-25")))
+        let changes = try changes(from: ["old-id": nil, "home/gone": nil, "home/t1": nil], to: tasks)
+        #expect(changes.removed.filter { $0 != "home/t1" } == ["home/gone", "old-id"])
+        #expect(changes.added == (try plan(tasks)))
+    }
+
+    @Test("T15-33 A request whose time passed stays while its Task still has this time", arguments: [
+        "2026-12-25T03:00:00Z", "2026-12-25T03:00:30Z", "2026-12-25T03:01:01Z", "2026-12-25T12:00:00Z", "2026-12-28T03:00:00Z",
+    ])
+    func passedRequestStays(now: String) throws {
+        let tasks = board(task(try due("2026-12-25")))
+        let changes = try changes(from: try pending(tasks), to: tasks, now: now)
+        #expect(changes.removed.isEmpty)
+        #expect(changes.added.isEmpty)
+    }
+
+    @Test("T15-33 A request whose time passed goes away when its Task is closed or removed, or has a new date", arguments: [
+        "closed", "removed", "no date", "later", "earlier",
+    ], ["2026-12-25T03:00:30Z", "2026-12-25T12:00:00Z"])
+    func passedRequestGoesAway(change: String, now: String) throws {
+        let old = board(task(try due("2026-12-25")))
+        let new = switch change {
+        case "closed": board(task(try due("2026-12-25"), status: "Done"))
+        case "removed": [TaskKey: BoardTask]()
+        case "no date": board(task(nil))
+        case "later": board(task(try due("2026-12-28")))
+        default: board(task(try due("2026-12-24")))
+        }
+        let changes = try changes(from: try pending(old), to: new, now: now)
+        if change == "later" {
+            #expect(changes.added.map(\.date) == [try moment("2026-12-28T03:00:00Z")])
+        } else {
+            #expect(changes.removed == ["home/t1"])
+            #expect(changes.added.isEmpty)
+        }
+    }
+
+    @Test("T15-33 A Task whose time passed without a request gets no late request")
+    func noLateRequest() throws {
+        let changes = try changes(from: [:], to: board(task(try due("2026-12-21"))))
+        #expect(changes.removed.isEmpty)
+        #expect(changes.added.isEmpty)
+    }
+
+    @Test("T15-33 A nearer Reminder at the limit takes the place of the last pending request")
+    func nearerReminderAtTheLimit() throws {
+        let old = board(task("a", try due("2026-12-26")), task("b", try due("2026-12-27")))
+        let new = old.merging(board(task("near", try due("2026-12-25")))) { first, _ in first }
+        let changes = try changes(from: try pending(old), to: new, limit: 2)
+        #expect(changes.removed == ["home/b"])
+        #expect(changes.added.map(\.id) == ["home/near"])
+    }
+
+    @Test("T15-36 The request of a broken Task stays, and the request of a removed Task goes away")
+    func brokenTaskKeepsItsRequest() throws {
+        let date = try due("2026-12-25")
+        let old = board(task("broken", date), task("good", date), task("removed", date))
+        let new = board(task("good", try due("2026-12-26")))
+        let changes = try changes(from: try pending(old), to: new, isBroken: { $0.id == "broken" })
+        #expect(changes.removed.filter { $0 != "home/good" } == ["home/removed"])
+        #expect(changes.added == (try plan(new)))
+    }
 }
