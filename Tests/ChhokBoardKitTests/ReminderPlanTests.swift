@@ -242,4 +242,47 @@ import Testing
         let ids = try plan(tasks, projects: [home, BoardProject(id: "work", name: "Work")]).map(\.id)
         #expect(ids.sorted() == ["home/t1", "work/t1"])
     }
+
+    @Test("T15-18 Tasks with the same Reminder time have the order of their IDs, also at the limit of 64")
+    func sameTimeIsInOrderOfTheID() throws {
+        let date = try due("2026-12-25")
+        let ids = (10..<80).map { "t\($0)" }
+        for _ in 0..<20 {
+            var tasks: [TaskKey: BoardTask] = [:]
+            for id in ids.shuffled() { tasks[TaskKey(project: "home", id: id)] = task(id, date) }
+            #expect(try plan(tasks).map(\.key.id) == Array(ids.prefix(64)))
+        }
+    }
+
+    @Test("T15-18 A nearer Reminder comes before a smaller ID")
+    func timeComesBeforeTheID() throws {
+        let tasks = board(
+            task("a", try due("2026-12-26")), task("c", try due("2026-12-25")), task("b", try due("2026-12-25"))
+        )
+        #expect(try plan(tasks).map(\.key.id) == ["b", "c", "a"])
+    }
+
+    @Test("T15-19 A Reminder time that is exactly now gives no Reminder")
+    func exactlyNowIsPast() throws {
+        #expect(try plan(board(task(try due("2026-12-22", "10:00")))).isEmpty)
+    }
+
+    @Test("T15-20 A Task of a Project that is not on the board gives no Reminder, and the other Tasks keep theirs")
+    func skipsUnknownProject() throws {
+        let date = try due("2026-12-25")
+        let tasks = board(task(date)).merging(board(task(date), in: "broken")) { first, _ in first }
+        #expect(try plan(tasks).map(\.id) == ["home/t1"])
+        #expect(try plan(tasks, projects: []).isEmpty)
+    }
+
+    @Test("T15-21 A Task with an unknown Status is open, also when the first Status of the Project is closed")
+    func unknownStatusWithClosedFirstStatus() throws {
+        let work = BoardProject(id: "work", name: "Work", statuses: [
+            BoardStatus(name: "Done", color: .green, closed: true),
+            BoardStatus(name: "To Do", color: .blue, closed: false),
+        ])
+        let date = try due("2026-12-25")
+        let tasks = board(task("a", date, status: "Waiting"), task("b", date, status: "Done"), in: "work")
+        #expect(try plan(tasks, projects: [work]).map(\.id) == ["work/a"])
+    }
 }

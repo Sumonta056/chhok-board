@@ -51,6 +51,15 @@ extension Panel {
             }
     }
 
+    func shownTexts() -> Set<String> {
+        app.setAccessibility(true)
+        defer { app.setAccessibility(false) }
+        guard let content = window.contentView else { return [] }
+        return Set(Self.elements(in: content).flatMap { element in
+            ["Label", "Title", "Value"].compactMap { Self.text(element, $0) }
+        })
+    }
+
     func pressButton(_ label: String) throws {
         typealias Press = @convention(c) (NSObject, Selector) -> Bool
         app.setAccessibility(true)
