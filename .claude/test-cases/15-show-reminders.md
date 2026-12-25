@@ -45,3 +45,7 @@ Ticket: [15-show-reminders](../../docs/tickets/15-show-reminders.md)
 | T15-39 | auto | Two clicks on Reminders of different Projects while a new Task has typed text | The text stays |
 | T15-40 | manual | Close a Task or move it to the Trash, and quit at once | No old Reminder shows |
 | T15-41 | manual | The Mac sleeps at the time of the Reminder, with the app open | The notification shows after the wake |
+| T15-42 | auto | The title changes after the time of a pending Reminder passed | The pending request stays, because its Task still has this time |
+| T15-43 | auto | The person changes a Due Date or closes a Task while the quit waits for the notification service | The last plan has this change |
+| T15-44 | auto | Pending Reminders of broken Tasks together with 64 planned Reminders | At most 64 requests, the nearest first |
+| T15-45 | auto | A click on a Reminder opens a different Project, a second click comes back at once, and then the person leaves the page | The new Task closes as usual |
