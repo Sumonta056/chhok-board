@@ -15,15 +15,20 @@ public actor BoardDisk {
     public let root: URL
 
     private let newID: @Sendable (Set<String>) -> String
+    let moveToTrash: @Sendable (URL) throws -> URL
     private var hasLoaded = false
 
     public init(root: URL) {
         self.init(root: root, newID: BoardTask.newID(avoiding:))
     }
 
-    init(root: URL, newID: @escaping @Sendable (Set<String>) -> String) {
+    init(
+        root: URL, newID: @escaping @Sendable (Set<String>) -> String = BoardTask.newID(avoiding:),
+        moveToTrash: @escaping @Sendable (URL) throws -> URL = BoardDisk.moveToSystemTrash
+    ) {
         self.root = root
         self.newID = newID
+        self.moveToTrash = moveToTrash
     }
 
     public func load() throws -> BoardSnapshot {
@@ -115,7 +120,7 @@ public actor BoardDisk {
         return SaveOutcome(task: merged, conflict: conflict)
     }
 
-    private func projectFolder(_ project: String) throws -> URL {
+    func projectFolder(_ project: String) throws -> URL {
         guard let folder = try DiskItem.list(root, where: { $0 == project }).first(where: { $0.type == .directory })
         else { throw DiskError.unknownProject(project) }
         return folder.url
@@ -214,7 +219,7 @@ public actor BoardDisk {
     }
 }
 
-private struct DiskItem {
+struct DiskItem {
     let name: String
     let url: URL
     let type: URLFileResourceType?

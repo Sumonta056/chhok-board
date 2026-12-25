@@ -131,6 +131,8 @@ scene() {
     problem-list-collapsed) problems problem-list-collapsed false 3 ;;
     unknown-status) unknown unknown-status ;;
     all|filter|no-result|task|all-broken|folder-gone|folder-gone-edit|drag|drag-end|drag-search) view "$1" ;;
+    trash|trash-failed) view "$1" ;;
+    trash-narrow) view trash-narrow 632 ;;
     drag-empty)
       cp -R Tests/Fixtures/board "$work/drag-empty"
       sed -i '' 's/^status: In Progress$/status: Done/' "$work"/drag-empty/chhok-board/*.md
@@ -150,5 +152,5 @@ scene() {
   esac
 }
 
-[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed problem problem-collapsed problems problems-collapsed problem-list problem-list-collapsed unknown-status all-broken folder-gone folder-gone-edit all filter no-result narrow narrow-tag task task-narrow task-long drag drag-end drag-empty drag-search
+[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed problem problem-collapsed problems problems-collapsed problem-list problem-list-collapsed unknown-status all-broken folder-gone folder-gone-edit all filter no-result narrow narrow-tag task task-narrow task-long drag drag-end drag-empty drag-search trash trash-failed trash-narrow
 for name in "$@"; do scene "$name"; done

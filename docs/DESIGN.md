@@ -56,7 +56,7 @@ Avenir Next for the interface and SF Mono for code. Bangla text uses Kohinoor Ba
 - **Status sign:** an empty circle for the first open Status, a half circle for other open Statuses, and a circle with a check for a closed Status.
 - **Drag:** a 3-point line in the Status color shows the landing place, and the column color gets stronger.
 - **Description:** Preview is the start mode when there is text, and Write when there is none.
-- **Notice:** at the bottom for 6 seconds, with Undo when an undo is possible.
+- **Notice:** at the bottom for 6 seconds, with Undo when an undo is possible. While VoiceOver is on, a notice with Undo stays and has a Close button.
 - **Motion:** 140 ms for hover and press. No motion with Reduce Motion.
 - **Focus:** a 2-point `accentInk` ring with 2 points of space.
 

@@ -51,6 +51,8 @@ struct LiveTextField: NSViewRepresentable {
         view.newest = newest
         view.send = send
         view.focusChanged = { isFocused = $0 }
+        let isEnabled = context.environment.isEnabled
+        if view.isEditable != isEnabled { view.isEditable = isEnabled }
         view.showNewest()
     }
 

@@ -20,9 +20,13 @@ extension BoardModel {
         }
     }
 
-    func closeRemovedTask() {
+    func closeRemovedTask(titled title: String?) {
+        guard let key = openTask, !trashing.contains(key) else { return }
         openTask = nil
-        notice = Notice(id: UUID(), text: "The file of this task was removed", undo: nil)
+        notice = Notice(
+            text: "The file of this task was removed", task: key,
+            textAfterWait: title.map { "The file of “\($0)” was removed" }
+        )
     }
 
     func keepOpenWork(in snapshot: inout BoardSnapshot) {
@@ -42,6 +46,13 @@ extension BoardModel {
             .filter { shown[$0.key] == nil && isBroken($0.key) }
     }
 
+    func dropMovesOfRemovedFiles(in snapshot: BoardSnapshot) {
+        for (key, draft) in drafts where snapshot.tasks[key] == nil && draft.changesOnlyOrder && !isBroken(key) {
+            drafts[key] = nil
+            saveErrors[key] = nil
+        }
+    }
+
     private func keep(_ key: TaskKey, in snapshot: inout BoardSnapshot) {
         snapshot.tasks[key] = tasks[key]
         snapshot.attachments[key] = attachments[key]
@@ -51,8 +62,9 @@ extension BoardModel {
         while needsReload {
             needsReload = false
             if watch != nil, loadError != nil || isRootMoved { await watchFolder() }
+            let last = tasks
             if await load() {
-                leaveRemovedFiles()
+                leaveRemovedFiles(after: last)
                 if watch != nil, isRootMoved { needsReload = true }
             }
         }
@@ -63,10 +75,11 @@ extension BoardModel {
         FolderWatcher.realPath(of: disk.root) != watchedPath
     }
 
-    private func leaveRemovedFiles() {
-        if let openTask, isRemoved(openTask) { closeRemovedTask() }
+    private func leaveRemovedFiles(after last: [TaskKey: BoardTask]) {
+        let title = openTask.flatMap { last[$0]?.title }
+        if let openTask, isRemoved(openTask) { closeRemovedTask(titled: title) }
         guard case .project(let id) = page, isRemoved(id) else { return }
-        if openTask?.project == id { closeRemovedTask() }
+        if openTask?.project == id { closeRemovedTask(titled: title) }
         page = firstPage
     }
 
@@ -78,11 +91,11 @@ extension BoardModel {
         self.project(project) == nil && !isBroken(project)
     }
 
-    private func isBroken(_ key: TaskKey) -> Bool {
+    func isBroken(_ key: TaskKey) -> Bool {
         hasProblem(at: "\(key.project)/\(key.id).md") || isBroken(key.project)
     }
 
-    private func isBroken(_ project: String) -> Bool {
+    func isBroken(_ project: String) -> Bool {
         hasProblem(at: project) || hasProblem(at: "\(project)/project.md")
     }
 
