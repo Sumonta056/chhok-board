@@ -48,3 +48,4 @@ Ticket: [10-keep-history-and-solve-conflicts](../../docs/tickets/10-keep-history
 | T10-42 | auto | `.gitignore` in the Central Folder | `commitAll` follows it, and `record` still saves the version of the person |
 | T10-43 | auto | `record` with the same text as the last commit | No commit |
 | T10-44 | auto | The Central Folder is removed while the app runs | An error, and git does not make the folder |
+| T10-45 | auto | A folder inside Attachments is a repository | All other files are in the commit, and an error names this folder |
