@@ -27,12 +27,25 @@ private let brokenTexts = [
     "\(end)",
 ]
 
+private let inlineMarkers = [
+    "Write `\(start)` first and `\(end)` last.\n",
+    "The note begins with \(start)\nMiddle\nThe note ends with \(end)\n",
+    "\(start) opens the note.\nMiddle\n\(end) closes the note.\n",
+    "\(start)\nMiddle\nThe note ends with \(end)\n",
+    "The note begins with \(start)\nMiddle\n\(end)\n",
+    "\(start)\(end)",
+]
+
 private func count(_ part: String, in text: String) -> Int {
     text.components(separatedBy: part).count - 1
 }
 
 private func lines(_ text: String) -> [String] {
     text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
+}
+
+private func filledLines(_ text: String) -> [String] {
+    lines(text).filter { !$0.isEmpty }
 }
 
 private func hasSameBytes(_ first: String, _ second: String) -> Bool {
@@ -126,6 +139,96 @@ private func startsWithBytes(_ text: String, _ start: String) -> Bool {
             #expect(startsWithBytes(second, own))
             #expect(!second.contains("One old note") && count("Two new note", in: second) == 1)
             #expect(hasSameBytes(NoteBlock.removing(from: second), own))
+        }
+
+        @Test("T14-21 Removal keeps the text before and after the note on separate lines", arguments: [
+            "One line", "First\nLast", "# My rules\r\n\r\nKeep this.", "  Spaces at the end  ", "One line\n", "",
+        ])
+        func removalKeepsSeparateLines(own: String) {
+            let first = NoteBlock.adding("One", to: own) + "After\nEnd"
+            let second = NoteBlock.adding("Two", to: first)
+
+            for text in [first, second] {
+                let rest = NoteBlock.removing(from: text)
+                #expect(startsWithBytes(rest, own))
+                #expect(filledLines(rest) == filledLines(own) + ["After", "End"])
+                #expect(rest.hasSuffix("After\nEnd"))
+            }
+        }
+
+        @Test("T14-22 A marker inside a sentence is not a marker", arguments: inlineMarkers)
+        func aMarkerInsideASentenceIsNoMarker(own: String) {
+            #expect(!NoteBlock.isPresent(in: own))
+            #expect(hasSameBytes(NoteBlock.removing(from: own), own))
+
+            let first = NoteBlock.adding("One old note", to: own)
+            let second = NoteBlock.adding("Two new note", to: first)
+
+            #expect(startsWithBytes(first, own) && startsWithBytes(second, own))
+            #expect(NoteBlock.isPresent(in: second))
+            #expect(!second.contains("One old note") && count("Two new note", in: second) == 1)
+            #expect(hasSameBytes(NoteBlock.removing(from: second), own))
+        }
+
+        @Test("T14-22 A marker inside a sentence after the note stays", arguments: inlineMarkers)
+        func aMarkerInsideASentenceAfterTheNoteStays(after: String) {
+            let first = NoteBlock.adding("One old note", to: "Before\n") + after
+            let second = NoteBlock.adding("Two new note", to: first)
+
+            #expect(!second.contains("One old note") && count("Two new note", in: second) == 1)
+            #expect(second.hasSuffix(after))
+            #expect(hasSameBytes(NoteBlock.removing(from: second), "Before\n" + after))
+        }
+
+        @Test("T14-23 Two complete notes become one note or none", arguments: [
+            ["Before", "Between", "After"], ["Before", "", "After"], ["", "Between", ""], ["", "", ""],
+        ])
+        func twoCompleteNotesBecomeOneOrNone(parts: [String]) {
+            let own = parts.map { $0.isEmpty ? "" : $0 + "\n" }
+            let text = own[0] + "\(start)\nOld one\n\(end)\n" + own[1] + "\(start)\nOld two\n\(end)\n" + own[2]
+            let added = NoteBlock.adding("New note", to: text)
+            let removed = NoteBlock.removing(from: text)
+
+            #expect(NoteBlock.isPresent(in: text) && NoteBlock.isPresent(in: added))
+            #expect(count(start, in: added) == 1 && count(end, in: added) == 1)
+            #expect(count("New note", in: added) == 1 && !added.contains("Old"))
+            #expect(filledLines(added).filter(parts.contains) == parts.filter { !$0.isEmpty })
+            #expect(!NoteBlock.isPresent(in: removed))
+            #expect(filledLines(removed) == parts.filter { !$0.isEmpty })
+        }
+
+        @Test("T14-24 Blanks and CRLF after a marker do not hide the note", arguments: [
+            "\r\n", "  \n", "\t\n", " \t\r\n",
+        ], ["", "After\n"])
+        func blanksAfterAMarkerDoNotHideTheNote(lineEnd: String, after: String) {
+            let text = "Before\n\(start)\(lineEnd)Old\(lineEnd)\(end)\(lineEnd)\(after)"
+            let added = NoteBlock.adding("New note", to: text)
+            let rest = ["Before"] + filledLines(after)
+
+            #expect(NoteBlock.isPresent(in: text))
+            #expect(count(start, in: added) == 1 && count(end, in: added) == 1)
+            #expect(!added.contains("Old") && count("New note", in: added) == 1)
+            #expect(filledLines(NoteBlock.removing(from: text)) == rest)
+            #expect(filledLines(NoteBlock.removing(from: added)) == rest)
+        }
+
+        @Test("T14-24 The last marker can end with blanks and no line break", arguments: ["", "  ", "\t"])
+        func theLastMarkerCanEndTheFile(blanks: String) {
+            let text = "Before\n\(start)\nOld\n\(end)\(blanks)"
+
+            #expect(NoteBlock.isPresent(in: text))
+            #expect(filledLines(NoteBlock.removing(from: text)) == ["Before"])
+        }
+
+        @Test("T14-24 A file that an editor changed to CRLF gives its text back", arguments: [
+            "", "One line", "One line\n", "# My rules\n\nKeep this.\n",
+        ])
+        func aFileWithNewLineEndsGivesItsTextBack(own: String) {
+            func withCRLF(_ text: String) -> String { text.replacingOccurrences(of: "\n", with: "\r\n") }
+            let text = withCRLF(NoteBlock.adding("One", to: own))
+
+            #expect(NoteBlock.isPresent(in: text))
+            #expect(hasSameBytes(NoteBlock.removing(from: text), withCRLF(own)))
         }
     }
 
@@ -241,7 +344,7 @@ private func startsWithBytes(_ text: String, _ start: String) -> Bool {
             }
         }
 
-        @Test("The global note names the folder of the board and its guide", arguments: ["/tmp/board", "/tmp/My Board"])
+        @Test("T14-20 The global note names the folder of the board and its guide", arguments: ["/tmp/board", "/tmp/My Board"])
         func theGlobalNoteNamesTheGuide(root: String) {
             let note = AgentGuide.globalNote(root: root)
 
@@ -250,7 +353,7 @@ private func startsWithBytes(_ text: String, _ start: String) -> Bool {
             #expect(note.contains("repository"))
         }
 
-        @Test("The repository note names the folder of its Project", arguments: ["/tmp/board", "/tmp/My Board"])
+        @Test("T14-20 The repository note names the folder of its Project", arguments: ["/tmp/board", "/tmp/My Board"])
         func theRepositoryNoteNamesTheProject(root: String) {
             let note = AgentGuide.repositoryNote(root: root, project: project)
 
