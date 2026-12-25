@@ -254,26 +254,48 @@ private func startsWithBytes(_ text: String, _ start: String) -> Bool {
             }
         }
 
-        @Test("T14-27 Removal takes only the inner note away", arguments: ["", "\(start)\nOld two\n\(end)\n"])
-        func removalTakesOnlyTheInnerNote(next: String) {
+        @Test("T14-27 Removal takes the inner note and the markers around it away", arguments: ["", "\(start)\nOld two\n\(end)\n"])
+        func removalTakesTheMarkersAroundTheNote(next: String) {
             let text = "Before\n\(start)\nM\n\(start)\nOld one\n\(end)\nL\n\(end)\n\(next)After\n"
+            let rest = NoteBlock.removing(from: text)
 
             #expect(NoteBlock.isPresent(in: text))
-            #expect(filledLines(NoteBlock.removing(from: text)) == ["Before", start, "M", "L", end, "After"])
+            #expect(filledLines(rest) == ["Before", "M", "L", "After"])
+            #expect(!NoteBlock.isPresent(in: rest))
+            #expect(hasSameBytes(NoteBlock.removing(from: rest), rest))
         }
 
-        @Test("T14-27 A new note replaces only the inner note", arguments: ["", "\(start)\nOld two\n\(end)\n"])
-        func aNewNoteReplacesOnlyTheInnerNote(next: String) {
+        @Test("T14-27 All markers around the inner note go away, and all text of the person stays")
+        func allMarkersAroundTheNoteGoAway() {
+            let text = "\(start)\nA\n\(start)\nB\n\(start)\nOld\n\(end)\nC\n\(end)\nD\n\(end)\n"
+            let rest = NoteBlock.removing(from: text)
+
+            #expect(filledLines(rest) == ["A", "B", "C", "D"])
+            #expect(hasSameBytes(NoteBlock.removing(from: rest), rest))
+        }
+
+        @Test("T14-07 T14-27 One marker without a partner stays when the note goes away", arguments: [
+            ("\(start)\nM\n", "L\n"), ("M\n", "L\n\(end)\n"), ("\(end)\nM\n", "L\n\(start)\n"),
+        ])
+        func aMarkerWithoutAPartnerStays(before: String, after: String) {
+            let rest = NoteBlock.removing(from: "\(before)\(start)\nOld\n\(end)\n\(after)")
+
+            #expect(filledLines(rest) == filledLines(before + after))
+            #expect(!NoteBlock.isPresent(in: rest))
+            #expect(hasSameBytes(NoteBlock.removing(from: rest), rest))
+        }
+
+        @Test("T14-27 A new note in nested markers keeps the text of the person", arguments: ["", "\(start)\nOld two\n\(end)\n"])
+        func aNewNoteInNestedMarkersKeepsTheText(next: String) {
             let text = "Before\n\(start)\nM\n\(start)\nOld one\n\(end)\nL\n\(end)\n\(next)After\n"
             let first = NoteBlock.adding("New note", to: text)
             let second = NoteBlock.adding("Last note", to: first)
 
             for (text, note) in [(first, "New note"), (second, "Last note")] {
-                let own = filledLines(text).filter { ![note, start, end].contains($0) }
+                #expect(NoteBlock.isPresent(in: text))
                 #expect(count(note, in: text) == 1)
-                #expect(own == ["Before", "M", "L", "After"])
-                #expect(count(start, in: text) == 2 && count(end, in: text) == 2)
-                #expect(filledLines(NoteBlock.removing(from: text)) == ["Before", start, "M", "L", end, "After"])
+                #expect(filledLines(text).filter { ![note, start, end].contains($0) } == ["Before", "M", "L", "After"])
+                #expect(filledLines(NoteBlock.removing(from: text)) == ["Before", "M", "L", "After"])
             }
         }
     }

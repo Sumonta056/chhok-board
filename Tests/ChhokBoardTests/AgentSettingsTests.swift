@@ -56,7 +56,7 @@ extension ViewTests {
             }
         }
 
-        @Test("The Agents tab changes a file only after the click, and it shows the state")
+        @Test("T14-29 The Agents tab changes a file only after the click, and it shows the state")
         func changesAFileOnlyAfterTheClick() async throws {
             let home = try makeHome()
             defer { try? FileManager.default.removeItem(at: home) }
@@ -104,7 +104,7 @@ extension ViewTests {
             #expect(try String(decoding: content(of: [file])[0].content, as: UTF8.self) == own)
         }
 
-        @Test("The note buttons of the Agents tab are off in a test")
+        @Test("T14-30 The note buttons of the Agents tab are off in a test")
         func buttonsAreOffInATest() async throws {
             let home = try makeHome()
             defer { try? FileManager.default.removeItem(at: home) }
@@ -117,7 +117,7 @@ extension ViewTests {
             #expect(buttons("Add note", in: panel).allSatisfy { !Panel.ask($0, "isAccessibilityEnabled") })
         }
 
-        @Test("The Project settings show the repository note, tell that the team sees it, and have no active button in a test")
+        @Test("T14-30 The Project settings show the repository note, tell that the team sees it, and have no active button in a test")
         func projectSettings() async throws {
             let repository = try makeHome(nil)
             defer { try? FileManager.default.removeItem(at: repository) }
@@ -137,6 +137,64 @@ extension ViewTests {
             #expect(shows("Your team can see this change in git", in: panel))
             #expect(try content(of: [file]) == before)
             #expect(try FileManager.default.contentsOfDirectory(atPath: repository.path) == ["CLAUDE.md"])
+        }
+
+        private func showSettings(_ repository: URL, in panel: Panel) async throws {
+            try panel.write(file: "---\nname: Home\nrepository: \(repository.path)\n---\n", to: "project.md")
+            await panel.model.reload()
+            await show(ProjectSettingsSheet(id: key.project, isLocked: false), in: panel)
+            try #require(await panel.waits { buttons("Add note", in: panel).count == 1 })
+        }
+
+        @Test("T14-29 The Project settings change the file of the repository only after the click")
+        func projectSettingsAfterTheClick() async throws {
+            let repository = try makeHome(nil)
+            defer { try? FileManager.default.removeItem(at: repository) }
+            let file = repository.appending(path: "CLAUDE.md")
+            try write(own, to: file)
+            let before = try content(of: [file])
+            let panel = try await Panel()
+            defer { close(panel) }
+
+            try await showSettings(repository, in: panel)
+            #expect(await panel.waits { buttons("Add note", in: panel).allSatisfy { Panel.ask($0, "isAccessibilityEnabled") } })
+            #expect(try content(of: [file]) == before, "The app changes a file before the click")
+            #expect(Panel.ask(try #require(buttons("Add note", in: panel).first), "accessibilityPerformPress"))
+            #expect(await panel.waits { buttons("Remove note", in: panel).count == 1 })
+
+            let project = try #require(panel.model.projects.first)
+            let note = AgentGuide.repositoryNote(root: AppPaths.root.path, project: project)
+            #expect(try String(decoding: content(of: [file])[0].content, as: UTF8.self) == NoteBlock.adding(note, to: own))
+            #expect(try FileManager.default.contentsOfDirectory(atPath: repository.path) == ["CLAUDE.md"])
+        }
+
+        @Test("T14-33 The button is off when the folder of the repository does not exist")
+        func missingRepository() async throws {
+            let repository = FileManager.default.temporaryDirectory.appending(path: "ChhokBoardTests-gone-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: repository) }
+            let panel = try await Panel()
+            defer { close(panel) }
+
+            try await showSettings(repository, in: panel)
+            #expect(await panel.waits { buttons("Add note", in: panel).allSatisfy { !Panel.ask($0, "isAccessibilityEnabled") } })
+            _ = buttons("Add note", in: panel).map { Panel.ask($0, "accessibilityPerformPress") }
+            await panel.settle()
+            #expect(!FileManager.default.fileExists(atPath: repository.path), "The app makes the folder")
+        }
+
+        @Test("T14-33 A click does not make the folder of a repository that goes away while the settings show")
+        func repositoryGoesAway() async throws {
+            let repository = try makeHome(nil)
+            defer { try? FileManager.default.removeItem(at: repository) }
+            let panel = try await Panel()
+            defer { close(panel) }
+
+            try await showSettings(repository, in: panel)
+            try #require(await panel.waits { buttons("Add note", in: panel).allSatisfy { Panel.ask($0, "isAccessibilityEnabled") } })
+            try FileManager.default.removeItem(at: repository)
+            _ = buttons("Add note", in: panel).map { Panel.ask($0, "accessibilityPerformPress") }
+            await panel.settle()
+            #expect(!FileManager.default.fileExists(atPath: repository.path), "The app makes the folder")
         }
 
         @Test("T14-15 A test never uses the real home folder, and the start of the app changes no global file")

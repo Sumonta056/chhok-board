@@ -161,7 +161,7 @@ private func isReadable(_ error: (any Error)?) -> Bool {
         #expect(!installer.globalFiles.contains(where: installer.isInstalled))
     }
 
-    @Test("A file that is not UTF-8 gives a readable error and stays")
+    @Test("T14-31 A file that is not UTF-8 gives a readable error and stays")
     func fileThatIsNotUTF8() {
         home.write(claude, Data([0x23, 0x20, 0xE9, 0x0A]))
         let before = home.items()
@@ -239,6 +239,75 @@ private func isReadable(_ error: (any Error)?) -> Bool {
 
         #expect(model.loadError != nil)
         #expect(home.items() == before)
+    }
+
+    private func shownReasons(_ model: BoardModel) -> [String] {
+        [model.notice?.text, model.actionError].compactMap(\.self) + model.problems.map(\.message)
+    }
+
+    private func expectBoardWithReason() async -> BoardModel {
+        home.write("ChhokBoard/home/project.md", "---\nname: Home\n---\n")
+        home.write("ChhokBoard/home/a1.md", "---\ntitle: A\n---\n")
+        let model = BoardModel(disk: disk, saveDelay: .seconds(60), changes: silentWatch)
+        await model.start()
+        #expect(model.loadError == nil && model.isStarted)
+        #expect(model.projects.map(\.id) == ["home"] && model.tasks.count == 1)
+        let reasons = shownReasons(model)
+        #expect(!reasons.isEmpty, "The person does not see the reason")
+        #expect(reasons.allSatisfy { !$0.isEmpty && !$0.contains("ChhokBoardKit") && !$0.contains("Error error") })
+        return model
+    }
+
+    private func expectNoSecondMessage(_ model: BoardModel) async {
+        model.notice = nil
+        model.actionError = nil
+        let problems = model.problems
+        for _ in 0..<2 { await model.reload() }
+        #expect(model.notice == nil && model.actionError == nil, "The same message shows again")
+        #expect(model.problems == problems)
+        #expect(model.loadError == nil && model.tasks.count == 1)
+    }
+
+    @Test("T14-32 A read-only Central Folder does not stop the board, and the person sees the reason one time")
+    func readOnlyCentralFolder() async {
+        home.write("ChhokBoard/AGENTS.md", "Old guide\n")
+        home.write("ChhokBoard/home/project.md", "---\nname: Home\n---\n")
+        home.setPermissions(0o444, of: "ChhokBoard/AGENTS.md")
+        home.setPermissions(0o555, of: "ChhokBoard")
+        defer { home.setPermissions(0o755, of: "ChhokBoard") }
+
+        let model = await expectBoardWithReason()
+        await expectNoSecondMessage(model)
+
+        #expect(home.names(in: "ChhokBoard") == ["AGENTS.md", "home"])
+        #expect(home.read("ChhokBoard/AGENTS.md") == "Old guide\n")
+    }
+
+    @Test("T14-32 The app does not write a guide through a link", arguments: guideFiles, ["Text of a different file\n", nil])
+    func guideIsALink(name: String, target: String?) async {
+        home.makeFolder("outside")
+        if let target { home.write("outside/file.md", target) }
+        home.link("ChhokBoard/\(name)", to: "outside/file.md")
+        let before = home.items().filter { $0.key.hasPrefix("outside") || $0.key.hasSuffix(name) }
+
+        let model = await expectBoardWithReason()
+        await expectNoSecondMessage(model)
+        #expect(home.items().filter { $0.key.hasPrefix("outside") || $0.key.hasSuffix(name) } == before)
+
+        #expect(throws: Never.self) { try FileManager.default.removeItem(at: home.root.appending(path: "ChhokBoard/\(name)")) }
+        await model.reload()
+        #expect(hasCurrentGuide, "The app does not write the guide after the person removes the link")
+    }
+
+    @Test("T14-32 A folder with the name of a guide file stays, and the person sees the reason", arguments: guideFiles)
+    func guideIsAFolder(name: String) async {
+        home.write("ChhokBoard/\(name)/own.txt", "Mine")
+
+        let model = await expectBoardWithReason()
+        await expectNoSecondMessage(model)
+
+        #expect(home.names(in: "ChhokBoard/\(name)") == ["own.txt"])
+        #expect(home.read("ChhokBoard/\(name)/own.txt") == "Mine")
     }
 
     @Test("T14-15 The start of the app changes no file for Agent instructions", arguments: [
