@@ -153,6 +153,10 @@ public enum AttachmentOpening: Sendable {
 
 extension Attachment {
     public var opening: AttachmentOpening {
+        var file = url
+        file.removeAllCachedResourceValues()
+        if let facts = try? file.resourceValues(forKeys: [.isAliasFileKey, .isRegularFileKey]),
+           facts.isAliasFile == true || facts.isRegularFile == false { return .finder }
         let ending = url.pathExtension.lowercased()
         guard !Self.unsafeEndings.contains(ending), let type = UTType(filenameExtension: ending), !type.isDynamic,
               !Self.unsafeTypes.contains(where: type.conforms) else { return .finder }
@@ -162,7 +166,8 @@ extension Attachment {
 
     private static let unsafeEndings: Set = [
         "terminal", "workflow", "action", "mobileconfig", "shortcut", "prefpane", "saver", "webloc", "inetloc", "fileloc",
-        "configprofile", "provisionprofile", "wflow", "term", "jnlp",
+        "configprofile", "provisionprofile", "wflow", "term", "jnlp", "mobileprovision", "p12", "pfx", "cer", "crt",
+        "webbookmark", "safariextz", "crx", "internetconnect", "networkconnect",
     ]
 
     private static let unsafeTypes = [UTType.executable, .script, .application, .diskImage, .internetLocation]

@@ -72,6 +72,7 @@ private struct AttachmentTile: View {
     let remove: () -> Void
 
     @State private var image: CGImage?
+    @State private var opening = AttachmentOpening.finder
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xs) {
@@ -90,8 +91,14 @@ private struct AttachmentTile: View {
                 .help(file.name)
                 .accessibilityHidden(true)
         }
-        .task(id: file.url) { image = file.opening == .image ? await Thumbnails.image(at: file.url) : nil }
+        .task(id: file.url) {
+            opening = await Self.opening(of: file)
+            image = opening == .image ? await Thumbnails.image(at: file.url) : nil
+        }
     }
+
+    @concurrent
+    private static func opening(of file: Attachment) async -> AttachmentOpening { file.opening }
 
     private var picture: some View {
         Color.field
@@ -128,7 +135,7 @@ private struct AttachmentTile: View {
     }
 
     private var help: String {
-        switch file.opening {
+        switch opening {
         case .image: "Show the image large"
         case .app: "Open in its default app"
         case .finder: "Show in Finder"
@@ -136,27 +143,41 @@ private struct AttachmentTile: View {
     }
 }
 
-private struct FileDrop: DropDelegate {
+struct FileDrop: DropDelegate {
     let key: TaskKey
     let model: BoardModel
     @Binding var isTarget: Bool
+
+    func enter() -> NSDragOperation {
+        guard !model.isMovingToTrash(key) else { return [] }
+        if !isTarget { isTarget = true }
+        return .copy
+    }
+
+    func leave() { isTarget = false }
+
+    func take(from pasteboard: NSPasteboard) -> Bool {
+        isTarget = false
+        guard !model.isMovingToTrash(key), let content = PastedContent(pasteboard), case .files = content else { return false }
+        Task { _ = await model.paste(content, to: key) }
+        return true
+    }
 
     func validateDrop(info: DropInfo) -> Bool {
         info.hasItemsConforming(to: [.fileURL]) && !model.isMovingToTrash(key)
     }
 
-    func dropEntered(info: DropInfo) { isTarget = true }
+    func dropEntered(info: DropInfo) { _ = enter() }
 
     func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .copy) }
 
-    func dropExited(info: DropInfo) { isTarget = false }
+    func dropExited(info: DropInfo) { leave() }
 
-    func performDrop(info: DropInfo) -> Bool {
-        isTarget = false
-        guard let content = PastedContent(NSPasteboard(name: .drag)), case .files = content else { return false }
-        Task { _ = await model.paste(content, to: key) }
-        return true
-    }
+    func performDrop(info: DropInfo) -> Bool { take(from: NSPasteboard(name: .drag)) }
+}
+
+extension EnvironmentValues {
+    @Entry var fileDrop: FileDrop?
 }
 
 private struct TakesFiles: ViewModifier {
@@ -166,11 +187,13 @@ private struct TakesFiles: ViewModifier {
     @State private var isTarget = false
 
     func body(content: Content) -> some View {
+        let drop = FileDrop(key: key, model: model, isTarget: $isTarget)
         content
+            .environment(\.fileDrop, drop)
             .overlay {
                 if isTarget { Rectangle().strokeBorder(Color.accentInk, lineWidth: 2).allowsHitTesting(false) }
             }
-            .onDrop(of: [.fileURL], delegate: FileDrop(key: key, model: model, isTarget: $isTarget))
+            .onDrop(of: [.fileURL], delegate: drop)
     }
 }
 

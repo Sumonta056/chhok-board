@@ -45,6 +45,8 @@ struct LiveTextField: NSViewRepresentable {
     let send: (_ text: String, _ first: String) -> Void
     var isMuted = false
     var wantsFocus = false
+    var focusTaken: () -> Void = {}
+    var item: UUID?
     var handles: (Selector) -> Bool = { _ in false }
 
     func makeNSView(context: Context) -> LiveTextView {
@@ -59,6 +61,10 @@ struct LiveTextField: NSViewRepresentable {
         if view.isEditable != isEnabled { view.isEditable = isEnabled }
         view.handles = handles
         view.isMuted = isMuted
+        view.item = item
+        view.fileDrop = context.environment.fileDrop
+        if view.accessibilityLabel() != name { view.setAccessibilityLabel(name) }
+        view.focusTaken = focusTaken
         view.wantsFocus = wantsFocus
         view.showNewest()
     }
