@@ -31,7 +31,8 @@ public final class BoardModel {
     public var openTask: TaskKey?
     public var quickAdd: QuickAdd?
     public var filter = BoardFilter()
-    public var notice: Notice?
+    var shownNotice: Notice?
+    var waitingNotice: Notice?
 
     public internal(set) var conflicts: [TaskKey: TaskConflict] = [:]
 

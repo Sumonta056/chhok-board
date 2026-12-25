@@ -1,4 +1,18 @@
 extension BoardModel {
+    public var notice: Notice? {
+        get { shownNotice }
+        set {
+            if let newValue, newValue.undo == nil, shownNotice?.undo != nil {
+                waitingNotice = newValue
+            } else if let newValue {
+                shownNotice = newValue
+            } else {
+                shownNotice = waitingNotice
+                waitingNotice = nil
+            }
+        }
+    }
+
     public func closeNotice(_ notice: Notice) {
         if self.notice?.id == notice.id { self.notice = nil }
     }
