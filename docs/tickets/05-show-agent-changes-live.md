@@ -4,7 +4,7 @@
 
 **Blocked by:** 04: Edit a task safely
 
-**Status:** todo
+**Status:** review
 
 **Test cases:** [05-show-agent-changes-live](../../.claude/test-cases/05-show-agent-changes-live.md)
 

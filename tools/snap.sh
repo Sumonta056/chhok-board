@@ -105,9 +105,14 @@ scene() {
     sidebar) sidebar sidebar true 0 ;;
     projects) sidebar projects true 30 ;;
     projects-collapsed) sidebar projects-collapsed false 30 ;;
-    all|filter|no-result|task) view "$1" ;;
+    all|filter|no-result|task|drag|drag-end|drag-search) view "$1" ;;
     trash|trash-failed) view "$1" ;;
     trash-narrow) view trash-narrow 632 ;;
+    drag-empty)
+      cp -R Tests/Fixtures/board "$work/drag-empty"
+      sed -i '' 's/^status: In Progress$/status: Done/' "$work"/drag-empty/chhok-board/*.md
+      shoot drag-empty "$work/drag-empty"
+      ;;
     task-narrow) view task-narrow 900 ;;
     task-long) task task-long ;;
     narrow-tag) tag narrow-tag 872 ;;
@@ -122,5 +127,5 @@ scene() {
   esac
 }
 
-[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed all filter no-result narrow narrow-tag task task-narrow task-long trash trash-failed trash-narrow
+[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed all filter no-result narrow narrow-tag task task-narrow task-long drag drag-end drag-empty drag-search trash trash-failed trash-narrow
 for name in "$@"; do scene "$name"; done

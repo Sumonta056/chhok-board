@@ -5,21 +5,28 @@ struct CardView: View {
     private let key: TaskKey
     private let task: BoardTask
     private let selected: Bool
+    private let focusedCard: FocusState<TaskKey?>.Binding
+    private let actions: CardActions
 
     @Environment(BoardModel.self) private var model
+    @Environment(WindowState.self) private var window
     @Environment(\.locale) private var locale
     @State private var isHovered = false
+    @State private var showsFocus = false
 
-    init(key: TaskKey, task: BoardTask, selected: Bool) {
+    init(
+        key: TaskKey, task: BoardTask, selected: Bool, focusedCard: FocusState<TaskKey?>.Binding,
+        actions: CardActions
+    ) {
         self.key = key
         self.task = task
         self.selected = selected
+        self.focusedCard = focusedCard
+        self.actions = actions
     }
 
     var body: some View {
-        Button {
-            model.openTask = key
-        } label: {
+        Button(action: open) {
             content
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(Space.md + 1)
@@ -34,13 +41,46 @@ struct CardView: View {
                 }
         }
         .buttonStyle(BareButtonStyle())
-        .focusRing(radius: 12)
+        .focusable(interactions: .edit)
+        .focused(focusedCard, equals: key)
+        .focusEffectDisabled()
+        .focusRing(radius: 12, isShown: showsFocus)
+        .onChange(of: focusedCard.wrappedValue == key, initial: true) { _, isFocused in
+            showsFocus = isFocused && NSApp.currentEvent?.type != .leftMouseDown
+        }
+        .onKeyPress(keys: [.return, .space]) { _ in
+            open()
+            return .handled
+        }
+        .onKeyPress(keys: Set(Self.directions.keys), phases: [.down, .repeat], action: press)
+        .draggable(containerItemID: key)
+        .opacity(window.drag.card == key ? 0.4 : 1)
         .onHover { isHovered = $0 }
         .quickMotion(isHovered)
         .reportsFocus(of: key)
         .accessibilityLabel(task.title)
         .accessibilityValue(spokenDetails)
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityAction(named: "Move up") { actions.move(key, .up) }
+        .accessibilityAction(named: "Move down") { actions.move(key, .down) }
+        .accessibilityAction(named: "Move left") { actions.move(key, .left) }
+        .accessibilityAction(named: "Move right") { actions.move(key, .right) }
+    }
+
+    private static let directions: [KeyEquivalent: BoardModel.Direction] = [
+        .upArrow: .up, .downArrow: .down, .leftArrow: .left, .rightArrow: .right,
+    ]
+
+    private func open() {
+        actions.open(key)
+    }
+
+    private func press(_ press: KeyPress) -> KeyPress.Result {
+        guard press.modifiers.contains(.option), press.modifiers.isDisjoint(with: [.command, .control, .shift]),
+              let direction = Self.directions[press.key] else { return .ignored }
+        if focusedCard.wrappedValue == key { showsFocus = true }
+        actions.press(key, direction)
+        return .handled
     }
 
     private var content: some View {

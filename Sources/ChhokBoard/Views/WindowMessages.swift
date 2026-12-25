@@ -101,5 +101,6 @@ private extension View {
                     .shadow(color: .black.opacity(0.12), radius: 12, y: 8)
             }
             .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.hairline) }
+            .coversColumns()
     }
 }
