@@ -321,6 +321,164 @@ private let movedText = "Attachment moved to the Trash"
         #expect(board.read("home/t2.md").contains("Typed during the copy"))
         #expect(model.notice == nil)
     }
+
+    enum Work: String, CaseIterable, Sendable, CustomTestStringConvertible {
+        case data, files, paste, remove, undo
+
+        var testDescription: String { rawValue }
+        var namesAtEnd: [String] {
+            switch self {
+            case .data, .files: ["a.png", "b.png"]
+            case .paste: ["a.png", "screenshot.png"]
+            case .remove: []
+            case .undo: ["a.png"]
+            }
+        }
+    }
+
+    private func prepare(_ work: Work, in model: BoardModel) async throws -> @MainActor @Sendable () async -> Void {
+        try await attach(["a.png"], in: model)
+        let key = key, file = source("b.png")
+        switch work {
+        case .data: return { _ = await model.attach(Data("b".utf8), named: "b.png", to: key) }
+        case .files:
+            elsewhere.write("b.png", "b")
+            return { _ = await model.attach(filesAt: [file], to: key) }
+        case .paste:
+            let bitmap = try #require(NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2, bitsPerSample: 8, samplesPerPixel: 3, hasAlpha: false,
+                isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+            ))
+            let image = try #require(bitmap.tiffRepresentation)
+            return { _ = await model.paste(.image(image), to: key) }
+        case .remove: return { await model.removeAttachment("a.png", from: key) }
+        case .undo:
+            let notice = try await removeAttachment("a.png", in: model)
+            model.closeNotice(notice)
+            return { await notice.undo?() }
+        }
+    }
+
+    private func whileDiskIsBusy(_ action: () async -> Void) async throws {
+        trash.hold()
+        let other = Task { [disk = trash.disk] in
+            _ = try await disk.trash(TaskKey(project: "home", id: "t3"))
+        }
+        let isBusy = try await waits { trash.isBusy }
+        if isBusy { await action() }
+        trash.release()
+        try await other.value
+        try #require(isBusy, "The disk is not busy")
+    }
+
+    private func letOthersRun() async {
+        for _ in 0..<50 { await Task.yield() }
+    }
+
+    @Test("T11-31 The app has unfinished work until the work on an Attachment is done", arguments: Work.allCases)
+    func finishWorkWaits(work: Work) async throws {
+        let model = try await started()
+        let start = try await prepare(work, in: model)
+        #expect(!model.hasUnfinishedWork)
+        var running: Task<Void, Never>?
+        var isFinished = false
+        var finish: Task<[String], Never>?
+        try await whileDiskIsBusy {
+            running = Task { await start() }
+            await letOthersRun()
+            #expect(model.hasUnfinishedWork)
+            #expect(!model.hasUnsavedEdits)
+            finish = Task {
+                await model.finishWork()
+                isFinished = true
+                return board.names(in: folder)
+            }
+            await letOthersRun()
+            #expect(!isFinished)
+        }
+        #expect(await finish?.value == work.namesAtEnd)
+        await running?.value
+        #expect(!model.hasUnfinishedWork)
+        #expect(names(model) == work.namesAtEnd)
+    }
+
+    @Test("T11-31 Work on an Attachment that fails does not block the end of the app", arguments: [Work.files, .remove])
+    func failedWorkEnds(work: Work) async throws {
+        let model = try await started()
+        let start = try await prepare(work, in: model)
+        try FileManager.default.removeItem(at: work == .files ? source("b.png") : board.root.appending(path: "\(folder)/a.png"))
+        await start()
+        try expectMessage(model)
+        #expect(!model.hasUnfinishedWork)
+        await model.finishWork()
+    }
+
+    @Test("T11-32 The list on screen is the list on disk when an Agent adds a file and a reload runs at the same time",
+          arguments: Work.allCases, [false, true])
+    func reloadAtTheSameTime(work: Work, isReloadFirst: Bool) async throws {
+        let model = try await started()
+        let start = try await prepare(work, in: model)
+        var running: [Task<Void, Never>] = []
+        try await whileDiskIsBusy {
+            if isReloadFirst {
+                running.append(Task { await model.reload() })
+                await letOthersRun()
+            }
+            running.append(Task { await start() })
+            await letOthersRun()
+            board.write("\(folder)/agent.txt", "agent")
+            running.append(Task { await model.reload() })
+            await letOthersRun()
+        }
+        for task in running { await task.value }
+        let snapshot = try await trash.disk.load()
+        #expect(model.attachments[key] == snapshot.attachments[key])
+        #expect(names(model).sorted() == (work.namesAtEnd + ["agent.txt"]).sorted())
+    }
+
+    @Test("T11-39 A dropped link or alias stores its target under the name of the target", arguments: [
+        "link", "link to a link", "alias",
+    ])
+    func linkToAFile(kind: String) async throws {
+        let model = try await started()
+        elsewhere.write("real/plan (1).pdf", "plan")
+        try makeLink(kind, to: "real/plan (1).pdf")
+        let saved = await model.attach(filesAt: [source("Shortcut")], to: key)
+        #expect(saved.map(\.name) == ["plan-1.pdf"])
+        #expect(model.attachments[key] == saved)
+        #expect(board.items()["\(folder)/plan-1.pdf"]?.type == .typeRegular)
+        #expect(board.read("\(folder)/plan-1.pdf") == "plan")
+        #expect(elsewhere.read("real/plan (1).pdf") == "plan")
+        #expect(model.notice == nil)
+    }
+
+    @Test("T11-39 A dropped link or alias to a folder or to a missing file gives a message", arguments: [
+        "link", "link to a link", "alias",
+    ], [false, true])
+    func linkToNoFile(kind: String, isMissing: Bool) async throws {
+        let model = try await started()
+        elsewhere.write("real/plan.pdf", "plan")
+        try makeLink(kind, to: isMissing ? "real/plan.pdf" : "real")
+        if isMissing { try FileManager.default.removeItem(at: source("real/plan.pdf")) }
+        let before = content()
+        #expect(await model.attach(filesAt: [source("Shortcut")], to: key) == [])
+        #expect(content() == before)
+        #expect(names(model) == [])
+        try expectMessage(model, naming: ["Shortcut"])
+    }
+
+    private func makeLink(_ kind: String, to target: String) throws {
+        switch kind {
+        case "link": elsewhere.link("Shortcut", to: target)
+        case "link to a link":
+            elsewhere.link("First", to: target)
+            elsewhere.link("Shortcut", to: "First")
+        default:
+            let bookmark = try source(target).bookmarkData(options: .suitableForBookmarkFile)
+            try URL.writeBookmarkData(bookmark, to: source("Shortcut"))
+            try #require(source("Shortcut").resourceValues(forKeys: [.isAliasFileKey]).isAliasFile == true)
+        }
+    }
 }
 
 @MainActor
@@ -442,5 +600,25 @@ private let movedText = "Attachment moved to the Trash"
     func opening(name: String, expected: AttachmentOpening) {
         let url = URL(filePath: "/tmp/attachments/t1").appending(component: name)
         #expect(ChhokBoardKit.Attachment(name: name, url: url).opening == expected)
+    }
+
+    @Test("T11-37 A file that can run, install or mount shows in Finder and does not start", arguments: [
+        "run.command", "RUN.COMMAND", "setup.sh", "setup.py", "setup.tool", "main.scpt", "macro.js", "Game.app", "Game.pkg",
+        "Game.mpkg", "Game.dmg", "Game.iso", "game.jar", "game.exe",
+    ])
+    func programShowsInFinder(name: String) {
+        let board = TemporaryBoard()
+        board.write(name, "#!/bin/sh\n")
+        board.setPermissions(0o755, of: name)
+        let file = ChhokBoardKit.Attachment(name: name, url: board.root.appending(component: name))
+        #expect(file.opening == .finder)
+    }
+
+    @Test("T11-38 A file with a type that no app knows shows in Finder", arguments: ["a.xyzq", "a.ছবি", "photo.png-old"])
+    func unknownTypeShowsInFinder(name: String) {
+        let board = TemporaryBoard()
+        board.write(name, "text")
+        let file = ChhokBoardKit.Attachment(name: name, url: board.root.appending(component: name))
+        #expect(file.opening == .finder)
     }
 }

@@ -171,6 +171,71 @@ private func item(_ text: String, done: Bool = false) -> ChecklistItem {
         draft.remove(draft.rows[0].id)
         #expect(draft.items == [item("Same", done: true)])
     }
+
+    @Test("T11-33 Return in an empty last item adds no second empty item", arguments: ["", " ", "\u{200B}"])
+    func returnInAnEmptyLastItem(text: String) {
+        var draft = ChecklistDraft(three)
+        let id = draft.add()
+        draft.setText(text, of: id)
+        let before = draft
+        let next = draft.pressReturn(in: id)
+        #expect(next == id)
+        #expect(draft == before)
+    }
+
+    @Test("T11-34 An empty item in the middle stays after the same item when an Agent changes the checklist", arguments: [
+        ([item("One"), item("Agent"), item("Two", done: true), item("Three")], ["One", "", "Agent", "Two", "Three"]),
+        ([item("Agent"), item("One"), item("Two", done: true), item("Three")], ["Agent", "One", "", "Two", "Three"]),
+        ([item("Two", done: true), item("Three"), item("One")], ["Two", "Three", "One", ""]),
+        ([item("One", done: true), item("Two", done: true), item("Three")], ["One", "", "Two", "Three"]),
+        ([item("One")], ["One", ""]),
+        ([item("Two", done: true), item("Three")], ["Two", "Three", ""]),
+        ([], [""]),
+    ])
+    func emptyItemInTheMiddle(changed: [ChecklistItem], expected: [String]) throws {
+        var draft = ChecklistDraft([three[0], item(""), three[1], three[2]])
+        let id = draft.rows[1].id
+        draft.update(from: changed)
+        #expect(texts(draft) == expected)
+        #expect(draft.rows.first { $0.text.isEmpty }?.id == id)
+        #expect(draft.items == changed)
+    }
+
+    @Test("T11-34 An empty item in the middle and an empty last item both stay")
+    func twoEmptyItems() {
+        var draft = ChecklistDraft([three[0], item(""), three[1]])
+        let last = draft.add()
+        let middle = draft.rows[1].id
+        draft.update(from: [three[0], three[1], item("Agent")])
+        #expect(texts(draft) == ["One", "", "Two", "Agent", ""])
+        #expect(draft.rows[1].id == middle)
+        #expect(draft.rows.last?.id == last)
+    }
+
+    @Test("T11-35 An empty item of the file shows one time and is not in the items to save")
+    func emptyItemOfTheFile() {
+        let items = [item("One"), item(""), item("Two", done: true)]
+        var draft = ChecklistDraft(items)
+        #expect(texts(draft) == ["One", "", "Two"])
+        #expect(draft.items == [items[0], items[2]])
+        let before = draft
+        draft.update(from: items)
+        #expect(draft == before)
+    }
+
+    @Test("T11-36 An item with only invisible signs counts as empty", arguments: [
+        "\u{200B}", "\u{2060}\u{FEFF}", " \u{AD} ", "\u{200D}", "\u{2800}",
+    ])
+    func invisibleItemIsEmpty(text: String) {
+        var draft = ChecklistDraft(three)
+        draft.setText(text, of: draft.add())
+        #expect(draft.items == three)
+    }
+
+    @Test("T11-36 A sign that is a part of a visible item stays", arguments: ["র\u{200D}্যাব", "❤️", "👨‍👩‍👧"])
+    func joinerInAnItemStays(text: String) {
+        #expect(ChecklistDraft([item(text)]).items == [item(text)])
+    }
 }
 
 @MainActor
@@ -284,5 +349,33 @@ private func item(_ text: String, done: Bool = false) -> ChecklistItem {
         draft.setText("Mine", of: id)
         await save(draft, in: model)
         #expect(board.read(path) == fileText(["[x] One", "[ ] Agent", "[ ] Mine"]))
+    }
+
+    @Test("T11-35 An empty item of the file goes away at the next change of the checklist, and not before")
+    func emptyItemOfTheFileGoesAway() async throws {
+        let model = try await makeModel(board)
+        let text = fileText(["[ ] One", "[ ] ", "[x] Two"])
+        board.write(path, text)
+        await model.reload()
+        let items = try #require(model.tasks[key]).checklist
+        try #require(items.map(\.text) == ["One", "", "Two"])
+        var draft = ChecklistDraft(items)
+        draft.update(from: items)
+        #expect(!model.hasUnsavedEdits)
+        await model.flush()
+        #expect(board.read(path) == text)
+
+        draft.setDone(true, of: draft.rows[0].id)
+        await save(draft, in: model)
+        #expect(board.read(path) == fileText(["[x] One", "[x] Two"]))
+    }
+
+    @Test("T11-36 An item with only invisible signs is not saved")
+    func invisibleItemIsNotSaved() async throws {
+        let model = try await makeModel(board)
+        model.setChecklist([item("\u{200B}"), item(" \u{2060} ")], for: key)
+        #expect(!model.hasUnsavedEdits)
+        await model.flush()
+        #expect(board.read(path) == original)
     }
 }
