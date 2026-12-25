@@ -212,6 +212,55 @@ private func item(_ text: String, done: Bool = false) -> ChecklistItem {
         #expect(draft.rows.last?.id == last)
     }
 
+    @Test("T11-41 An empty item at the top stays at the top when an Agent changes the checklist", arguments: [
+        ([item("One"), item("Two", done: true), item("Three"), item("Agent")], ["", "One", "Two", "Three", "Agent"]),
+        ([item("Agent"), item("One"), item("Two", done: true), item("Three")], ["", "Agent", "One", "Two", "Three"]),
+        ([item("Three"), item("Two", done: true), item("One")], ["", "Three", "Two", "One"]),
+        ([item("Two", done: true), item("Three")], ["", "Two", "Three"]),
+        ([item("One", done: true), item("Two", done: true), item("Three")], ["", "One", "Two", "Three"]),
+        ([item("Agent")], ["", "Agent"]),
+        ([], [""]),
+    ])
+    func emptyItemAtTheTop(changed: [ChecklistItem], expected: [String]) {
+        var draft = ChecklistDraft([item("")] + three)
+        let id = draft.rows[0].id
+        draft.update(from: changed)
+        #expect(texts(draft) == expected)
+        #expect(draft.rows.first?.id == id)
+        #expect(draft.items == changed)
+    }
+
+    @Test("T11-41 An empty item at the top and an empty last item both stay at their places")
+    func emptyItemsAtBothEnds() {
+        var draft = ChecklistDraft([item("")] + three)
+        let first = draft.rows[0].id
+        let last = draft.add()
+        draft.update(from: [item("Agent")] + three + [item("Late")])
+        #expect(texts(draft) == ["", "Agent", "One", "Two", "Three", "Late", ""])
+        #expect(draft.rows.first?.id == first)
+        #expect(draft.rows.last?.id == last)
+    }
+
+    @Test("T11-42 Add an item gives the empty last item and adds no second one", arguments: ["", " ", "\u{200B}"])
+    func addWithAnEmptyLastItem(text: String) {
+        var draft = ChecklistDraft(three)
+        let id = draft.add()
+        draft.setText(text, of: id)
+        let before = draft
+        let again = draft.add()
+        #expect(again == id)
+        #expect(draft == before)
+    }
+
+    @Test("T11-42 Add an item adds a new last item when only a different item is empty")
+    func addWithAnEmptyItemInTheMiddle() {
+        var draft = ChecklistDraft([three[0], item(""), three[1]])
+        let ids = draft.rows.map(\.id)
+        let id = draft.add()
+        #expect(draft.rows.map(\.id) == ids + [id])
+        #expect(texts(draft) == ["One", "", "Two", ""])
+    }
+
     @Test("T11-35 An empty item of the file shows one time and is not in the items to save")
     func emptyItemOfTheFile() {
         let items = [item("One"), item(""), item("Two", done: true)]
@@ -349,6 +398,27 @@ private func item(_ text: String, done: Bool = false) -> ChecklistItem {
         draft.setText("Mine", of: id)
         await save(draft, in: model)
         #expect(board.read(path) == fileText(["[x] One", "[ ] Agent", "[ ] Mine"]))
+    }
+
+    @Test("T11-41 The text of an empty item at the top is saved at the top after a change of an Agent")
+    func emptyItemAtTheTopIsSavedAtTheTop() async throws {
+        let model = try await makeModel(board)
+        var draft = ChecklistDraft([item("One"), item("Two")])
+        await save(draft, in: model)
+        let id = draft.rows[0].id
+        draft.setText("", of: id)
+        await save(draft, in: model)
+        #expect(board.read(path) == fileText(["[ ] Two"]))
+
+        board.write(path, fileText(["[ ] Agent", "[x] Two"]))
+        await model.reload()
+        draft.update(from: try #require(model.tasks[key]).checklist)
+        #expect(draft.rows.map(\.text) == ["", "Agent", "Two"])
+        #expect(draft.rows.first?.id == id)
+
+        draft.setText("Mine", of: id)
+        await save(draft, in: model)
+        #expect(board.read(path) == fileText(["[ ] Mine", "[ ] Agent", "[x] Two"]))
     }
 
     @Test("T11-35 An empty item of the file goes away at the next change of the checklist, and not before")

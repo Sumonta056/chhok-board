@@ -614,6 +614,27 @@ private let movedText = "Attachment moved to the Trash"
         #expect(file.opening == .finder)
     }
 
+    @Test("T11-40 A file that can install, start or open something else shows in Finder and does not open", arguments: [
+        "terminal", "workflow", "action", "mobileconfig", "shortcut", "prefPane", "saver", "webloc", "inetloc", "fileloc",
+    ], [false, true])
+    func fileThatStartsSomethingShowsInFinder(ending: String, isUppercase: Bool) {
+        let board = TemporaryBoard()
+        let name = "plan.pdf." + (isUppercase ? ending.uppercased() : ending)
+        board.write(name, "text")
+        let file = ChhokBoardKit.Attachment(name: name, url: board.root.appending(component: name))
+        #expect(file.opening == .finder)
+    }
+
+    @Test("T11-40 A folder that is a workflow, a preference pane or a screen saver shows in Finder", arguments: [
+        "Resize.workflow", "Resize.action", "Setup.prefPane", "Clock.saver",
+    ])
+    func packageShowsInFinder(name: String) {
+        let board = TemporaryBoard()
+        board.write("\(name)/Contents/Info.plist", "text")
+        let file = ChhokBoardKit.Attachment(name: name, url: board.root.appending(component: name))
+        #expect(file.opening == .finder)
+    }
+
     @Test("T11-38 A file with a type that no app knows shows in Finder", arguments: ["a.xyzq", "a.ছবি", "photo.png-old"])
     func unknownTypeShowsInFinder(name: String) {
         let board = TemporaryBoard()

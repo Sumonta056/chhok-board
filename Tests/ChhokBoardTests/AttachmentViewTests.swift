@@ -68,6 +68,48 @@ extension ViewTests {
             await panel.model.flush()
             #expect(try panel.file() == before)
         }
+
+        @Test("T11-42 Add an item puts the cursor in the empty last item and adds no second one", arguments: [false, true])
+        func addItemGoesToTheEmptyItem(hasItems: Bool) async throws {
+            let panel = try await Panel()
+            defer { panel.close() }
+            let title = try panel.view(of: .title)
+            if hasItems {
+                try panel.write(file: "---\ntitle: Alpha beta\nstatus: To Do\nchecklist:\n  - \"[ ] One\"\n---\n\n\(start)")
+                await panel.model.reload()
+                await panel.settle()
+            }
+            let count = hasItems ? 2 : 1
+            try #require(panel.checklistFields.count == count - 1)
+            try panel.pressButton("Add an item")
+            await panel.settle()
+            try #require(panel.checklistFields.count == count)
+            let empty = try #require(panel.checklistFields.first { $0.string.isEmpty })
+            #expect(panel.window.firstResponder === empty)
+
+            for _ in 0..<2 {
+                try panel.moveFocus(to: title)
+                await panel.settle()
+                try #require(panel.window.firstResponder === title)
+                try panel.pressButton("Add an item")
+                await panel.settle()
+                #expect(panel.window.firstResponder === empty, "The cursor is not in the empty item")
+                #expect(panel.checklistFields.count == count, "There is a second empty item")
+            }
+            #expect(!panel.model.hasUnsavedEdits)
+        }
+    }
+}
+
+private extension Panel {
+    var checklistFields: [LiveTextView] {
+        var found: [LiveTextView] = []
+        var views = window.contentView.map { [$0] } ?? []
+        while let view = views.popLast() {
+            if let field = view as? LiveTextView, field.accessibilityLabel()?.hasPrefix("Checklist item") == true { found.append(field) }
+            views += view.subviews
+        }
+        return found
     }
 }
 
