@@ -4,7 +4,7 @@
 
 **Blocked by:** 04: Edit a task safely
 
-**Status:** todo
+**Status:** review
 
 **Test cases:** [09-change-projects-and-statuses](../../.claude/test-cases/09-change-projects-and-statuses.md)
 

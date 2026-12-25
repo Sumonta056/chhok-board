@@ -4,7 +4,7 @@
 
 **Blocked by:** 04: Edit a task safely
 
-**Status:** todo
+**Status:** review
 
 **Test cases:** [07-move-tasks-to-the-trash-with-undo](../../.claude/test-cases/07-move-tasks-to-the-trash-with-undo.md)
 

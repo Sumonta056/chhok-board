@@ -4,7 +4,7 @@
 
 **Blocked by:** 04: Edit a task safely, 08: Navigate, find and filter tasks
 
-**Status:** todo
+**Status:** done
 
 **Test cases:** [06-move-and-order-tasks](../../.claude/test-cases/06-move-and-order-tasks.md)
 
@@ -12,13 +12,13 @@
 
 ## Done when
 
-- [ ] A drag works in one column, to a different column, and to an empty column
-- [ ] A line shows where the Task will land, and a long column scrolls during the drag
-- [ ] The order is in the Task files and is the same after a restart
-- [ ] Most moves change only the file of the moved Task
-- [ ] When a filter hides Tasks, a move does not change their position
-- [ ] Option and an arrow key move the selected card, and the focus stays on it
-- [ ] VoiceOver offers the same moves
+- [x] A drag works in one column, to a different column, and to an empty column
+- [x] A line shows where the Task will land, and a long column scrolls during the drag
+- [x] The order is in the Task files and is the same after a restart
+- [x] Most moves change only the file of the moved Task
+- [x] When a filter hides Tasks, a move does not change their position
+- [x] Option and an arrow key move the selected card, and the focus stays on it
+- [x] VoiceOver offers the same moves
 
 ## Stages
 
