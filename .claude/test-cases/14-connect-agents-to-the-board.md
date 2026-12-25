@@ -30,5 +30,10 @@ Ticket: [14-connect-agents-to-the-board](../../docs/tickets/14-connect-agents-to
 | T14-24 | auto | Markers with CRLF line ends or with spaces after them | The app finds the note |
 | T14-25 | auto | Install a note when the file and its folder are missing | The file has only the note. Removal leaves no text |
 | T14-26 | auto | Spaces or tabs before a marker | It is not a marker, and no text is removed |
-| T14-27 | auto | Two start markers and then two end markers, with text of the person between them | Only the inner note goes away, and all text of the person stays |
+| T14-27 | auto | Two start markers and then two end markers, with text of the person between them | The inner note and the marker lines around it go away. All text of the person stays, also after a second removal |
 | T14-28 | auto | Note for a Central Folder in the home folder | The path starts with `~`, so that the team does not see the user name |
+| T14-29 | auto | Agents tab before and after a click | No file changes before the click. The click changes only its own file |
+| T14-30 | auto | Note buttons in a test | All are off |
+| T14-31 | auto | Agent file that is not UTF-8 | A readable error, and the file stays |
+| T14-32 | auto | The app cannot write the guide: a read-only Central Folder, or `AGENTS.md` is a link or a folder | The board loads, the person sees the reason, and nothing outside the Central Folder changes |
+| T14-33 | auto | The folder of the Linked Repository does not exist | The button is off, and the app does not make the folder |
