@@ -145,7 +145,7 @@ scene() {
       settings project-settings-remove
       for name in empty duplicate character last-open last-closed; do settings "project-settings-$name"; done
       ;;
-    trash|trash-failed) view "$1" ;;
+    trash|trash-failed|reminders-off) view "$1" ;;
     trash-narrow) view trash-narrow 632 ;;
     drag-empty)
       cp -R Tests/Fixtures/board "$work/drag-empty"
@@ -166,5 +166,5 @@ scene() {
   esac
 }
 
-[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed problem problem-collapsed problems problems-collapsed problem-list problem-list-collapsed unknown-status all-broken folder-gone folder-gone-edit all filter no-result narrow narrow-tag task task-narrow task-long icon-picker add-status project-settings drag drag-end drag-empty drag-search trash trash-failed trash-narrow
+[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed problem problem-collapsed problems problems-collapsed problem-list problem-list-collapsed unknown-status all-broken folder-gone folder-gone-edit all filter no-result narrow narrow-tag task task-narrow task-long icon-picker add-status project-settings drag drag-end drag-empty drag-search trash trash-failed trash-narrow reminders-off
 for name in "$@"; do scene "$name"; done
