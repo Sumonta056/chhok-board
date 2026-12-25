@@ -302,7 +302,7 @@ extension ViewTests {
         private func load(_ repository: URL?, statuses: [String] = [], in panel: Panel) async throws {
             var lines = ["---", "name: Home"]
             if let repository { lines.append("repository: \(repository.path)") }
-            if !statuses.isEmpty { lines += ["statuses:"] + statuses.map { "  - \($0) | blue" } }
+            if !statuses.isEmpty { lines += ["statuses:"] + statuses.map { $0.contains("|") ? "  - \($0)" : "  - \($0) | blue" } }
             try panel.write(file: (lines + ["---", ""]).joined(separator: "\n"), to: "project.md")
             await panel.model.reload()
             try #require(panel.model.projects.first?.repository == repository?.path)
@@ -523,6 +523,149 @@ extension ViewTests {
             #expect(await panel.waits { panel.model.projects.first?.statuses.map(\.name) == (0..<20).map { "New \($0)" } })
             let last = try #require(focusedField(in: panel))
             #expect(last.stringValue.isEmpty && isFullyVisible(last, in: scroll))
+        }
+
+        private func element(_ role: String?, _ text: String, in panel: Panel) -> NSObject? {
+            guard let content = panel.window.contentView else { return nil }
+            return Panel.elements(in: content).first { element in
+                (role == nil || Panel.text(element, "Role") == role)
+                    && ["Label", "Value", "Title"].contains { Panel.text(element, $0)?.contains(text) == true }
+            }
+        }
+
+        private func showsFully(_ text: String, inScroll: Bool, in panel: Panel) -> Bool {
+            guard let place = element(nil, text, in: panel)?.value(forKey: "accessibilityFrame") as? NSRect,
+                  let content = panel.window.contentView, let scroll = contentScroll(in: panel) else { return false }
+            let sheet = panel.window.convertToScreen(content.convert(content.bounds, to: nil))
+            let scrolls = panel.window.convertToScreen(scroll.convert(scroll.bounds, to: nil))
+            let isInPlace = inScroll ? scrolls.contains(place) : !scrolls.insetBy(dx: 1, dy: 1).intersects(place)
+            return place.height > 10 && sheet.contains(place) && isInPlace
+        }
+
+        private func moveFocus(toFieldWith text: String, in panel: Panel) async throws -> NSScrollView {
+            let scroll = try #require(contentScroll(in: panel))
+            try panel.moveFocus(to: try #require(fields(in: scroll).first { $0.stringValue == text }))
+            await panel.settle()
+            try #require(focusedField(in: panel)?.stringValue == text)
+            return scroll
+        }
+
+        @Test("T14-44 The error for Closed of the last open Status shows above Done while the cursor is in the Project name", arguments: [300.0, 500.0])
+        func errorOfClosedShows(height: Double) async throws {
+            let panel = try await Panel()
+            defer { close(panel) }
+            try await load(nil, statuses: (1...19).map { "Status \($0) | blue | closed" } + ["To Do"], in: panel)
+            _ = await showSettings(height: height, state: WindowState(), in: panel)
+            let scroll = try await moveFocus(toFieldWith: "Home", in: panel)
+            try #require(hiddenHeight(of: scroll) > height, "Too much content shows, so this test proves nothing")
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: hiddenHeight(of: scroll)))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            await panel.settle()
+
+            let closed = try #require(element("AXCheckBox", "To Do is closed", in: panel))
+            #expect(Panel.ask(closed, "accessibilityPerformPress"))
+
+            let message = try #require(StatusError.lastOpen.errorDescription)
+            #expect(await panel.waits(upTo: .seconds(3)) { showsFully(message, inScroll: false, in: panel) }, "The error is hidden, or it is in the part that scrolls")
+            await panel.settle()
+            #expect(showsFully(message, inScroll: false, in: panel), "The error goes away")
+            #expect(focusedField(in: panel)?.stringValue == "Home")
+            try expectVisible("Done", outside: scroll, in: panel)
+        }
+
+        @Test("T14-44 The error for a name that exists and the field with the cursor both show after Tab and Shift-Tab",
+              arguments: [Key.tab, .shiftTab], [300.0, 500.0])
+        func errorOfANameShows(key pressed: Key, height: Double) async throws {
+            let message = try #require(StatusError.duplicateName.errorDescription)
+            for name in ["Status 2", "Status 6", "Status 19"] {
+                let panel = try await Panel()
+                defer { close(panel) }
+                try await load(nil, statuses: ["To Do"] + (2...20).map { "Status \($0)" }, in: panel)
+                _ = await showSettings(height: height, state: WindowState(), in: panel)
+                let scroll = try await moveFocus(toFieldWith: name, in: panel)
+                let editor = try #require(panel.window.firstResponder as? NSTextView)
+                editor.selectAll(nil)
+                editor.type("To Do")
+                await panel.settle()
+
+                for step in 1...3 where step == 1 || name == "Status 6" {
+                    try await panel.press(pressed)
+                    let field = try #require(focusedField(in: panel), "The focus is not in a field")
+                    try #require(await panel.waits(upTo: .seconds(3)) {
+                        showsFully(message, inScroll: false, in: panel) && isFullyVisible(field, in: scroll)
+                    }, "Step \(step) after \(name): error \(showsFully(message, inScroll: false, in: panel)), field \(isFullyVisible(field, in: scroll))")
+                }
+                await panel.settle()
+                let field = try #require(focusedField(in: panel))
+                #expect(showsFully(message, inScroll: false, in: panel) && isFullyVisible(field, in: scroll), "The error or the field goes away")
+                try expectVisible("Done", outside: scroll, in: panel)
+            }
+        }
+
+        @Test("T14-44 The error of an Agent note shows at its note while the cursor is in a field far away, and Tab shows the field again",
+              arguments: [300.0, 500.0])
+        func errorOfANoteShows(height: Double) async throws {
+            let repository = try makeHome(nil)
+            defer { try? FileManager.default.removeItem(at: repository) }
+            let file = repository.appending(path: "AGENTS.md")
+            try write(own, to: file)
+            try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: file.path)
+            let panel = try await Panel()
+            defer { close(panel) }
+            try await load(repository, statuses: ["To Do"] + (2...20).map { "Status \($0)" }, in: panel)
+            _ = await showSettings(height: height, state: WindowState(), in: panel)
+            try #require(await panel.waits { isEnabled(buttons("Add note", in: panel)) })
+            let message = "The note was not added"
+
+            for click in 1...2 {
+                let name = click == 1 ? "Status 18" : "Status 19"
+                let scroll = try await moveFocus(toFieldWith: name, in: panel)
+                let field = try #require(focusedField(in: panel))
+                try #require(await panel.waits { isFullyVisible(field, in: scroll) && !showsFully(message, inScroll: true, in: panel) })
+                #expect(Panel.ask(try #require(buttons("Add note", in: panel).first), "accessibilityPerformPress"))
+
+                #expect(await panel.waits(upTo: .seconds(3)) { showsFully(message, inScroll: true, in: panel) }, "The error is hidden after click \(click)")
+                for _ in 0..<5 { await panel.settle() }
+                #expect(showsFully(message, inScroll: true, in: panel), "The error goes away after click \(click)")
+                #expect(focusedField(in: panel)?.stringValue == name, "The click takes the cursor away")
+
+                try await panel.press(.tab)
+                let next = try #require(focusedField(in: panel), "The focus is not in a field")
+                #expect(next.stringValue == "Status \(click + 18)")
+                #expect(await panel.waits(upTo: .seconds(3)) { isFullyVisible(next, in: scroll) }, "The next field is hidden after click \(click)")
+            }
+        }
+
+        @Test("T14-44 An error and the question for a remove do not hide the buttons", arguments: [1, 8], [300.0, 500.0])
+        func errorAndQuestionKeepTheButtons(length: Int, height: Double) async throws {
+            let panel = try await Panel()
+            defer { close(panel) }
+            try await load(nil, statuses: ["To Do"] + (2...20).map { "Status \($0)" }, in: panel)
+            let state = WindowState()
+            let controller = await showSettings(height: height, state: state, in: panel)
+            let message = Array(repeating: "The Status stays, because a Task cannot be saved.", count: length).joined(separator: " ")
+
+            for hasQuestion in [false, true] {
+                panel.model.actionError = message
+                if hasQuestion {
+                    let isStarted = state.statusRemoval.start(panel.model.statusID(of: "To Do", in: key.project))
+                    try #require(isStarted)
+                    state.statusRemoval.finishCheck(asks: true)
+                }
+                await resize(to: height, panel)
+                try #require((state.statusRemoval.question != nil) == hasQuestion)
+
+                #expect(self.height(of: controller, offered: height) <= height, "The sheet does not fit")
+                let scroll = try #require(contentScroll(in: panel))
+                for name in ["Done"] + (hasQuestion ? ["Cancel", "Remove status"] : []) {
+                    try expectVisible(name, outside: scroll, in: panel)
+                }
+                #expect(element(nil, message, in: panel) != nil, "The error does not show")
+                if length == 1 || height == 500 {
+                    #expect(await panel.waits(upTo: .seconds(3)) { showsFully(message, inScroll: false, in: panel) }, "The error is not fully visible above Done")
+                }
+                #expect(scroll.contentView.bounds.height >= 48, "No field fits in the part that scrolls: \(scroll.contentView.bounds.height)")
+            }
         }
 
         @Test("T14-15 A test never uses the real home folder, and the start of the app changes no global file")
