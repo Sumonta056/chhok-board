@@ -74,3 +74,4 @@ Ticket: [05-show-agent-changes-live](../../docs/tickets/05-show-agent-changes-li
 | T05-68 | auto | Quit with an unfinished letter while the file cannot be saved, and the person selects `Keep open` | The app asks before it closes, and the letter is still in the field |
 | T05-69 | auto | Quit with an unfinished letter in the search field or in the field for a new Task | The app closes, and no Task file changes |
 | T05-70 | manual | The keys of T05-66 with `Keyboard navigation` on in macOS | Tab and Shift-Tab reach each part of the panel in the order on the screen, and no text changes |
+| T05-71 | auto | The Undo and Redo commands of the Edit menu go to the Title, the Tags and the Description, also after the person leaves the field and comes back | The command undoes only the typing in the field with the focus, and Redo brings it back |
