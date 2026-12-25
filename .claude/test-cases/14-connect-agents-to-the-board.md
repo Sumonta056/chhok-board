@@ -29,3 +29,4 @@ Ticket: [14-connect-agents-to-the-board](../../docs/tickets/14-connect-agents-to
 | T14-23 | auto | Two complete notes in one file | Add leaves one note, and remove leaves none. The other text stays |
 | T14-24 | auto | Markers with CRLF line ends or with spaces after them | The app finds the note |
 | T14-25 | auto | Install a note when the file and its folder are missing | The file has only the note. Removal leaves no text |
+| T14-26 | auto | Spaces or tabs before a marker | It is not a marker, and no text is removed |
