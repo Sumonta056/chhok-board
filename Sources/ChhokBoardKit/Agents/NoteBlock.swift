@@ -3,26 +3,15 @@ public enum NoteBlock {
     private static let end = "<!-- chhok-board:end -->"
 
     public static func adding(_ note: String, to text: String) -> String {
-        var scalars = text.unicodeScalars
-        var places = places(in: scalars)
-        while places.count > 1 {
-            remove(places[places.count - 1], from: &scalars)
-            places = self.places(in: scalars)
+        guard isPresent(in: text) else {
+            let needsLineBreak = text.unicodeScalars.last.map { !$0.isLineBreak } ?? false
+            return text + (needsLineBreak ? "\n" : "") + block(note, ownsLineBreak: needsLineBreak)
         }
-        if let place = places.first {
-            scalars.replaceSubrange(place.range, with: block(note, ownsLineBreak: place.ownsLineBreak).unicodeScalars)
-        } else {
-            let needsLineBreak = scalars.last.map { !$0.isLineBreak } ?? false
-            if needsLineBreak { scalars.append("\n") }
-            scalars.append(contentsOf: block(note, ownsLineBreak: needsLineBreak).unicodeScalars)
-        }
-        return String(scalars)
+        return replacing(in: text, with: note)
     }
 
     public static func removing(from text: String) -> String {
-        var scalars = text.unicodeScalars
-        while let place = places(in: scalars).last { remove(place, from: &scalars) }
-        return String(scalars)
+        replacing(in: text, with: nil)
     }
 
     public static func isPresent(in text: String) -> Bool {
@@ -31,12 +20,15 @@ public enum NoteBlock {
 
     private struct Place {
         let range: Range<String.Index>
-        let ownsLineBreak: Bool
+        var isNote = false
+        var ownsLineBreak = false
     }
 
     private struct Line {
         let text: Substring.UnicodeScalarView
         let end: String.Index
+
+        var range: Range<String.Index> { text.startIndex..<end }
 
         var withoutBlanksAtEnd: String {
             var text = text
@@ -52,36 +44,51 @@ public enum NoteBlock {
         return "\(start)\n\(ownsLineBreak ? "\n" : "")\(note)\n\(end)\n"
     }
 
-    private static func remove(_ place: Place, from scalars: inout String.UnicodeScalarView) {
-        var kept = scalars[..<place.range.lowerBound]
-        let rest = scalars[place.range.upperBound...]
-        if place.ownsLineBreak, rest.isEmpty {
-            if kept.last == "\n" { kept.removeLast() }
-            if kept.last == "\r" { kept.removeLast() }
+    private static func replacing(in text: String, with note: String?) -> String {
+        let scalars = text.unicodeScalars
+        let places = places(in: scalars)
+        let kept = note == nil ? nil : places.firstIndex(where: \.isNote)
+        var rest = String.UnicodeScalarView()
+        var end = scalars.endIndex
+        for (index, place) in places.enumerated().reversed() {
+            rest = String.UnicodeScalarView(scalars[place.range.upperBound..<end]) + rest
+            end = place.range.lowerBound
+            if let note, index == kept {
+                rest = block(note, ownsLineBreak: place.ownsLineBreak).unicodeScalars + rest
+            } else if place.ownsLineBreak, rest.isEmpty {
+                let limit = index == 0 ? scalars.startIndex : places[index - 1].range.upperBound
+                var before = scalars[limit..<end]
+                if before.last == "\n" { before.removeLast() }
+                if before.last == "\r" { before.removeLast() }
+                end = before.endIndex
+            }
         }
-        scalars = String.UnicodeScalarView(kept) + rest
+        return String(String.UnicodeScalarView(scalars[..<end]) + rest)
     }
 
     private static func places(in scalars: String.UnicodeScalarView) -> [Place] {
         let lines = lines(of: scalars)
         var places: [Place] = []
-        var first: Int?
+        var open: [Int] = []
+        var lastMarker: Int?
         for (index, line) in lines.enumerated() {
-            switch line.withoutBlanksAtEnd {
-            case start:
-                first = index
-            case end:
-                guard let opening = first else { continue }
-                places.append(Place(
-                    range: lines[opening].text.startIndex..<line.end,
-                    ownsLineBreak: lines[opening + 1].withoutBlanksAtEnd.isEmpty
-                ))
-                first = nil
-            default:
-                continue
+            let marker = line.withoutBlanksAtEnd
+            guard marker == start || marker == end else { continue }
+            if marker == start {
+                open.append(index)
+            } else if let opening = open.popLast() {
+                if lastMarker == opening {
+                    places.append(Place(
+                        range: lines[opening].range.lowerBound..<line.end, isNote: true,
+                        ownsLineBreak: lines[opening + 1].withoutBlanksAtEnd.isEmpty
+                    ))
+                } else {
+                    places += [Place(range: lines[opening].range), Place(range: line.range)]
+                }
             }
+            lastMarker = index
         }
-        return places
+        return places.sorted { $0.range.lowerBound < $1.range.lowerBound }
     }
 
     private static func lines(of scalars: String.UnicodeScalarView) -> [Line] {

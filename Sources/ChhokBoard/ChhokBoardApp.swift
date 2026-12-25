@@ -33,6 +33,7 @@ struct ChhokBoardApp: App {
         .restorationBehavior(AppPaths.isTest ? .disabled : .automatic)
         .commands { ProjectCommands(window: delegate.window, model: delegate.model) }
         .commands { TrashCommands(model: delegate.model) }
+        Settings { SettingsView() }
     }
 }
 

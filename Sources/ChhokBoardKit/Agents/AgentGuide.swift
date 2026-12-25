@@ -99,12 +99,14 @@ public enum AgentGuide {
         """
 
     public static func globalNote(root: String) -> String {
-        "My task board is in \(root). When I ask about tasks, read \(root)/AGENTS.md first. "
+        let root = root.homeRelativePath
+        return "My task board is in \(root). When I ask about tasks, read \(root)/AGENTS.md first. "
             + "Find the project whose repository path matches the current folder."
     }
 
     public static func repositoryNote(root: String, project: BoardProject) -> String {
-        "The tasks of this repository are in \(root)/\(project.id). "
+        let root = root.homeRelativePath
+        return "The tasks of this repository are in \(root)/\(project.id). "
             + "When I ask about tasks, read \(root)/AGENTS.md first."
     }
 }

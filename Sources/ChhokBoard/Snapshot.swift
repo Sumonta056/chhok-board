@@ -21,6 +21,11 @@ enum Snapshot {
         folder.flatMap { _ in ProcessInfo.processInfo.environment["APP_WIDTH"].flatMap(Double.init) }
     }
 
+    static var settingsTab: SettingsTab? {
+        guard folder != nil, let scene = ProcessInfo.processInfo.environment["APP_SCENE"] else { return nil }
+        return scene.hasPrefix("settings-general") ? .general : scene.hasPrefix("settings-agents") ? .agents : nil
+    }
+
     static func run(in folder: URL, of model: BoardModel, state: WindowState) async {
         let name = ProcessInfo.processInfo.environment["APP_SCENE"] ?? "board"
         do {
@@ -44,6 +49,7 @@ enum Snapshot {
                 model.quickAdd?.title = "Show the due date in the list"
             }
             try await openSettings(for: name, of: model, state: state)
+            if settingsTab != nil { try await openSettingsWindow(over: window) }
             for appearance in [Appearance.light, .dark] {
                 NSApp.appearance = appearance.value
                 if let notice = notice(for: name) { model.notice = notice }
@@ -110,6 +116,28 @@ enum Snapshot {
         } catch {
             model.actionError = error.localizedDescription
         }
+    }
+
+    private static func openSettingsWindow(over window: NSWindow) async throws {
+        guard let menu = NSApp.mainMenu?.items.first?.submenu,
+              let index = menu.items.firstIndex(where: { $0.keyEquivalent == "," })
+        else { throw Failure(description: "no menu item for the settings") }
+        menu.performActionForItem(at: index)
+        for _ in 0..<50 {
+            if let settings = settingsWindow {
+                settings.setFrameOrigin(CGPoint(
+                    x: window.frame.midX - settings.frame.width / 2, y: window.frame.midY - settings.frame.height / 2
+                ))
+                return
+            }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        throw Failure(description: "no settings window")
+    }
+
+    private static var settingsWindow: NSWindow? {
+        guard settingsTab != nil else { return nil }
+        return NSApp.windows.first { $0.isVisible && $0.identifier?.rawValue.contains("Settings") == true }
     }
 
     private static func popover(of window: NSWindow) -> NSWindow? {
@@ -193,7 +221,7 @@ enum Snapshot {
     }
 
     private static func image(of window: NSWindow) -> NSBitmapImageRep? {
-        guard let sheet = window.attachedSheet ?? popover(of: window) else { return picture(of: window) }
+        guard let sheet = window.attachedSheet ?? popover(of: window) ?? settingsWindow else { return picture(of: window) }
         guard let back = picture(of: window)?.cgImage, let front = picture(of: sheet)?.cgImage,
               let context = CGContext(
                   data: nil, width: back.width, height: back.height, bitsPerComponent: 8, bytesPerRow: 0,

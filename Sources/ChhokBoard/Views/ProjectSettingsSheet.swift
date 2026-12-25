@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ProjectSettingsSheet: View {
     @State private var id: String
+    private let isLocked: Bool
 
     @Environment(BoardModel.self) private var model
     @Environment(WindowState.self) private var window
@@ -16,8 +17,9 @@ struct ProjectSettingsSheet: View {
     @State private var lastWork: Task<Void, Never>?
     @FocusState private var focus: NameEdits.Field?
 
-    init(id: String) {
+    init(id: String, isLocked: Bool = AppPaths.isTest) {
         _id = State(initialValue: id)
+        self.isLocked = isLocked
     }
 
     var body: some View {
@@ -77,6 +79,20 @@ struct ProjectSettingsSheet: View {
                 LinkedFolderField(folder: Binding { project.repository } set: { folder in
                     change { $0.repository = folder }
                 })
+            }
+            if let repository = project.repository {
+                GridRow {
+                    FieldLabel("Agent note", width: 112)
+                    VStack(alignment: .leading, spacing: Space.sm) {
+                        AgentNote(
+                            AgentGuide.repositoryNote(root: AppPaths.root.path, project: project),
+                            home: AppPaths.home, repository: repository, isLocked: isLocked
+                        )
+                        Text("Your team can see this change in git")
+                            .text(13, line: 20)
+                            .foregroundStyle(Color.second)
+                    }
+                }
             }
         }
     }

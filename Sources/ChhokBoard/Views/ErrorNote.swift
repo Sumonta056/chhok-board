@@ -20,6 +20,8 @@ struct ErrorNote: View {
         .padding(Space.md)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentInk) }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title.map { "\($0). \(message)" } ?? message)
+        .accessibilityAddTraits(.isStaticText)
     }
 }

@@ -33,6 +33,7 @@ public final class BoardModel {
     public var filter = BoardFilter()
     var shownNotice: Notice?
     var waitingNotice: Notice?
+    var guideProblem: String?
 
     public internal(set) var conflicts: [TaskKey: TaskConflict] = [:]
 
