@@ -1,6 +1,10 @@
 struct TaskDraft {
     var base: BoardTask
     var mine: BoardTask
+
+    var changesOnlyOrder: Bool {
+        TaskField.allCases.allSatisfy { $0 == .order || TaskMerge.same($0, mine, base) }
+    }
 }
 
 extension BoardModel {
@@ -132,6 +136,7 @@ extension BoardModel {
             finish(sent, with: outcome, for: key)
             return true
         } catch {
+            guard drafts[key] != nil else { return true }
             saveErrors[key] = error.localizedDescription
             return false
         }
@@ -145,7 +150,7 @@ extension BoardModel {
         } else {
             drafts[key] = nil
             tasks[key] = outcome.isRemoved ? nil : outcome.task
-            if outcome.isRemoved, openTask == key { closeRemovedTask() }
+            if outcome.isRemoved, openTask == key { closeRemovedTask(titled: sent.mine.title) }
             if let conflict = outcome.conflict {
                 conflicts[key] = conflicts[key].map(conflict.adding) ?? conflict
             }

@@ -15,8 +15,9 @@ extension BoardModel {
     }
 
     public func trash(_ key: TaskKey) async {
-        guard tasks[key] != nil, trashing.insert(key).inserted else { return }
-        await run { await self.moveToTrash(key) }
+        guard let task = tasks[key], trashing.insert(key).inserted else { return }
+        let files = attachments[key]
+        await run { await self.moveToTrash(key, shownAs: task, with: files) }
     }
 
     private func run(_ work: @escaping @MainActor () async -> Void) async {
@@ -29,14 +30,14 @@ extension BoardModel {
         await task.value
     }
 
-    private func moveToTrash(_ key: TaskKey) async {
+    private func moveToTrash(_ key: TaskKey, shownAs first: BoardTask, with firstFiles: [Attachment]?) async {
         await flush()
         guard saveErrors[key] == nil else {
             trashing.remove(key)
-            show("The task was not moved to the Trash, because its last changes are not saved")
+            show("The task was not moved to the Trash, because its last changes are not saved", about: key)
             return
         }
-        let task = tasks[key], files = attachments[key]
+        let task = tasks[key] ?? first, files = tasks[key] == nil ? firstFiles : attachments[key]
         do {
             let trashed = try await disk.trash(key)
             saveCount += 1
@@ -44,22 +45,25 @@ extension BoardModel {
                 trashed: trashed, task: task, attachments: files, conflict: conflicts[key], draft: drafts[key]
             )
             forget(key)
+            dropMessages(about: key)
             guard !trashed.moved.isEmpty else {
-                show("The file of the task was already removed")
+                show("The file of the task was already removed", about: key)
                 return
             }
-            show("Task moved to the Trash") { [weak self] in await self?.undo(removed) }
+            show("Task moved to the Trash", about: key) { [weak self] in await self?.undo(removed) }
         } catch {
             await reload()
             trashing.remove(key)
-            if tasks[key] == nil, openTask == key { openTask = nil }
-            show("The task could not be moved to the Trash. \(error.localizedDescription)")
+            if tasks[key] == nil, !isBroken(key) { forget(key) }
+            show("The task could not be moved to the Trash. \(error.localizedDescription)", about: key)
         }
     }
 
     private func forget(_ key: TaskKey) {
         trashing.remove(key)
         drafts[key] = nil
+        saveErrors[key] = nil
+        brokenTasks[key] = nil
         tasks[key] = nil
         attachments[key] = nil
         conflicts[key] = nil
@@ -79,10 +83,11 @@ extension BoardModel {
             try await disk.restore(removed.trashed)
         } catch {
             let isInTrash = await disk.isInTrash(removed.trashed)
-            show("The task could not be restored. It is \(isInTrash ? "" : "not ")in the Trash.")
+            show("The task could not be restored. It is \(isInTrash ? "" : "not ")in the Trash.", about: key)
             return
         }
         saveCount += 1
+        dropMessages(about: key)
         showAgain(removed)
         if conflicts[key] == nil { conflicts[key] = removed.conflict }
         await reload()
@@ -90,7 +95,9 @@ extension BoardModel {
         if let draft = removed.draft { edit(key) { $0.order = draft.mine.order } }
         open(key)
         if project(key.project) == nil || isBroken(key.project) {
-            show("The file of the task is back, but the Project cannot be read.")
+            show("The file of the task is back, but the Project cannot be read.", about: key)
+        } else if tasks[key] == nil {
+            show("The file of the task is back, but the Task cannot be read.", about: key)
         }
     }
 
@@ -111,22 +118,22 @@ extension BoardModel {
         openTask = key
     }
 
-    private func show(_ text: String, undo: (@MainActor @Sendable () async -> Void)? = nil) {
-        notice = Notice(text: text, undo: undo)
+    private func show(_ text: String, about key: TaskKey, undo: (@MainActor @Sendable () async -> Void)? = nil) {
+        notice = Notice(text: text, task: key, undo: undo)
     }
 }
 
 @MainActor
 private final class RemovedTask {
     let trashed: TrashedTask
-    let task: BoardTask?
+    let task: BoardTask
     let attachments: [Attachment]?
     let conflict: TaskConflict?
     let draft: TaskDraft?
     var isUsed = false
 
     init(
-        trashed: TrashedTask, task: BoardTask?, attachments: [Attachment]?, conflict: TaskConflict?, draft: TaskDraft?
+        trashed: TrashedTask, task: BoardTask, attachments: [Attachment]?, conflict: TaskConflict?, draft: TaskDraft?
     ) {
         self.trashed = trashed
         self.task = task
