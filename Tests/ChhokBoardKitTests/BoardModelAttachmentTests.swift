@@ -642,4 +642,43 @@ private let movedText = "Attachment moved to the Trash"
         let file = ChhokBoardKit.Attachment(name: name, url: board.root.appending(component: name))
         #expect(file.opening == .finder)
     }
+
+    @Test("T11-46 A link or an alias that an Agent puts in the Attachments shows in Finder and does not open", arguments: [
+        "plan.pdf", "photo.png", "note.txt",
+    ], ["run.command", "real.pdf", "Notes"])
+    func linkInTheAttachments(name: String, target: String) async throws {
+        let board = TemporaryBoard(), elsewhere = TemporaryBoard()
+        board.write("home/project.md", "---\nname: Home\n---\n")
+        board.write("home/t1.md", "---\ntitle: One\nstatus: To Do\n---\n")
+        board.write("home/attachments/t1/regular/\(name)", "text")
+        elsewhere.write("Notes/a.txt", "text")
+        elsewhere.write("run.command", "#!/bin/sh\n")
+        elsewhere.write("real.pdf", "text")
+        elsewhere.setPermissions(0o755, of: "run.command")
+        let folder = board.root.appending(path: "home/attachments/t1")
+        let source = elsewhere.root.appending(path: target)
+        let alias = folder.appending(path: name)
+        try URL.writeBookmarkData(try source.bookmarkData(options: .suitableForBookmarkFile), to: alias)
+        try #require(alias.resourceValues(forKeys: [.isAliasFileKey]).isAliasFile == true)
+        let link = folder.appending(path: "link-\(name)")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: source)
+
+        let files = try await BoardDisk(root: board.root).load().attachments[TaskKey(project: "home", id: "t1")]
+        #expect(files?.contains { $0.name == name } == true, "The alias does not show")
+        for file in files ?? [] { #expect(file.opening == .finder, "\(file.name) opens") }
+        #expect(ChhokBoardKit.Attachment(name: "link-\(name)", url: link).opening == .finder)
+        let regular = folder.appending(path: "regular/\(name)")
+        #expect(ChhokBoardKit.Attachment(name: name, url: regular).opening == (name == "photo.png" ? .image : .app))
+    }
+
+    @Test("T11-48 A certificate, a profile, a browser extension or a connection shows in Finder and does not open", arguments: [
+        "mobileprovision", "p12", "pfx", "cer", "crt", "webbookmark", "safariextz", "crx", "internetconnect", "networkconnect",
+    ], [false, true])
+    func fileThatChangesTheMacShowsInFinder(ending: String, isUppercase: Bool) {
+        let board = TemporaryBoard()
+        let name = "plan.pdf." + (isUppercase ? ending.uppercased() : ending)
+        board.write(name, "text")
+        let file = ChhokBoardKit.Attachment(name: name, url: board.root.appending(component: name))
+        #expect(file.opening == .finder)
+    }
 }

@@ -55,18 +55,27 @@ extension ViewTests {
             #expect(names == [.copy: ["a.png", "b.png"], .remove: [], .undo: ["a.png"]][work])
         }
 
-        @Test("T11-35 An open panel does not change a file with an empty item")
-        func openPanelKeepsTheFile() async throws {
-            let panel = try await Panel()
+        @Test("T11-35 An open panel shows the empty item of the file and does not change the file", arguments: [false, true])
+        func openPanelKeepsTheFile(opensAfterTheChange: Bool) async throws {
+            let panel = try await Panel(showsBoard: true)
             defer { panel.close() }
+            if opensAfterTheChange {
+                panel.model.openTask = nil
+                #expect(await panel.waits { panel.checklistFields.isEmpty && panel.text(of: .title) == nil })
+            }
             try panel.write(file: "---\ntitle: Alpha beta\nstatus: To Do\nchecklist:\n  - \"[ ] One\"\n  - \"[ ] \"\n---\n\n\(start)")
             let before = try panel.file()
             await panel.model.reload()
-            await panel.settle()
+            if opensAfterTheChange { panel.model.openTask = key }
             try #require(panel.model.tasks[key]?.checklist.count == 2)
+            _ = await panel.waits { !panel.checklistFields.isEmpty }
+            await panel.settle()
+            #expect(panel.checklistFields.map(\.string) == ["One", ""], "The empty item does not show")
             #expect(!panel.model.hasUnsavedEdits)
             await panel.model.flush()
+            await panel.settle()
             #expect(try panel.file() == before)
+            #expect(panel.checklistFields.map(\.string) == ["One", ""], "The empty item does not show")
         }
 
         @Test("T11-42 Add an item puts the cursor in the empty last item and adds no second one", arguments: [false, true])
@@ -98,18 +107,6 @@ extension ViewTests {
             }
             #expect(!panel.model.hasUnsavedEdits)
         }
-    }
-}
-
-private extension Panel {
-    var checklistFields: [LiveTextView] {
-        var found: [LiveTextView] = []
-        var views = window.contentView.map { [$0] } ?? []
-        while let view = views.popLast() {
-            if let field = view as? LiveTextView, field.accessibilityLabel()?.hasPrefix("Checklist item") == true { found.append(field) }
-            views += view.subviews
-        }
-        return found
     }
 }
 

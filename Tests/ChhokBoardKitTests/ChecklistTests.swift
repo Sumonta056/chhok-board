@@ -241,6 +241,68 @@ private func item(_ text: String, done: Bool = false) -> ChecklistItem {
         #expect(draft.rows.last?.id == last)
     }
 
+    @Test("T11-44 An item keeps its ID when an Agent changes its text at the same place", arguments: [
+        ([item("One, see log"), item("Two", done: true), item("Three")], [0, 1, 2]),
+        ([item("One"), item("Two, see log", done: true), item("Three")], [0, 1, 2]),
+        ([item("One"), item("Two", done: true), item("Different")], [0, 1, 2]),
+        ([item("One"), item("Two, see log"), item("Three")], [0, 1, 2]),
+        ([item("One, see log"), item("Two"), item("Three", done: true)], [0, 1, 2]),
+        ([item("One a"), item("Two b", done: true), item("Three c")], [0, 1, 2]),
+        ([item("One"), item("Two, see log", done: true), item("Three"), item("New")], [0, 1, 2, nil]),
+        ([item("New"), item("One"), item("Two, see log", done: true), item("Three")], [nil, 0, 1, 2]),
+    ] as [([ChecklistItem], [Int?])])
+    func changedTextKeepsTheID(changed: [ChecklistItem], from: [Int?]) {
+        expectRows(from, after: changed)
+    }
+
+    @Test("T11-44 A new, moved, ticked or removed item of an Agent gives the correct rows", arguments: [
+        ([item("New"), item("One"), item("Two", done: true), item("Three")], [nil, 0, 1, 2]),
+        ([item("One"), item("New"), item("Two", done: true), item("Three")], [0, nil, 1, 2]),
+        ([item("One"), item("Two", done: true), item("Three"), item("New")], [0, 1, 2, nil]),
+        ([item("Three"), item("One"), item("Two", done: true)], [2, 0, 1]),
+        ([item("Three"), item("Two", done: true), item("One")], [2, 1, 0]),
+        ([item("One", done: true), item("Two"), item("Three")], [0, 1, 2]),
+        ([item("Two"), item("One", done: true), item("Three")], [1, 0, 2]),
+        ([item("Two", done: true), item("Three")], [1, 2]),
+        ([item("One"), item("Three")], [0, 2]),
+        ([item("Two", done: true), item("Three"), item("New")], [1, 2, nil]),
+        ([item("New"), item("One"), item("Two", done: true)], [nil, 0, 1]),
+        ([], []),
+    ] as [([ChecklistItem], [Int?])])
+    func otherChangesOfAnAgent(changed: [ChecklistItem], from: [Int?]) {
+        expectRows(from, after: changed)
+    }
+
+    private func expectRows(_ from: [Int?], after changed: [ChecklistItem]) {
+        var draft = ChecklistDraft(three)
+        let ids = draft.rows.map(\.id)
+        draft.update(from: changed)
+        #expect(texts(draft) == changed.map(\.text))
+        #expect(draft.items == changed)
+        #expect(Set(draft.rows.map(\.id)).count == changed.count)
+        #expect(draft.rows.map { ids.firstIndex(of: $0.id) } == from)
+    }
+
+    @Test("T11-44 One of two equal items keeps its ID when an Agent changes its text", arguments: [0, 1])
+    func oneOfTwoEqualItemsChanges(index: Int) {
+        var items = [item("Same"), item("Same")]
+        var draft = ChecklistDraft(items)
+        let ids = draft.rows.map(\.id)
+        items[index] = item("Same, see log")
+        draft.update(from: items)
+        #expect(draft.rows.map(\.id) == ids)
+        #expect(draft.items == items)
+    }
+
+    @Test("T11-44 An empty item stays after the item whose text an Agent changed")
+    func emptyItemAfterAChangedItem() {
+        var draft = ChecklistDraft([three[0], item(""), three[1]])
+        let ids = draft.rows.map(\.id)
+        draft.update(from: [item("One, see log"), three[1]])
+        #expect(texts(draft) == ["One, see log", "", "Two"])
+        #expect(draft.rows.map(\.id) == ids)
+    }
+
     @Test("T11-42 Add an item gives the empty last item and adds no second one", arguments: ["", " ", "\u{200B}"])
     func addWithAnEmptyLastItem(text: String) {
         var draft = ChecklistDraft(three)
