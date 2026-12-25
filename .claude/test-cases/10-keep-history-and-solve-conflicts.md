@@ -32,3 +32,11 @@ Ticket: [10-keep-history-and-solve-conflicts](../../docs/tickets/10-keep-history
 | T10-26 | auto | Remove a Status that has a Task without the key `status` | The file has the Status that the person selected |
 | T10-27 | auto | Conflict in `status`, then a rename of that Status | The conflict shows the new name |
 | T10-28 | auto | Agent repairs a broken file with a new title while the trash starts and breaks it again, and the order changes during the trash. Then Undo and a repair | The title of the Agent stays |
+| T10-29 | auto | The order of a broken Task changes during the trash, then Undo and a repair | The new order is saved |
+| T10-30 | auto | Agent writes a Task file between the read and the write of a rename or a remove of a Status | Its change stays |
+| T10-31 | auto | Agent changes `project.md` between the read and the write of a project edit | Both changes stay |
+| T10-32 | auto | Agent writes a broken file between the read and the write of a save | An error, the text of the Agent stays, and the app keeps the edit |
+| T10-33 | auto | Agent removes the file between the read and the write of a save | The app writes the file again, as in D19. A change of only the order does not write it |
+| T10-34 | auto | Rename of a Status stops halfway, and the person moves a Task during it | No conflict with the name that the app wrote |
+| T10-35 | auto | Conflict in `status`, then a remove of the Status on one side | The conflict shows the Status that the person selected. It ends when both sides are equal |
+| T10-36 | auto | Task with a conflict in `status` goes to the Trash, a rename of the Status, then Undo | The conflict shows the new name |
