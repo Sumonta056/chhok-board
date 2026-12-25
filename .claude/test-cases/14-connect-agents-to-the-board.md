@@ -41,3 +41,4 @@ Ticket: [14-connect-agents-to-the-board](../../docs/tickets/14-connect-agents-to
 | T14-35 | auto | Project settings with eight Statuses, two Agent files, a note error and the question for a remove, in a height of 600 points | The content scrolls, and the buttons at the bottom stay visible |
 | T14-36 | manual | Snapshots of the settings window | The real preferences of the app do not change |
 | T14-37 | auto | The file has a note with a different text, for example of a different Project | The window says so and offers `Update note`. The click replaces only the note |
+| T14-38 | manual | Built app with a window of about 600 points: Project settings with eight Statuses and two Agent files | The sheet stays on the screen and scrolls, and the buttons at the bottom are visible |
