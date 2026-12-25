@@ -21,3 +21,13 @@ Ticket: [15-show-reminders](../../docs/tickets/15-show-reminders.md)
 | T15-15 | manual | First Due Date | macOS asks one time. No question at the first start |
 | T15-16 | manual | Permission is denied | All other functions work |
 | T15-17 | manual | Change of the time zone | The plan is correct after the next start |
+| T15-18 | auto | Tasks with the same Reminder time at the limit of 64 | The order and the choice are the same each time, by ID |
+| T15-19 | auto | The Reminder time is exactly now | No Reminder |
+| T15-20 | auto | The Project of the Task is not on the board | No Reminder and no crash |
+| T15-21 | auto | Unknown Status, and the first Status of the Project is closed | The Task is open and gets a Reminder, as in T15-07 |
+| T15-22 | auto | Many changes in one second | One new plan, with the last state |
+| T15-23 | auto | The board is not loaded yet, or it cannot load | The pending Reminders stay |
+| T15-24 | auto | An Agent sets the first Due Date | No question for permission |
+| T15-25 | manual | More than 64 Reminders, and the first ones show while the app stays open | The next ones enter the plan |
+| T15-26 | manual | Notifications go on in System Settings, and the person comes back | The sentence goes away, and the Reminders are planned |
+| T15-27 | manual | Click on a Reminder of a Task in another Project, and while a sheet is open | The correct Project and Task show, and no typed text is lost |
