@@ -268,8 +268,12 @@ final class Panel {
         try #require(window.makeFirstResponder(view))
     }
 
-    func write(file: String) throws {
-        try Data(file.utf8).write(to: root.appending(path: "home/t1.md"), options: .atomic)
+    func write(file: String, to name: String = "t1.md") throws {
+        try Data(file.utf8).write(to: root.appending(path: "home/\(name)"), options: .atomic)
+    }
+
+    func remove(_ name: String) throws {
+        try FileManager.default.removeItem(at: root.appending(path: "home/\(name)"))
     }
 
     func file() throws -> TaskOnDisk {
