@@ -106,6 +106,9 @@ private final class SaveStep {
             board.setPermissions(0o755, of: "home")
         } else {
             board.write("home/project.md", "---\nname: Home\n---\n")
+            for (id, order) in [("t1", 1000), ("t2", 2000), ("t3", 3000)] {
+                board.write("home/\(id).md", "---\ntitle: Task \(id)\nstatus: To Do\norder: \(order)\n---\n")
+            }
         }
         await model.submitQuickAdd()
         #expect(model.quickAdd == nil)
