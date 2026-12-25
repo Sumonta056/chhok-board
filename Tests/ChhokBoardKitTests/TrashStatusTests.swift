@@ -1,5 +1,6 @@
 @testable import ChhokBoardKit
 import Foundation
+import Synchronization
 import Testing
 
 private struct Change: Sendable, CustomTestStringConvertible {
@@ -151,6 +152,90 @@ private let changes = [
         expectClean(model)
     }
 
+    @Test("T09-82 The selected Status of an open broken Task stays when a different Task without an order moves during the trash",
+          arguments: [false, true])
+    func neighbourMovesDuringTheTrash(_ isRefused: Bool) async throws {
+        let model = try await modelWithoutOrders()
+        if isRefused { trash.refuse(.all) }
+        trash.hold()
+        let moving = Task { await model.trash(key) }
+        let end = ContinuousClock.now + .seconds(20)
+        while !trash.isBusy, .now < end { try await Task.sleep(for: .milliseconds(5)) }
+        let wasBusy = trash.isBusy
+        let order = model.tasks[key]?.order
+        model.move(TaskKey(project: "home", id: "t2"), to: "In Progress", before: nil)
+        let newOrder = model.tasks[key]?.order
+        trash.release()
+        await moving.value
+        try #require(wasBusy, "The Trash got no item")
+        try #require(order == nil && newOrder != nil, "The move does not change the broken Task")
+        if !isRefused { try await undoOnly(in: model) }
+        try await expectSelectedStatusAfterTheRepair(model)
+    }
+
+    @Test("T09-82 The selected Status of an open broken Task stays when its file is repaired while the trash starts")
+    func repairWhileTheTrashStarts() async throws {
+        let model = try await modelWithoutOrders()
+        let stop = DiskStop()
+        Task { await trash.disk.wait(for: stop) }
+        try await waits { stop.isBusy }
+        board.write("home/t1.md", textWithoutOrder())
+        let loading = Task { await model.reload() }
+        for _ in 0..<50 { await Task.yield() }
+        trash.hold()
+        let moving = Task { await model.trash(key) }
+        for _ in 0..<50 { await Task.yield() }
+        stop.release()
+        try await waits { trash.isBusy && model.drafts[key] != nil }
+        trash.release()
+        await moving.value
+        await loading.value
+        try await undoOnly(in: model)
+        try await expectSelectedStatusAfterTheRepair(model)
+    }
+
+    private func textWithoutOrder(_ extra: String = "") -> String {
+        "---\ntitle: Task t1\nstatus: To Do\n\(extra)---\n"
+    }
+
+    private func modelWithoutOrders() async throws -> BoardModel {
+        let model = try await makeModel(board, disk: trash.disk)
+        for id in ["t2", "t3"] { board.write("home/\(id).md", "---\ntitle: Task \(id)\nstatus: In Progress\n---\n") }
+        board.write("home/t1.md", textWithoutOrder())
+        await model.reload()
+        model.openTask = key
+        board.write("home/t1.md", textWithoutOrder("<<<<<<< HEAD\n"))
+        await model.reload()
+        try await model.removeStatus("To Do", movingTasksTo: "In Progress", in: "home")
+        try #require(model.tasks[key]?.status == "In Progress")
+        try #require(!model.hasUnsavedEdits)
+        return model
+    }
+
+    private func waits(until isTrue: () -> Bool) async throws {
+        let end = ContinuousClock.now + .seconds(20)
+        while !isTrue(), .now < end { try await Task.sleep(for: .milliseconds(5)) }
+        try #require(isTrue(), "The disk is not in the expected state")
+    }
+
+    private func undoOnly(in model: BoardModel) async throws {
+        let undo = try #require(model.notice?.undo)
+        await undo()
+    }
+
+    private func expectSelectedStatusAfterTheRepair(_ model: BoardModel) async throws {
+        #expect(model.tasks[key]?.status == "In Progress")
+        board.write("home/t1.md", textWithoutOrder())
+        await model.reload()
+        await model.flush()
+        await model.reload()
+        #expect(board.read("home/t1.md").contains("title: Task t1\n"))
+        #expect(board.read("home/t1.md").contains("status: In Progress\n"))
+        #expect(model.tasks[key]?.status == "In Progress")
+        #expect(!model.hasUnknownStatus(key))
+        expectClean(model)
+    }
+
     @Test("T09-79 The app has unfinished work until a rename or a remove of a Status has changed all files", arguments: changes)
     fileprivate func finishWorkWaitsForTheChange(_ change: Change) async throws {
         let held = HeldDisk(board)
@@ -180,4 +265,24 @@ private let changes = [
         try await changing?.value
         #expect(!model.hasUnfinishedWork)
     }
+}
+
+private final class DiskStop: Sendable {
+    private let state = Mutex(false)
+    private let gate = DispatchSemaphore(value: 0)
+
+    var isBusy: Bool { state.withLock { $0 } }
+
+    func wait() {
+        state.withLock { $0 = true }
+        if gate.wait(timeout: .now() + 20) == .timedOut { Issue.record("The test did not release the disk in time") }
+    }
+
+    func release() {
+        gate.signal()
+    }
+}
+
+private extension BoardDisk {
+    func wait(for stop: DiskStop) { stop.wait() }
 }
