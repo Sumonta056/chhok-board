@@ -1,5 +1,6 @@
 @testable import ChhokBoardKit
 import Foundation
+import Observation
 import Synchronization
 import Testing
 
@@ -92,8 +93,43 @@ private func isFolder(_ url: URL) -> Bool {
     return attributes?[.type] as? FileAttributeType == .typeDirectory
 }
 
+@MainActor
+private final class MessageLog {
+    private let model: BoardModel
+    private var texts: [String] = []
+    private var last: UUID?
+
+    init(_ model: BoardModel) {
+        self.model = model
+        watch()
+    }
+
+    func finish() async -> [String] {
+        for _ in 0..<50 { await Task.yield() }
+        return texts
+    }
+
+    private func watch() {
+        withObservationTracking { _ = model.notice } onChange: { [weak self] in
+            Task { @MainActor in
+                self?.read()
+                self?.watch()
+            }
+        }
+    }
+
+    private func read() {
+        guard let notice = model.notice, notice.id != last else { return }
+        last = notice.id
+        texts.append(notice.text)
+    }
+}
+
 private let original = "---\ntitle: Task t1\nstatus: To Do\norder: 1000\n---\n"
 private let movedText = "Task moved to the Trash"
+private let removedText = "The file of this task was removed"
+private let alreadyRemovedText = "The file of the task was already removed"
+private let failedTrashText = "The task could not be moved to the Trash. "
 private let failedUndoText = "The task could not be restored. It is in the Trash."
 private let emptiedTrashText = "The task could not be restored. It is not in the Trash."
 private let unreadableProjectText = "The file of the task is back, but the Project cannot be read."
@@ -141,12 +177,21 @@ private let unreadableProjectText = "The file of the task is back, but the Proje
         await model.trash(key)
         #expect(model.tasks[key] == nil)
         #expect(model.notice?.text == movedText)
-        return try #require(model.notice?.undo)
+        return try undoButton(in: model)
     }
 
     private func undo(in model: BoardModel) async throws {
-        let undo = try #require(model.notice?.undo)
+        let undo = try undoButton(in: model)
         await undo()
+    }
+
+    private func undoButton(in model: BoardModel) throws -> @MainActor @Sendable () async -> Void {
+        let notice = try #require(model.notice)
+        let undo = try #require(notice.undo)
+        return {
+            model.closeNotice(notice)
+            await undo()
+        }
     }
 
     private func whileTrashIsBusy(
@@ -372,7 +417,7 @@ private let unreadableProjectText = "The file of the task is back, but the Proje
         board.write(path, theirs)
         await model.trash(key)
         #expect(model.notice != nil)
-        if let undo = model.notice?.undo { await undo() }
+        if model.notice?.undo != nil { try await undo(in: model) }
         #expect(board.read(path) == theirs)
         #expect(model.tasks[key]?.title == "Theirs")
         #expect(model.conflicts[key]?.mine.title == "Mine")
@@ -876,14 +921,7 @@ private let unreadableProjectText = "The file of the task is back, but the Proje
     ])
     func agentRemovesTheFileDuringTheTrash(hasMove: Bool, isReloaded: Bool) async throws {
         let model = try await started()
-        var messages: [String] = []
-        let reader = Task {
-            while !Task.isCancelled {
-                if let text = model.notice?.text, text != messages.last { messages.append(text) }
-                await Task.yield()
-            }
-        }
-        defer { reader.cancel() }
+        let log = MessageLog(model)
         var running: [Task<Void, Never>] = []
         try await whileTrashIsBusy(with: { [disk = trash.disk, third] in _ = try? await disk.trash(third) }) {
             if hasMove { model.move(key, to: "To Do", before: nil) }
@@ -895,12 +933,230 @@ private let unreadableProjectText = "The file of the task is back, but the Proje
             try? remove(path)
         }
         for task in running { await task.value }
-        await letOthersRun()
-        #expect(messages == ["The file of the task was already removed"])
+        #expect(await log.finish() == [alreadyRemovedText])
         #expect(model.notice?.undo == nil)
         #expect(model.tasks[key] == nil)
         #expect(model.openTask == nil)
         #expect(!board.names(in: "home").contains("t1.md"))
         #expect(trash.items.map(\.lastPathComponent) == ["t3.md"])
+    }
+
+    private enum OtherMessage: CaseIterable {
+        case agentRemovesTheOpenTask, trashFails
+    }
+
+    private enum Leaving: CaseIterable {
+        case time, close, undo
+    }
+
+    private func cause(_ message: OtherMessage, in model: BoardModel) async throws {
+        switch message {
+        case .agentRemovesTheOpenTask:
+            model.openTask = second
+            try remove("home/t2.md")
+            await model.reload()
+            #expect(model.openTask == nil)
+        case .trashFails:
+            trash.refuse(.all)
+            await model.trash(third)
+            trash.refuse(.nothing)
+            #expect(model.tasks[third] != nil)
+        }
+    }
+
+    private func expect(_ message: OtherMessage, in model: BoardModel) {
+        switch message {
+        case .agentRemovesTheOpenTask: #expect(model.notice?.text == removedText)
+        case .trashFails: #expect(model.notice?.text.hasPrefix(failedTrashText) == true)
+        }
+        #expect(model.notice?.undo == nil)
+    }
+
+    @Test("T07-39 A message without Undo waits until the notice with Undo goes away, and then has its own time",
+          arguments: OtherMessage.allCases, Leaving.allCases)
+    private func messageWaitsForTheUndoNotice(_ message: OtherMessage, _ leaving: Leaving) async throws {
+        let model = try await started()
+        let undo = try await moveToTrash(key, in: model)
+        let first = try #require(model.notice)
+        let timer = NoticeTimer()
+        timer.show(first, in: model, isVoiceOverOn: leaving == .close)
+        await timer.settle()
+        try await cause(message, in: model)
+        #expect(model.notice?.id == first.id)
+
+        switch leaving {
+        case .time:
+            #expect(timer.waits == [.seconds(6)])
+            try await timer.finishAll()
+        case .close:
+            try await timer.finishAll()
+            #expect(model.notice?.id == first.id)
+            model.closeNotice(first)
+        case .undo:
+            model.closeNotice(first)
+            await undo()
+            #expect(model.tasks[key]?.title == "Task t1")
+            #expect(model.openTask == key)
+        }
+        expect(message, in: model)
+
+        let next = try #require(model.notice)
+        let count = timer.waits.count
+        timer.show(next, in: model, isVoiceOverOn: leaving == .close)
+        try await timer.wait { timer.waits.count > count }
+        #expect(timer.waits.last == .seconds(6))
+        try await timer.finishAll()
+        #expect(model.notice == nil)
+    }
+
+    @Test("T07-39 Only the last message that waits shows after the notice with Undo",
+          arguments: [OtherMessage.allCases, OtherMessage.allCases.reversed()])
+    private func onlyTheLastMessageShows(_ messages: [OtherMessage]) async throws {
+        let model = try await started()
+        _ = try await moveToTrash(key, in: model)
+        let first = try #require(model.notice)
+        for message in messages { try await cause(message, in: model) }
+        #expect(model.notice?.id == first.id)
+        model.closeNotice(first)
+        expect(try #require(messages.last), in: model)
+        model.closeNotice(try #require(model.notice))
+        #expect(model.notice == nil)
+    }
+
+    @Test("T07-39 A new notice with Undo replaces the old one at once, also when a message waits")
+    func newUndoNoticeReplacesTheOldOne() async throws {
+        let model = try await started()
+        _ = try await moveToTrash(key, in: model)
+        let first = try #require(model.notice)
+        try await cause(.trashFails, in: model)
+        #expect(model.notice?.id == first.id)
+        let undo = try await moveToTrash(second, in: model)
+        #expect(model.notice?.id != first.id)
+        await undo()
+        #expect(model.tasks[second] != nil)
+        #expect(model.tasks[key] == nil)
+    }
+
+    @Test("T07-40 After Undo of a Task with a half-written file, the Task opens again or a message shows")
+    func undoOfAHalfWrittenFile() async throws {
+        let model = try await started()
+        let half = "---\ntitle: Task t1\nsta"
+        board.write(path, half)
+        await model.reload()
+        try #require(model.openTask == key && model.tasks[key] != nil)
+        let undo = try await moveToTrash(key, in: model)
+        model.closeNotice(try #require(model.notice))
+        await undo()
+        #expect(board.read(path) == half)
+        #expect(trash.items.isEmpty)
+        let isOpen = model.openTask == key && model.tasks[key] != nil
+        let text = model.notice?.text ?? ""
+        let isTold = text.hasPrefix("The file of the task is back, but ") && text.hasSuffix(" cannot be read.")
+        #expect(isOpen || isTold)
+
+        board.write(path, original)
+        await model.reload()
+        #expect(model.tasks[key]?.title == "Task t1")
+    }
+
+    @Test("T07-41 Only one message shows when the Project folder is gone")
+    func trashWithoutTheProjectFolder() async throws {
+        let model = try await started()
+        let log = MessageLog(model)
+        try remove("home")
+        await model.trash(key)
+        #expect(await log.finish() == [failedTrashText + "The Central Folder has no Project folder “home”."])
+        #expect(model.notice?.undo == nil)
+        #expect(model.openTask == nil)
+        #expect(trash.items.isEmpty)
+    }
+
+    @Test("T07-41 Only one message shows when a file cannot go back to the folder", arguments: [false, true])
+    func oneMessageAfterAFailedMoveBack(isLocked: Bool) async throws {
+        let model = try await started(hasAttachments: true)
+        let log = MessageLog(model)
+        trash.refuse(.folders) { [board, path] in
+            if isLocked { board.setPermissions(0o500, of: "home") } else { board.makeFolder(path) }
+        }
+        defer { board.setPermissions(0o755, of: "home") }
+        await model.trash(key)
+        #expect(await log.finish() == [failedTrashText + "“t1.md” is in the Trash. The app could not put it back."])
+        #expect(model.openTask == nil)
+        #expect(trash.items.map(\.lastPathComponent) == ["t1.md"])
+    }
+
+    @Test("T07-41 Only one message shows when an Agent removes the file, other saves fail and the board reloads often",
+          arguments: [["t2"], ["t2", "t3"]])
+    func oneMessageWithFailedSaves(_ others: [String]) async throws {
+        for _ in 0..<30 {
+            let board = TemporaryBoard()
+            let model = try await makeModel(board, disk: TestTrash(board).disk)
+            if others == ["t2"] { try FileManager.default.removeItem(at: board.root.appending(path: "home/t3.md")) }
+            for id in ["t1"] + others { board.write("home/\(id).md", "---\ntitle: \(id)\nstatus: To Do\n---\n") }
+            await model.reload()
+            model.openTask = key
+            let log = MessageLog(model)
+            model.move(key, to: "To Do", before: nil)
+            for id in others { board.setPermissions(0o444, of: "home/\(id).md") }
+            try FileManager.default.removeItem(at: board.root.appending(path: path))
+            let running = Task { await model.trash(key) }
+            await Task.yield()
+            let reloads = Task { while model.isMovingToTrash(key) { await model.reload() } }
+            await running.value
+            await reloads.value
+            let texts = await log.finish()
+            #expect(texts == [alreadyRemovedText])
+            guard texts == [alreadyRemovedText] else { return }
+        }
+    }
+
+    @Test("T07-42 After a refused trash the Task has its old place, also when a different Task was moved",
+          arguments: [false, true])
+    func placeAfterARefusedTrash(hasOrders: Bool) async throws {
+        let model = try await started()
+        if !hasOrders {
+            for id in ["t1", "t2", "t3"] { board.write("home/\(id).md", "---\ntitle: \(id)\nstatus: To Do\n---\n") }
+            await model.reload()
+        }
+        trash.refuse(.all)
+        try await whileTrashIsBusy(with: { await model.trash(key) }) {
+            model.move(third, to: "To Do", before: "t2")
+            await letOthersRun()
+        }
+        #expect(model.columns(of: "home")[0].tasks.map(\.id) == ["t1", "t3", "t2"])
+        await model.flush()
+        #expect(model.saveError == nil)
+        await model.reload()
+        #expect(model.columns(of: "home")[0].tasks.map(\.id) == ["t1", "t3", "t2"])
+    }
+
+    @Test("T07-42 After a failed trash the Task shows the Attachment that an Agent added during it",
+          arguments: [false, true])
+    func attachmentAfterAFailedTrash(isSaveError: Bool) async throws {
+        let model = try await started()
+        var running: [Task<Void, Never>] = []
+        if isSaveError {
+            model.edit(key) { $0.title = "Mine" }
+            board.setPermissions(0o444, of: path)
+            try await whileTrashIsBusy(with: { [disk = trash.disk, third] in _ = try? await disk.trash(third) }) {
+                running.append(Task { await model.reload() })
+                await letOthersRun()
+                running.append(Task { await model.trash(key) })
+                await letOthersRun()
+                board.write("\(folder)/x.png", "x")
+            }
+        } else {
+            trash.refuse(.all)
+            try await whileTrashIsBusy(with: { await model.trash(key) }) {
+                board.write("\(folder)/x.png", "x")
+                running.append(Task { await model.reload() })
+                await letOthersRun()
+            }
+        }
+        for task in running { await task.value }
+        #expect(model.notice?.undo == nil)
+        #expect(model.tasks[key]?.title == (isSaveError ? "Mine" : "Task t1"))
+        #expect(model.attachments[key]?.map(\.name) == ["x.png"])
+        board.setPermissions(0o644, of: path)
     }
 }

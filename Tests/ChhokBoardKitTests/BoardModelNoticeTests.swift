@@ -54,6 +54,7 @@ final class NoticeTimer {
     @Test("T07-33 Without VoiceOver a notice goes away after 6 seconds, and not before", arguments: [false, true])
     func noticeWithoutVoiceOver(hasUndo: Bool) async throws {
         let notice = hasUndo ? notice : Notice(text: "The task could not be moved to the Trash.")
+        model.notice = nil
         model.notice = notice
         timer.show(notice, in: model, isVoiceOverOn: false)
         try await timer.wait { !timer.waits.isEmpty }
@@ -74,6 +75,7 @@ final class NoticeTimer {
     @Test("T07-33 A notice without Undo goes away after 6 seconds, also while VoiceOver is on")
     func noticeWithoutUndo() async throws {
         let message = Notice(text: "The task could not be moved to the Trash.")
+        model.notice = nil
         model.notice = message
         timer.show(message, in: model, isVoiceOverOn: true)
         try await timer.wait { !timer.waits.isEmpty }
