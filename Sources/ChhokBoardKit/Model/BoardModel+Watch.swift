@@ -21,12 +21,12 @@ extension BoardModel {
     }
 
     func closeRemovedTask() {
+        if let openTask, trashing.contains(openTask) { return }
         openTask = nil
-        notice = Notice(id: UUID(), text: "The file of this task was removed", undo: nil)
+        notice = Notice(text: "The file of this task was removed")
     }
 
     func keepOpenWork(in snapshot: inout BoardSnapshot) {
-        for key in trashing { keep(key, in: &snapshot) }
         if case .project(let id) = page, let project = project(id), !snapshot.projects.contains(where: { $0.id == id }),
            isBroken(id) || drafts.keys.contains(where: { $0.project == id }) {
             snapshot.projects.append(project)
@@ -79,7 +79,7 @@ extension BoardModel {
         self.project(project) == nil && !isBroken(project)
     }
 
-    private func isBroken(_ key: TaskKey) -> Bool {
+    func isBroken(_ key: TaskKey) -> Bool {
         hasProblem(at: "\(key.project)/\(key.id).md") || isBroken(key.project)
     }
 

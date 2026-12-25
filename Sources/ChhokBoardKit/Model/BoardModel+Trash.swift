@@ -31,39 +31,40 @@ extension BoardModel {
 
     private func moveToTrash(_ key: TaskKey) async {
         await flush()
-        guard drafts[key] == nil else {
+        guard saveErrors[key] == nil else {
             trashing.remove(key)
             show("The task was not moved to the Trash, because its last changes are not saved")
             return
         }
+        let task = tasks[key], files = attachments[key]
         do {
             let trashed = try await disk.trash(key)
             saveCount += 1
-            trashing.remove(key)
-            finish(trashed)
+            let removed = RemovedTask(
+                trashed: trashed, task: task, attachments: files, conflict: conflicts[key], draft: drafts[key]
+            )
+            forget(key)
+            guard !trashed.moved.isEmpty else {
+                show("The file of the task was already removed")
+                return
+            }
+            show("Task moved to the Trash") { [weak self] in await self?.undo(removed) }
         } catch {
-            trashing.remove(key)
             await reload()
+            trashing.remove(key)
             if tasks[key] == nil, openTask == key { openTask = nil }
             show("The task could not be moved to the Trash. \(error.localizedDescription)")
         }
     }
 
-    private func finish(_ trashed: TrashedTask) {
-        let key = trashed.key
-        let removed = RemovedTask(
-            trashed: trashed, task: tasks[key], attachments: attachments[key], conflict: conflicts[key]
-        )
+    private func forget(_ key: TaskKey) {
+        trashing.remove(key)
+        drafts[key] = nil
         tasks[key] = nil
         attachments[key] = nil
         conflicts[key] = nil
         if openTask == key { openTask = nil }
         updateTagFilter()
-        guard !trashed.moved.isEmpty else {
-            show("The file of the task was already removed")
-            return
-        }
-        show("Task moved to the Trash") { [weak self] in await self?.undo(removed) }
     }
 
     private func undo(_ removed: RemovedTask) async {
@@ -82,16 +83,22 @@ extension BoardModel {
             return
         }
         saveCount += 1
-        if tasks[key] == nil {
-            tasks[key] = removed.task
-            attachments[key] = removed.attachments
-        }
+        showAgain(removed)
         if conflicts[key] == nil { conflicts[key] = removed.conflict }
         await reload()
+        if project(key.project) != nil, isBroken(key) { showAgain(removed) }
+        if let draft = removed.draft { edit(key) { $0.order = draft.mine.order } }
         open(key)
         if project(key.project) == nil || isBroken(key.project) {
             show("The file of the task is back, but the Project cannot be read.")
         }
+    }
+
+    private func showAgain(_ removed: RemovedTask) {
+        let key = removed.trashed.key
+        guard tasks[key] == nil else { return }
+        tasks[key] = removed.task
+        attachments[key] = removed.attachments
     }
 
     private func open(_ key: TaskKey) {
@@ -115,12 +122,16 @@ private final class RemovedTask {
     let task: BoardTask?
     let attachments: [Attachment]?
     let conflict: TaskConflict?
+    let draft: TaskDraft?
     var isUsed = false
 
-    init(trashed: TrashedTask, task: BoardTask?, attachments: [Attachment]?, conflict: TaskConflict?) {
+    init(
+        trashed: TrashedTask, task: BoardTask?, attachments: [Attachment]?, conflict: TaskConflict?, draft: TaskDraft?
+    ) {
         self.trashed = trashed
         self.task = task
         self.attachments = attachments
         self.conflict = conflict
+        self.draft = draft
     }
 }

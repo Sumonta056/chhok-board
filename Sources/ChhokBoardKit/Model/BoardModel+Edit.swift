@@ -15,9 +15,14 @@ extension BoardModel {
     }
 
     public func edit(_ key: TaskKey, _ change: (inout BoardTask) -> Void) {
-        guard !trashing.contains(key), let old = tasks[key] else { return }
+        guard let old = tasks[key] else { return }
         var task = old
         change(&task)
+        if trashing.contains(key) {
+            let order = task.order
+            task = old
+            task.order = order
+        }
         guard task != old else { return }
         drafts[key] = TaskDraft(base: drafts[key]?.base ?? old, mine: task)
         tasks[key] = task
@@ -122,6 +127,7 @@ extension BoardModel {
         do {
             let outcome = try await disk.save(sent.mine, base: sent.base, in: key.project)
             saveCount += 1
+            guard drafts[key] != nil else { return true }
             saveErrors[key] = nil
             finish(sent, with: outcome, for: key)
             return true
@@ -139,7 +145,7 @@ extension BoardModel {
         } else {
             drafts[key] = nil
             tasks[key] = outcome.isRemoved ? nil : outcome.task
-            if outcome.isRemoved, openTask == key, !trashing.contains(key) { closeRemovedTask() }
+            if outcome.isRemoved, openTask == key { closeRemovedTask() }
             if let conflict = outcome.conflict {
                 conflicts[key] = conflicts[key].map(conflict.adding) ?? conflict
             }
