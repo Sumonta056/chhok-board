@@ -49,3 +49,7 @@ Ticket: [10-keep-history-and-solve-conflicts](../../docs/tickets/10-keep-history
 | T10-43 | auto | `record` with the same text as the last commit | No commit |
 | T10-44 | auto | The Central Folder is removed while the app runs | An error, and git does not make the folder |
 | T10-45 | auto | A folder inside Attachments is a repository | All other files are in the commit, and an error names this folder |
+| T10-46 | auto | git cannot keep the version of the person when a conflict starts | The app tries again at the next commit and before the quit, until the version is in the history |
+| T10-47 | auto | The Central Folder goes away while the app is open | No message about git shows. The one message of the session stays available for a later error |
+| T10-48 | auto | git fails while a different message is open | The open message stays. The message about git shows after it |
+| T10-49 | auto | `index.lock` of a stopped git stays in `.git` | The app does not remove it and shows one message. When it is gone, the next commit has all changes |
