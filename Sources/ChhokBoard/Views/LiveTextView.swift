@@ -153,6 +153,10 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
         super.viewWillMove(toWindow: window)
     }
 
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        kind.isField
+    }
+
     override func updateDragTypeRegistration() {
         if kind.isField, !isFocused { unregisterDraggedTypes() } else { super.updateDragTypeRegistration() }
     }
