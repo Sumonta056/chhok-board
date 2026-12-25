@@ -11,6 +11,37 @@ extension ViewTests {
             #expect(AppDelegate().model.history == nil)
         }
 
+        @Test("T10-46 The app asks before it closes when git cannot keep the version, and it closes without a question after git works",
+              arguments: ["Keep open", "Close"])
+        func quitWhileGitFails(_ answer: String) async throws {
+            _ = try #require(TestApplication.start())
+            let folder = FileManager.default.temporaryDirectory.appending(path: "ChhokBoardTests-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let program = folder.appending(path: "git"), fail = folder.appending(path: "fail")
+            try Data("#!/bin/sh\nif [ -e \"${0%/*}/fail\" ]; then echo \"fatal: no git today\" >&2; exit 128; fi\nexec /usr/bin/git \"$@\"\n".utf8).write(to: program)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+            try Data().write(to: fail)
+
+            let delegate = AppDelegate()
+            let panel = try await Panel(delegate: delegate)
+            defer { panel.close() }
+            delegate.model.history = GitHistory(root: AppPaths.root, git: program)
+            delegate.model.edit(key) { $0.description = "Mine\n" }
+            try panel.write("Theirs\n")
+            await delegate.model.flush()
+            try #require(delegate.model.conflicts[key]?.fields == [.description])
+
+            #expect(try await panel.quit(delegate, answer: answer) == (answer == "Close"))
+            #expect(panel.app.alerts == 1, "The app does not ask")
+            #expect(panel.app.alertTexts.contains { $0.localizedCaseInsensitiveContains("history") })
+            #expect(delegate.model.hasUnfinishedWork)
+            try FileManager.default.removeItem(at: fail)
+            #expect(try await panel.quit(delegate))
+            #expect(panel.app.alerts == 0)
+            #expect(!delegate.model.hasUnfinishedWork)
+        }
+
         @Test("T10-18 The app asks before it closes when git does not answer during a conflict", arguments: ["Keep open", "Close"])
         func quitWithoutGit(_ answer: String) async throws {
             _ = try #require(TestApplication.start())

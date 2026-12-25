@@ -27,6 +27,40 @@ private let reasons = [
     Reason(testDescription: "empty", output: "", part: "git"),
 ]
 
+private enum Message: String, Sendable {
+    case plain = "The file of this task was removed"
+    case other = "The task could not be restored"
+    case undo = "Task moved to the Trash"
+
+    var notice: Notice {
+        self == .undo ? Notice(text: rawValue) {} : Notice(text: rawValue)
+    }
+}
+
+private struct OpenMessages: Sendable, CustomTestStringConvertible {
+    let before: [Message]
+    var after: [Message] = []
+    let first: Message
+    let shown: Set<String>
+
+    var testDescription: String { "\(before), git, \(after)" }
+
+    init(_ before: [Message], then after: [Message] = [], first: Message, _ shown: [Message]) {
+        self.before = before
+        self.after = after
+        self.first = first
+        self.shown = Set(shown.map(\.rawValue))
+    }
+}
+
+private let openMessages = [
+    OpenMessages([.plain], first: .plain, [.plain]),
+    OpenMessages([.undo, .plain], first: .undo, [.undo, .plain]),
+    OpenMessages([.undo], then: [.plain], first: .undo, [.undo, .plain]),
+    OpenMessages([.plain], then: [.other], first: .other, [.other]),
+    OpenMessages([.plain], then: [.undo], first: .undo, [.undo]),
+]
+
 private final class ChangeCounter: Sendable {
     private let number = Mutex(0)
 
@@ -472,13 +506,14 @@ private final class ChangeCounter: Sendable {
         await model.flush()
         await model.finishWork()
         #expect(model.conflicts.count == 1)
-        #expect(!model.hasUnfinishedWork)
+        #expect(model.hasUnfinishedWork)
         #expect(model.notice == nil, "The notice comes a second time")
         #expect(messages() == ["Before"])
 
         try fake.work()
         board.write("home/t2.md", text("t2", "Agent 2"))
-        #expect(try await waits { messages().first == "Update board" })
+        #expect(try await waits { messages().contains("Update board") && versions(of: "t3").count == 1 })
+        #expect(try await waits { !model.hasUnfinishedWork })
         #expect(content().contains("title: Mine\n"))
         #expect(content("home/t2.md").contains("Agent 2\n"))
         #expect(model.notice == nil)
@@ -496,5 +531,195 @@ private final class ChangeCounter: Sendable {
         #expect(model.notice?.id == undo.id)
         model.closeNotice(undo)
         #expect(model.notice?.text.contains("fatal: no git today") == true)
+    }
+
+    private func failToKeep(in model: BoardModel, _ command: String? = nil) async throws {
+        fake.fail(command)
+        makeConflict(in: model)
+        await model.flush()
+        try #require(model.conflicts[key]?.fields == [.description])
+        #expect(try await waits { model.notice != nil })
+        try #require(versions().isEmpty)
+        #expect(model.hasUnfinishedWork, "The app forgets the version")
+    }
+
+    @Test("T10-46 A version that git could not keep is in the history after the next commit, one time",
+          arguments: [nil, "hash-object", "update-ref"])
+    func keepsTheVersionLater(_ command: String?) async throws {
+        let model = try await startWithHistory(short, changes: FolderWatcher.changes(in:))
+        try await failToKeep(in: model, command)
+        let text = try #require(model.conflicts[key]).mineText
+        try await Task.sleep(for: .seconds(2))
+        let calls = fake.calls.count
+        try await Task.sleep(for: .seconds(1))
+        #expect(fake.calls.count == calls, "The app calls git again without a change")
+        #expect(model.hasUnfinishedWork)
+
+        try fake.work()
+        for number in 1...3 {
+            board.write("home/t2.md", self.text("t2", "Agent \(number)"))
+            #expect(try await waits { content("home/t2.md").contains("Agent \(number)\n") })
+            #expect(try await waits { !versions().isEmpty && !model.hasUnfinishedWork })
+        }
+        await model.finishWork()
+        #expect(versions().map(\.text) == [text], "The version must be in the history one time")
+        #expect(try allTexts().contains("Theirs"))
+        #expect(content() == board.read("home/t1.md"))
+    }
+
+    @Test("T10-46 The end of the app tries again without a new change, and it does not wait when git still fails")
+    func keepsTheVersionBeforeTheQuit() async throws {
+        let model = try await startWithHistory(never)
+        try await failToKeep(in: model)
+        let calls = fake.calls.count
+        await model.finishWork()
+        #expect(fake.calls.count > calls, "The app does not try again")
+        #expect(model.hasUnfinishedWork)
+
+        try fake.work()
+        await model.finishWork()
+        #expect(!model.hasUnfinishedWork)
+        #expect(versions().map(\.text) == [model.conflicts[key]?.mineText])
+        await model.finishWork()
+        #expect(versions().count == 1)
+    }
+
+    @Test("T10-46 All versions that git could not keep are in the history in their order")
+    func keepsManyVersionsLater() async throws {
+        let model = try await startWithHistory(never)
+        try await failToKeep(in: model)
+        makeConflict(in: model, mine: "Mine 2", theirs: "Theirs 2")
+        makeConflict(in: model, "t2", mine: "Mine t2")
+        await model.flush()
+        await model.finishWork()
+        #expect(model.hasUnfinishedWork)
+
+        try fake.work()
+        await model.finishWork()
+        #expect(!model.hasUnfinishedWork)
+        let texts = versions().map(\.text)
+        try #require(texts.count == 2)
+        #expect(texts[0].contains("Mine 2\n") && texts[1].contains("Mine\n"))
+        #expect(versions(of: "t2").count == 1)
+    }
+
+    @Test("T10-46 The end of the app during the next try does not write the version two times")
+    func quitDuringTheNextTry() async throws {
+        let model = try await startWithHistory(short, changes: FolderWatcher.changes(in:))
+        try await failToKeep(in: model)
+        try fake.work()
+        fake.hold("update-ref")
+        board.write("home/t2.md", text("t2", "Agent"))
+        try #require(try await waits { fake.isHeld(at: "update-ref") }, "The next commit does not try again")
+        #expect(model.hasUnfinishedWork)
+        let finish = Task { await model.finishWork() }
+        try await Task.sleep(for: .milliseconds(300))
+        try fake.release("update-ref")
+        await finish.value
+        #expect(!model.hasUnfinishedWork)
+        #expect(versions().count == 1)
+        board.write("home/t2.md", text("t2", "Agent again"))
+        #expect(try await waits { content("home/t2.md").contains("Agent again\n") })
+        #expect(versions().count == 1)
+    }
+
+    @Test("T10-47 A Central Folder that goes away shows no message about git, and a later error still shows one",
+          arguments: [false, true])
+    func centralFolderGoesAway(duringACommit: Bool) async throws {
+        let elsewhere = TemporaryBoard()
+        let model = try await startWithHistory(short, changes: FolderWatcher.changes(in:))
+        if duringACommit {
+            fake.hold("add")
+            board.write("home/t2.md", text("t2", "Agent"))
+            try #require(try await waits { fake.isHeld(at: "add") })
+        }
+        let away = elsewhere.root.appending(path: "away")
+        try FileManager.default.moveItem(at: board.root, to: away)
+        try #require(try await waits { model.loadError != nil })
+        if duringACommit { try fake.release("add") }
+        try await Task.sleep(for: .seconds(2))
+        #expect(model.notice == nil)
+        #expect(!FileManager.default.fileExists(atPath: board.root.path))
+
+        try FileManager.default.moveItem(at: away, to: board.root)
+        try #require(try await waits { model.loadError == nil })
+        #expect(model.notice == nil)
+        fake.fail()
+        board.write("home/t2.md", text("t2", "Agent 2"))
+        #expect(try await waits { model.notice != nil }, "The one message of the session is not available")
+        #expect(model.notice?.text.contains("fatal: no git today") == true)
+    }
+
+    @Test("T10-47 An error of git after the folder goes away, and before the board knows it, shows no message")
+    func centralFolderIsGoneBeforeTheReload() async throws {
+        let elsewhere = TemporaryBoard()
+        let model = try await startWithHistory(never)
+        fake.hold("add")
+        makeConflict(in: model)
+        await model.flush()
+        try #require(try await waits { fake.isHeld(at: "add") })
+        let away = elsewhere.root.appending(path: "away")
+        try FileManager.default.moveItem(at: board.root, to: away)
+        try fake.release("add")
+        await model.finishWork()
+        #expect(model.notice == nil)
+        #expect(model.hasUnfinishedWork)
+
+        try FileManager.default.moveItem(at: away, to: board.root)
+        await model.finishWork()
+        #expect(!model.hasUnfinishedWork)
+        #expect(versions().count == 1)
+        #expect(model.notice == nil)
+    }
+
+    @Test("T10-48 The message about git shows after each open and each waiting message", arguments: openMessages)
+    fileprivate func messagesBeforeGit(_ open: OpenMessages) async throws {
+        let model = try await startWithHistory(never)
+        for message in open.before { model.notice = message.notice }
+        fake.fail()
+        makeConflict(in: model)
+        await model.flush()
+        await model.finishWork()
+        #expect(model.notice?.text == open.before.first?.rawValue, "The message about git replaces an open message")
+        for message in open.after { model.notice = message.notice }
+
+        var shown: [String] = []
+        while let notice = model.notice, shown.count < 10 {
+            shown.append(notice.text.contains("fatal: no git today") ? "git" : notice.text)
+            model.closeNotice(notice)
+        }
+        #expect(shown.filter { $0 == "git" }.count == 1)
+        #expect(shown.first == open.first.rawValue)
+        #expect(Set(shown) == open.shown.union(["git"]))
+        if open.after.isEmpty { #expect(shown.last == "git") }
+    }
+
+    @Test("T10-49 The app does not remove an old index.lock and shows one message, and the next commit after the lock has all changes")
+    func lockOfAStoppedGit() async throws {
+        let model = try await startWithHistory(short, changes: FolderWatcher.changes(in:))
+        let lock = board.root.appending(path: ".git/index.lock")
+        try Data("lock".utf8).write(to: lock)
+        let old = Date(timeIntervalSince1970: 1_700_000_000)
+        try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: lock.path)
+
+        board.write("home/t1.md", text("t1", "Agent 1"))
+        try #require(try await waits { model.notice != nil })
+        let notice = try #require(model.notice)
+        #expect(notice.text.localizedCaseInsensitiveContains("history") && notice.text.count <= 200)
+        model.closeNotice(notice)
+        let calls = fake.calls.count
+        board.write("home/t2.md", text("t2", "Agent 2"))
+        #expect(try await waits { fake.calls.count > calls })
+        try await Task.sleep(for: .seconds(1))
+        #expect(model.notice == nil, "The message comes a second time")
+        #expect(messages() == ["Before"])
+        #expect(board.read(".git/index.lock") == "lock")
+
+        try FileManager.default.removeItem(at: lock)
+        board.write("home/t3.md", text("t3", "Agent 3"))
+        #expect(try await waits { messages().count > 1 })
+        for number in 1...3 { #expect(content("home/t\(number).md").contains("Agent \(number)\n")) }
+        #expect(messages() == ["Update board", "Before"])
+        #expect(model.notice == nil)
     }
 }
