@@ -4,7 +4,7 @@ import Synchronization
 import Testing
 
 @MainActor
-@Suite(.timeLimit(.minutes(2))) struct BoardModelWatchTests {
+@Suite(.mainActorLimit, .timeLimit(.minutes(2))) struct BoardModelWatchTests {
     private let board = TemporaryBoard()
     private let elsewhere = TemporaryBoard()
     private let key = TaskKey(project: "home", id: "t1")
