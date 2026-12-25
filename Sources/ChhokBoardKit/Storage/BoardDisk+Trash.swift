@@ -26,27 +26,29 @@ extension BoardDisk {
     }
 
     public func restore(_ trashed: TrashedTask) throws {
-        _ = try projectFolder(trashed.key.project)
+        let project = try projectFolder(trashed.key.project)
         for item in trashed.moved {
             guard !isMissing(item.to) else { throw TrashError.notInTrash(item.from.lastPathComponent) }
             guard isMissing(item.from) else { throw TrashError.nameIsUsed(item.from.lastPathComponent) }
+            for folder in folders(from: project, to: item.from) where !isMissing(folder) && !isFolder(folder) {
+                throw AttachmentError.notAFolder(folder.lastPathComponent)
+            }
         }
 
-        var newFolder: URL?
+        var newFolders: [URL] = []
         var restored: [(from: URL, to: URL)] = []
         do {
             for item in trashed.moved.reversed() {
-                let parent = item.from.deletingLastPathComponent()
-                if isMissing(parent) {
-                    try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: false)
-                    newFolder = parent
+                for folder in folders(from: project, to: item.from) where isMissing(folder) {
+                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+                    newFolders.append(folder)
                 }
                 try FileManager.default.moveItem(at: item.to, to: item.from)
                 restored.append(item)
             }
         } catch {
             for item in restored { try? FileManager.default.moveItem(at: item.from, to: item.to) }
-            if let newFolder { rmdir(newFolder.path) }
+            for folder in newFolders.reversed() { rmdir(folder.path) }
             throw error
         }
     }
@@ -70,6 +72,19 @@ extension BoardDisk {
             try DiskItem.list(parent.url) { $0.lowercased() == key.id.lowercased() }.first { $0.type == .directory }
         }
         return [file.url] + (folder.map { [$0.url] } ?? [])
+    }
+
+    private func folders(from project: URL, to item: URL) -> [URL] {
+        var folder = project
+        return item.pathComponents.dropFirst(project.pathComponents.count).dropLast().map { name in
+            folder.append(component: name)
+            return folder
+        }
+    }
+
+    private func isFolder(_ url: URL) -> Bool {
+        let type = try? FileManager.default.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType
+        return type == .typeDirectory
     }
 
     private func isMissing(_ url: URL) -> Bool {
