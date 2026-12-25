@@ -53,7 +53,7 @@ struct TaskPanel: View {
             .accessibilityLabel("Show the file in Finder")
             .accessibilityValue(path)
             .frame(maxWidth: .infinity, alignment: .leading)
-            PanelButton(name: "Move the task to the Trash", symbol: "trash") { Task { await model.trash(key) } }
+            PanelButton(name: "Move the task to the Trash", symbol: "trash") { model.finishLetterAndTrash(key) }
             PanelButton(name: "Close the task", symbol: "xmark") { model.openTask = nil }
         }
         .frame(height: 40)

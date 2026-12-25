@@ -19,13 +19,20 @@ struct TrashCommands: Commands {
 
     private func moveToTrash() {
         let window = NSApp.keyWindow
+        let press = NSApp.currentEvent.flatMap { $0.type == .keyDown ? $0 : nil }
         guard !BoardFocus.isOutsideBoard(window) else {
-            (window?.firstResponder as? NSText)?.doCommand(by: #selector(NSResponder.deleteToBeginningOfLine))
+            if let press { (window?.firstResponder as? NSText)?.keyDown(with: press) }
             return
         }
-        if let event = NSApp.currentEvent, event.type == .keyDown, event.isARepeat { return }
-        guard let key else { return }
-        Task { await model.trash(key) }
+        guard press?.isARepeat != true, let key else { return }
+        model.finishLetterAndTrash(key)
+    }
+}
+
+extension BoardModel {
+    func finishLetterAndTrash(_ key: TaskKey) {
+        LiveTextView.finishLetter()
+        Task { await trash(key) }
     }
 }
 
