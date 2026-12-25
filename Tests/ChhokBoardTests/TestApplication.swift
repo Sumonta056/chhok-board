@@ -9,6 +9,7 @@ final class TestApplication: NSApplication {
     var closeAnswers: [Bool] = []
     var alerts = 0
     var alertAnswer = "Close"
+    var nextEvents: [NSEvent] = []
 
     static func start() -> TestApplication? {
         setenv("APP_ROOT", root.path, 1)
@@ -30,6 +31,16 @@ final class TestApplication: NSApplication {
 
     override func reply(toApplicationShouldTerminate shouldTerminate: Bool) {
         closeAnswers.append(shouldTerminate)
+    }
+
+    override func nextEvent(
+        matching mask: NSEvent.EventTypeMask, until expiration: Date?, inMode mode: RunLoop.Mode, dequeue deqFlag: Bool
+    ) -> NSEvent? {
+        guard let event = nextEvents.first else {
+            return super.nextEvent(matching: mask, until: expiration, inMode: mode, dequeue: deqFlag)
+        }
+        if deqFlag { nextEvents.removeFirst() }
+        return event
     }
 
     override func terminate(_ sender: Any?) {}

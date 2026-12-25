@@ -62,7 +62,7 @@ nonisolated enum BoardField: String, CaseIterable, CustomTestStringConvertible {
 final class Panel {
     let app: TestApplication
     let model: BoardModel
-    let window: NSWindow
+    let window: HiddenWindow
     private let root: URL
 
     init(showsBoard: Bool = false, width: Double? = nil, text: String = start, delegate: AppDelegate? = nil) async throws {
@@ -73,7 +73,7 @@ final class Panel {
         try Data("---\nname: Home\n---\n".utf8).write(to: root.appending(path: "home/project.md"))
         model = delegate?.model
             ?? BoardModel(disk: BoardDisk(root: root), saveDelay: .seconds(60), changes: { _ in AsyncStream { _ in } })
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width ?? (showsBoard ? 1400 : 600), height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+        window = HiddenWindow(contentRect: NSRect(x: 0, y: 0, width: width ?? (showsBoard ? 1400 : 600), height: 900), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         app.testWindow = window
         try write(text)
@@ -148,6 +148,77 @@ final class Panel {
         await settle()
         let shown = view.convert(view.bounds, to: nil)
         try #require(shown.insetBy(dx: 0, dy: -8).contains(other.convert(other.bounds, to: nil)), "The field is not below the panel")
+    }
+
+    func click(_ field: Field) async throws {
+        try #require(window.isOutsideTheScreens)
+        let view = try self.view(of: field)
+        let frame = view.convert(view.bounds, to: nil)
+        let place = NSPoint(x: frame.minX + 30, y: frame.maxY - 10)
+        func event(_ type: NSEvent.EventType) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(
+                with: type, location: place, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1
+            ))
+        }
+        let up = try event(.leftMouseUp)
+        let down = try event(.leftMouseDown)
+        app.nextEvents = [up]
+        window.sendEvent(down)
+        app.nextEvents.forEach(window.sendEvent)
+        app.nextEvents = []
+        await settle()
+    }
+
+    func takesFirstClick(_ field: Field) throws -> Bool {
+        let view = try self.view(of: field)
+        let frame = view.convert(view.bounds, to: nil)
+        let content = try #require(window.contentView)
+        let place = content.convert(NSPoint(x: frame.minX + 30, y: frame.maxY - 10), from: nil)
+        let hit = try #require(content.hitTest(content.superview.map { content.convert(place, to: $0) } ?? place))
+        try #require(hit === view || hit.isDescendant(of: view) || view.isDescendant(of: hit))
+        return hit.acceptsFirstMouse(for: nil)
+    }
+
+    func scroll(to place: Double) async throws {
+        let scroll = try panelScroll
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: place))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        await settle()
+        let shown = try scrollPlace
+        try #require(abs(shown - place) < 1)
+    }
+
+    var scrollPlace: Double {
+        get throws { try panelScroll.contentView.bounds.minY }
+    }
+
+    var lastScrollPlace: Double {
+        get throws {
+            let scroll = try panelScroll
+            return try #require(scroll.documentView).frame.height - scroll.contentView.bounds.height
+        }
+    }
+
+    func showsCursor(in editor: NSTextView) throws -> Bool {
+        let layout = try #require(editor.textLayoutManager)
+        let end = try #require(layout.location(layout.documentRange.location, offsetBy: NSMaxRange(editor.selectedRange())))
+        layout.ensureLayout(for: layout.documentRange)
+        var place: CGRect?
+        layout.enumerateTextSegments(in: NSTextRange(location: end), type: .standard) { _, frame, _, _ in
+            place = frame
+            return false
+        }
+        let origin = editor.textContainerOrigin
+        let cursor = editor.convert(try #require(place).offsetBy(dx: origin.x, dy: origin.y), to: nil)
+        try #require(cursor.height > 10, "The cursor has no place")
+        let shown = try panelScroll.contentView
+        let frame = shown.convert(shown.bounds, to: nil)
+        return cursor.minY >= frame.minY - 4 && cursor.maxY <= frame.maxY + 4
+    }
+
+    private var panelScroll: NSScrollView {
+        get throws { try #require(Self.scrollViews(around: view(of: .description)).last) }
     }
 
     func press(_ key: Key) async throws {
@@ -358,6 +429,34 @@ nonisolated enum Key: String, CaseIterable, CustomTestStringConvertible {
 
 nonisolated enum EditCommand: String {
     case undo, redo
+}
+
+final class HiddenWindow: NSWindow {
+    var isOutsideTheScreens: Bool { isVisible && !NSScreen.screens.contains { $0.frame.intersects(frame) } }
+
+    func showOutsideTheScreens() {
+        setFrameOrigin(NSPoint(x: -9000, y: -9000))
+        guard !NSScreen.screens.contains(where: { $0.frame.intersects(frame) }) else { return }
+        super.order(.below, relativeTo: 0)
+    }
+
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+
+    override func order(_ place: NSWindow.OrderingMode, relativeTo otherWin: Int) {
+        if place == .out { super.order(place, relativeTo: otherWin) }
+    }
+
+    override func orderFrontRegardless() {}
+
+    override func makeKeyAndOrderFront(_ sender: Any?) {}
+
+    override func makeKey() {}
+
+    override func nextEvent(
+        matching mask: NSEvent.EventTypeMask, until expiration: Date?, inMode mode: RunLoop.Mode, dequeue deqFlag: Bool
+    ) -> NSEvent? {
+        NSApp.nextEvent(matching: mask, until: expiration, inMode: mode, dequeue: deqFlag)
+    }
 }
 
 struct TaskOnDisk: Equatable {
