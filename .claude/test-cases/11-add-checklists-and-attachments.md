@@ -52,3 +52,6 @@ Ticket: [11-add-checklists-and-attachments](../../docs/tickets/11-add-checklists
 | T11-46 | auto | An Agent puts a link or a Finder alias in the Attachments folder | It shows in Finder and does not open |
 | T11-47 | auto | A held Delete key that starts in an empty item | The empty item goes away, and the item before it keeps its text until a new press |
 | T11-48 | auto | Attachments with `.mobileprovision`, `.p12`, `.pfx`, `.cer`, `.crt`, `.webbookmark`, `.safariextz`, `.crx`, `.internetconnect`, `.networkconnect` | They show in Finder and do not open |
+| T11-49 | auto | An Agent changes the checklist, and the person types, ticks, moves, adds or removes an item before the change shows | Both changes stay, as in T05-56 |
+| T11-50 | auto | An Agent removes the item with the cursor while a letter is not finished, for example in Bangla | The letter is not lost without a conflict |
+| T11-51 | auto | An Agent adds an item directly before the item with the cursor and also changes the text of that item | The cursor stays in the item with the most similar text |
