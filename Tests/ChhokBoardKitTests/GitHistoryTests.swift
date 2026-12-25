@@ -4,6 +4,8 @@ import Testing
 
 private enum Place: CaseIterable, Sendable { case repository, global }
 
+private enum IgnorePlace: CaseIterable, Sendable { case excludesFile, home, configHome }
+
 private enum Call: CaseIterable, Sendable {
     case commitAll, record
 
@@ -428,5 +430,157 @@ private enum Call: CaseIterable, Sendable {
         #expect(try messages() == ["Keep", "Save"])
         let isExact = try content("home/a.md") == text
         #expect(isExact)
+    }
+
+    private func makeInnerRepository(hasCommit: Bool) throws {
+        let folder = board.root.appending(path: "home")
+        try git(folder, "init", "-q")
+        guard hasCommit else { return }
+        try git(folder, "add", "-A")
+        try git(folder, "-c", "user.name=a", "-c", "user.email=a@a", "commit", "-qm", "Inner")
+    }
+
+    private func gitError(_ action: () async throws -> Void) async throws -> String? {
+        do {
+            try await action()
+            return nil
+        } catch GitError.failed(let message) {
+            return message
+        }
+    }
+
+    private func expectOtherProjectsAreCommitted(isKnownBefore: Bool, hasInnerCommit: Bool) async throws {
+        board.write("home/a.md", "one")
+        board.write("alpha/b.md", "one")
+        board.write("work/c.md", "one")
+        let history = history
+        if isKnownBefore { try await history.commitAll("Before") }
+        try makeInnerRepository(hasCommit: hasInnerCommit)
+        board.write("home/a.md", "two")
+        let before = board.items().filter { $0.key.hasPrefix("home") }
+
+        for text in ["two", "three"] {
+            board.write("alpha/b.md", text)
+            board.write("work/c.md", text)
+            let message = try await gitError { try await history.commitAll(text) }
+            #expect(try messages().first == text)
+            #expect(try content("alpha/b.md") == text)
+            #expect(try content("work/c.md") == text)
+            let isComplete = try files().contains("home/a.md") && content("home/a.md") == "two"
+            #expect(message?.contains("home") == true || (!hasInnerCommit && isComplete && message == nil))
+        }
+        let head = try git(board.root, "rev-parse", "HEAD")
+        _ = try await gitError { try await history.commitAll("Nothing changed") }
+        #expect(try git(board.root, "rev-parse", "HEAD") == head)
+        if isKnownBefore { #expect(try content("home/a.md", in: "HEAD~2") == "one") }
+        #expect(board.items().filter { $0.key.hasPrefix("home") } == before)
+    }
+
+    @Test("T10-38 A Project folder that is a repository without a commit does not stop the history of the other Projects",
+          arguments: [false, true])
+    func innerRepositoryWithoutACommit(_ isKnownBefore: Bool) async throws {
+        try await expectOtherProjectsAreCommitted(isKnownBefore: isKnownBefore, hasInnerCommit: false)
+    }
+
+    @Test("T10-39 A Project folder that is a repository with a commit gives an error with its name, and the other Projects are committed",
+          arguments: [false, true])
+    func innerRepositoryWithACommit(_ isKnownBefore: Bool) async throws {
+        try await expectOtherProjectsAreCommitted(isKnownBefore: isKnownBefore, hasInnerCommit: true)
+    }
+
+    @Test("T10-40 A version of a Task in a Project folder that is a repository is in the history, or there is an error",
+          arguments: [false, true], [false, true])
+    func recordsInAnInnerRepository(_ hasInnerCommit: Bool, _ isKnownBefore: Bool) async throws {
+        board.write("home/a.md", "theirs")
+        board.write("work/c.md", "one")
+        let history = history
+        if isKnownBefore { try await history.commitAll("Before") }
+        try makeInnerRepository(hasCommit: hasInnerCommit)
+        _ = try await gitError { try await history.commitAll("Save") }
+        let before = filesOnDisk()
+        let error = try await gitError { try await history.record("mine", at: "home/a.md", message: "Keep") }
+
+        if let error {
+            #expect(!error.isEmpty)
+            #expect(try !messages().contains("Keep"))
+        } else {
+            #expect(try messages().first == "Keep")
+            #expect(try content("home/a.md") == "mine")
+        }
+        #expect(try content("work/c.md") == "one")
+        #expect(filesOnDisk() == before)
+    }
+
+    @Test("T10-41 A global ignore file does not keep files of the board out of the history",
+          arguments: IgnorePlace.allCases)
+    fileprivate func globalIgnoreFile(_ place: IgnorePlace) async throws {
+        let rules = "*.md\nattachments/\n"
+        var environment = environment
+        switch place {
+        case .excludesFile:
+            elsewhere.write("rules", rules)
+            let path = elsewhere.root.appending(path: "rules").path
+            elsewhere.write(".gitconfig", "[core]\n\texcludesFile = \(path)\n")
+        case .home:
+            elsewhere.write(".config/git/ignore", rules)
+        case .configHome:
+            elsewhere.write("settings/git/ignore", rules)
+            environment["XDG_CONFIG_HOME"] = elsewhere.root.appending(path: "settings").path
+        }
+        let paths = ["home/a.md", "home/attachments/a/x.png"]
+        for path in paths { board.write(path, "one") }
+        try git(board.root, "init", "-q")
+        for path in paths { _ = try gitData(board.root, ["check-ignore", path], environment: environment) }
+
+        try await GitHistory(root: board.root, environment: environment).commitAll("Save")
+        #expect(try files() == Set(paths))
+    }
+
+    @Test("T10-42 A commit follows .gitignore in the Central Folder, and a version of an ignored file is still in the history")
+    func ignoreFileOfTheBoard() async throws {
+        board.write(".gitignore", "*.log\nprivate/\n")
+        board.write("home/a.md", "one")
+        board.write("home/a.log", "log")
+        board.write("private/b.md", "theirs")
+        let history = history
+        try await history.commitAll("Save")
+        #expect(try files() == [".gitignore", "home/a.md"])
+
+        let before = filesOnDisk()
+        try await history.record("mine", at: "private/b.md", message: "Keep")
+        #expect(try messages() == ["Keep", "Save"])
+        #expect(try content("private/b.md") == "mine")
+        #expect(filesOnDisk() == before)
+        try await history.commitAll("Next")
+        let kept = try git(board.root, "log", "--format=%H", "--grep=^Keep$")
+        #expect(try content("private/b.md", in: kept) == "mine")
+    }
+
+    @Test("T10-43 A version with the same text as the last commit makes no commit", arguments: [false, true])
+    func recordsTheSameText(_ isChangedOnDisk: Bool) async throws {
+        board.write("home/a.md", "one\n")
+        board.write("home/b.md", "one\n")
+        let history = history
+        try await history.commitAll("Save")
+        if isChangedOnDisk { board.write("home/a.md", "theirs\n") }
+        try await history.record("one\n", at: "home/a.md", message: "Same as the commit")
+        #expect(try messages() == ["Save"])
+        try await history.record("mine\n", at: "home/a.md", message: "Keep")
+        try await history.record("mine\n", at: "home/a.md", message: "Same as the version")
+        #expect(try messages() == ["Keep", "Save"])
+        #expect(try content("home/a.md") == "mine\n")
+    }
+
+    @Test("T10-44 A Central Folder that is not there gives an error, and git does not make the folder",
+          arguments: Call.allCases, [false, true])
+    fileprivate func centralFolderIsRemoved(_ call: Call, _ hasCommit: Bool) async throws {
+        let history = history
+        if hasCommit {
+            board.write("home/a.md", "one")
+            try await history.commitAll("Save")
+        }
+        try FileManager.default.removeItem(at: board.root)
+        await expectGitError { try await call.run(history, "Next") }
+        #expect(!FileManager.default.fileExists(atPath: board.root.path))
     }
 }
