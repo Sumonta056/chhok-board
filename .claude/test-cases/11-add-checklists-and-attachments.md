@@ -22,3 +22,15 @@ Ticket: [11-add-checklists-and-attachments](../../docs/tickets/11-add-checklists
 | T11-16 | manual | Drop an image and a PDF at the same time | Both are stored |
 | T11-17 | manual | Click on an image, then Escape | It opens large and closes |
 | T11-18 | manual | Return and Delete in the checklist | A new item, and an empty item goes away |
+| T11-19 | auto | Name longer than 255 characters or bytes, also in Bangla | Shortened, the type stays, and equal long names stay unique |
+| T11-20 | auto | Bangla name with a hidden joiner (U+200C or U+200D) | The joiner goes away, and no `-` splits the word |
+| T11-21 | auto | Remove an Attachment with an empty name or a name such as `../../project.md` | An error, and nothing moves |
+| T11-22 | auto | Remove an Attachment that an Agent already removed | A readable error, and nothing changes |
+| T11-23 | auto | The Trash refuses the file | An error, and the file stays |
+| T11-24 | auto | Remove `a.png`, add a new `a.png`, then Undo | An error, the new file stays, and the old file stays in the Trash |
+| T11-25 | auto | Remove the last Attachment, the `attachments` folder disappears, then Undo | The file comes back |
+| T11-26 | auto | The write fails | An error, no half file, and no new empty folder |
+| T11-27 | auto | `attachments` or `attachments/<id>` is a link to another folder | An error, and nothing changes outside the Central Folder |
+| T11-28 | auto | Name with two types, such as `backup.tar.gz` | `backup-tar.gz` |
+| T11-29 | auto | Model: remove an Attachment, then Undo | The list, the notice `Attachment moved to the Trash`, and the list as before |
+| T11-30 | auto | Model: store a large file | The main thread stays free during the copy |
