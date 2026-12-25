@@ -162,6 +162,30 @@ final class Panel {
         await settle()
     }
 
+    func quit(_ delegate: AppDelegate, answer: String = "Close") async throws -> Bool {
+        app.closeAnswers = []
+        app.alerts = 0
+        app.alertAnswer = answer
+        switch delegate.applicationShouldTerminate(app) {
+        case .terminateNow: return true
+        case .terminateLater:
+            try #require(await waits { !app.closeAnswers.isEmpty }, "The app does not answer")
+            try #require(app.closeAnswers.count == 1)
+            return app.closeAnswers[0]
+        default: return false
+        }
+    }
+
+    func chooseInEditMenu(_ command: EditCommand) async -> Bool {
+        let menu = NSMenu(title: "Edit")
+        menu.addItem(withTitle: command.rawValue, action: Selector((command.rawValue + ":")), keyEquivalent: "")
+        menu.update()
+        guard menu.items[0].isEnabled else { return false }
+        menu.performActionForItem(at: 0)
+        await settle()
+        return true
+    }
+
     func undoAll() {
         let managers = [(window.firstResponder as? NSTextView)?.undoManager, window.undoManager].compactMap(\.self)
         for manager in managers {
@@ -178,11 +202,25 @@ final class Panel {
     }
 
     func file() throws -> TaskOnDisk {
-        let path = root.appending(path: "home/t1.md").path
-        return TaskOnDisk(
-            content: try Data(contentsOf: URL(filePath: path)),
-            changed: try FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date
+        try Self.file(root.appending(path: "home/t1.md"))
+    }
+
+    private static func file(_ url: URL) throws -> TaskOnDisk {
+        TaskOnDisk(
+            content: try Data(contentsOf: url),
+            changed: try FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
         )
+    }
+
+    func files() throws -> [String: TaskOnDisk] {
+        let folder = root.appending(path: "home")
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        return try Dictionary(uniqueKeysWithValues: names.map { ($0, try Self.file(folder.appending(path: $0))) })
+    }
+
+    func setReadOnly(_ isReadOnly: Bool) throws {
+        let folder = root.appending(path: "home").path
+        try FileManager.default.setAttributes([.posixPermissions: isReadOnly ? 0o555 : 0o755], ofItemAtPath: folder)
     }
 
     func writeOther() throws {
@@ -227,7 +265,9 @@ final class Panel {
     }
 
     func settle() async {
-        try? await Task.sleep(for: .milliseconds(300))
+        await draws()
+        try? await Task.sleep(for: .milliseconds(40))
+        await draws()
     }
 
     func waits(until isDone: () -> Bool) async -> Bool {
@@ -314,6 +354,10 @@ nonisolated enum Key: String, CaseIterable, CustomTestStringConvertible {
         case .escape: 53
         }
     }
+}
+
+nonisolated enum EditCommand: String {
+    case undo, redo
 }
 
 struct TaskOnDisk: Equatable {

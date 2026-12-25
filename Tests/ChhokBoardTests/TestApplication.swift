@@ -8,6 +8,7 @@ final class TestApplication: NSApplication {
     var testWindow: NSWindow?
     var closeAnswers: [Bool] = []
     var alerts = 0
+    var alertAnswer = "Close"
 
     static func start() -> TestApplication? {
         setenv("APP_ROOT", root.path, 1)
@@ -37,6 +38,12 @@ final class TestApplication: NSApplication {
 
     override func runModal(for window: NSWindow) -> NSApplication.ModalResponse {
         alerts += 1
-        return .alertSecondButtonReturn
+        let buttons = Self.buttons(in: window.contentView)
+        guard let button = buttons.first(where: { $0.title == alertAnswer }) else { return .cancel }
+        return NSApplication.ModalResponse(rawValue: button.tag)
+    }
+
+    private static func buttons(in view: NSView?) -> [NSButton] {
+        (view?.subviews ?? []).flatMap { [$0 as? NSButton].compactMap(\.self) + buttons(in: $0) }
     }
 }

@@ -112,14 +112,7 @@ extension ViewTests {
             editor.startLetter("কি")
             await panel.settle()
             if hasOtherEdit { panel.model.edit(key) { $0.priority = .high } }
-            panel.app.closeAnswers = []
-            panel.app.alerts = 0
-            let answer = delegate.applicationShouldTerminate(panel.app)
-            if answer == .terminateLater {
-                try #require(await panel.waits { !panel.app.closeAnswers.isEmpty }, "The app does not close")
-                #expect(panel.app.closeAnswers == [true])
-            }
-            #expect(answer != .terminateCancel)
+            #expect(try await panel.quit(delegate), "The app does not close")
             #expect(panel.app.alerts == 0)
             let saved = try #require(try await panel.fileTasks()[key])
             for other in Field.allCases {
@@ -127,6 +120,89 @@ extension ViewTests {
                 #expect(other.text(of: saved) == (other == field ? old.replacing(field.word, with: field.word + "কি") : old))
             }
             #expect(saved.priority == (hasOtherEdit ? Priority.high : Priority.none))
+        }
+
+        @Test("T05-68 An unfinished letter stays in the field when the save fails and the person keeps the app open", arguments: Field.allCases)
+        private func keepOpen(_ field: Field) async throws {
+            _ = try #require(TestApplication.start())
+            let delegate = AppDelegate()
+            let panel = try await Panel(delegate: delegate)
+            defer { panel.close() }
+            let editor = try await panel.editor(of: field)
+            await panel.putCursor(after: field.word, in: editor)
+            let text = editor.string.replacing(field.word, with: field.word + "কি")
+            let before = try panel.file()
+            editor.startLetter("কি")
+            await panel.settle()
+            try panel.setReadOnly(true)
+            defer { try? panel.setReadOnly(false) }
+            #expect(try await !panel.quit(delegate, answer: "Keep open"), "The app closes")
+            #expect(panel.app.alerts == 1, "The app does not ask")
+            await panel.settle()
+            #expect(panel.text(of: field) == text)
+            #expect(panel.focusedField == field)
+            #expect(panel.model.tasks[key].map(field.text) == text)
+            #expect(panel.model.hasUnsavedEdits)
+            #expect(try panel.file() == before)
+            try panel.setReadOnly(false)
+            #expect(try await panel.savedTasks()[key].map(field.text) == text)
+            #expect(panel.text(of: field) == text)
+        }
+
+        @Test("T05-69 The app closes with an unfinished letter in the search field or the field for a new task", arguments: BoardField.allCases)
+        private func quitFromTheBoard(_ field: BoardField) async throws {
+            _ = try #require(TestApplication.start())
+            let delegate = AppDelegate()
+            let panel = try await Panel(showsBoard: true, delegate: delegate)
+            defer { panel.close() }
+            if field == .newTask { panel.model.startQuickAdd(to: "In Progress", in: key.project) }
+            await panel.settle()
+            let editor = try await panel.editor(of: field)
+            editor.type("Buy")
+            editor.startLetter("কি")
+            await panel.settle()
+            try #require(editor.hasMarkedText())
+            let before = try panel.files()
+            let tasks = panel.model.tasks
+            #expect(try await panel.quit(delegate), "The app does not close")
+            #expect(panel.app.alerts == 0)
+            await panel.settle()
+            await panel.model.flush()
+            #expect(panel.model.tasks == tasks)
+            #expect(try panel.files() == before, "The app writes a file")
+        }
+
+        @Test("T05-71 Undo and Redo of the Edit menu change only the typing in the field with the focus", arguments: Field.allCases, [false, true])
+        private func editMenu(_ field: Field, comesBack: Bool) async throws {
+            let panel = try await Panel()
+            defer { panel.close() }
+            let other = field == .title ? Field.description : .title
+            var texts: [Field: String] = [:]
+            for next in comesBack ? [field, other] : [other, field] {
+                let editor = try await panel.editor(of: next)
+                await panel.putCursor(after: next.word, in: editor)
+                editor.type("s")
+                await panel.settle()
+                texts[next] = editor.string
+            }
+            if comesBack { _ = try await panel.editor(of: field) }
+            let typed = try #require(texts[field])
+            let first = typed.replacing(field.word + "s", with: field.word)
+            try #require(typed != first)
+
+            for (command, text) in [(EditCommand.undo, first), (.redo, typed), (.undo, first)] {
+                #expect(await panel.chooseInEditMenu(command), "The command is not available")
+                #expect(panel.focusedField == field)
+                #expect(panel.text(of: field) == text)
+                #expect(panel.text(of: other) == texts[other])
+                #expect(await !panel.chooseInEditMenu(command), "The command has more to change")
+                let task = try #require(panel.model.tasks[key])
+                #expect(field.text(of: task) == text)
+                #expect(other.text(of: task) == texts[other])
+                let saved = try #require(try await panel.savedTasks()[key])
+                #expect(field.text(of: saved) == text)
+                #expect(other.text(of: saved) == texts[other])
+            }
         }
 
         @Test("T05-65 The cursor and the selection stay at the same text, and Undo keeps the change of an Agent", arguments: Field.allCases, [0, 3])
