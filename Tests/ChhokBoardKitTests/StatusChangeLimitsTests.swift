@@ -240,6 +240,25 @@ private enum Moment: CaseIterable, Sendable { case before, during, after }
         #expect(!model.hasUnsavedEdits)
     }
 
+    @Test("T10-37 A Status without a Task is not empty when a conflict in status uses it on one side",
+          arguments: ["In Progress", "Review"])
+    func statusOfAConflictIsNotEmpty(_ used: String) async throws {
+        let model = try await makeModel(board)
+        try await model.editProject("home") { try $0.addStatus("Review") }
+        try await startConflict(mine: "In Progress", theirs: "Review", in: model)
+        try #require(model.taskCount(of: "In Progress", in: "home") == 0)
+        let before = board.items()
+        #expect(model.isUsed(used, in: "home"))
+        #expect(try await !model.removeStatusIfEmpty(used, in: "home"))
+
+        #expect(model.projects.first?.statuses.map(\.name).contains(used) == true)
+        #expect(board.items() == before)
+        let conflict = try #require(model.conflicts[key])
+        #expect(conflict.fields == [.status])
+        #expect(conflict.mine.status == "In Progress")
+        #expect(conflict.theirs.status == "Review")
+    }
+
     @Test("T10-35 A conflict in the title stays when the conflict in status ends", arguments: [false, true])
     func otherFieldStaysInConflict(_ isRename: Bool) async throws {
         let model = try await makeModel(board)
