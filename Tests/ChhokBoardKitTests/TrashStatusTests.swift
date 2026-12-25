@@ -194,6 +194,46 @@ private let changes = [
         try await expectSelectedStatusAfterTheRepair(model)
     }
 
+    @Test("T10-28 The title of an Agent stays after Undo and a repair when its file was correct for a moment while the trash started")
+    func titleOfTheAgentStaysAfterUndo() async throws {
+        let model = try await makeModel(board, disk: trash.disk)
+        model.openTask = key
+        board.write("home/t1.md", text("To Do", extra: "<<<<<<< HEAD\n"))
+        await model.reload()
+        try #require(model.isBroken(key))
+        try #require(model.tasks[key]?.title == "Task t1")
+
+        let stop = DiskStop()
+        Task { await trash.disk.wait(for: stop) }
+        try await waits { stop.isBusy }
+        board.write("home/t1.md", text("To Do", title: "Title of the Agent"))
+        let loading = Task { await model.reload() }
+        for _ in 0..<50 { await Task.yield() }
+        trash.hold()
+        let moving = Task { await model.trash(key) }
+        for _ in 0..<50 { await Task.yield() }
+        stop.release()
+        try await waits { trash.isBusy && model.tasks[key]?.title == "Title of the Agent" }
+        let broken = text("To Do", title: "Title of the Agent", extra: "<<<<<<< HEAD\n")
+        board.write("home/t1.md", broken)
+        model.edit(key) { $0.order = 7000 }
+        trash.release()
+        await moving.value
+        await loading.value
+        try #require(model.tasks[key] == nil)
+
+        try await undoOnly(in: model)
+        #expect(board.read("home/t1.md") == broken)
+        #expect(model.tasks[key]?.title == "Title of the Agent")
+        board.write("home/t1.md", text("To Do", title: "Title of the Agent"))
+        await model.reload()
+        await model.flush()
+        await model.reload()
+        #expect(board.read("home/t1.md").contains("title: Title of the Agent\nstatus: To Do\n"))
+        #expect(model.tasks[key]?.title == "Title of the Agent")
+        expectClean(model)
+    }
+
     private func textWithoutOrder(_ extra: String = "") -> String {
         "---\ntitle: Task t1\nstatus: To Do\n\(extra)---\n"
     }

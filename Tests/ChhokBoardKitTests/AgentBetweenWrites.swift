@@ -5,7 +5,7 @@ import Synchronization
 final class AgentBetweenWrites: Sendable {
     private struct State {
         var writes = 0
-        var hasWritten = false
+        var written = 0
     }
 
     private static let agents = Mutex<[AgentBetweenWrites]>([])
@@ -22,18 +22,30 @@ final class AgentBetweenWrites: Sendable {
         method_setImplementation(method, imp_implementationWithBlock(check))
     }()
 
-    private let folder: URL
-    private let text: String
+    private let watched: @Sendable (String) -> Bool
+    private let target: URL
+    private let texts: [Int: String]
     private let state = Mutex(State())
 
     init(folder: URL, text: String) {
-        self.folder = folder
-        self.text = text
+        let start = folder.path + "/t"
+        watched = { $0.hasPrefix(start) }
+        target = folder.appending(path: "project.md")
+        texts = [2: text]
     }
 
-    var hasWritten: Bool { state.withLock { $0.hasWritten } }
+    init(file: URL, texts: [String]) {
+        let path = file.path
+        watched = { $0 == path }
+        target = file
+        self.texts = Dictionary(uniqueKeysWithValues: texts.enumerated().map { ($0.offset + 1, $0.element) })
+    }
 
-    func whileActive(_ action: () async throws -> Void) async throws {
+    var hasWritten: Bool { state.withLock { $0.written == texts.count } }
+
+    func whileActive(
+        isolation: isolated (any Actor)? = #isolation, _ action: () async throws -> Void
+    ) async throws {
         _ = Self.watchesFileManager
         Self.agents.withLock { $0.append(self) }
         defer { Self.agents.withLock { $0.removeAll { $0 === self } } }
@@ -41,11 +53,11 @@ final class AgentBetweenWrites: Sendable {
     }
 
     private func appWrites(_ path: String) {
-        guard path.hasPrefix(folder.path + "/t") else { return }
+        guard watched(path) else { return }
         state.withLock { state in
             state.writes += 1
-            guard state.writes == 2 else { return }
-            state.hasWritten = (try? Data(text.utf8).write(to: folder.appending(path: "project.md"), options: .atomic)) != nil
+            guard let text = texts[state.writes] else { return }
+            if (try? Data(text.utf8).write(to: target, options: .atomic)) != nil { state.written += 1 }
         }
     }
 }
