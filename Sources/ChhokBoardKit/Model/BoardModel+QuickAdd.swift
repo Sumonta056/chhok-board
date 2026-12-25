@@ -47,6 +47,12 @@ extension BoardModel {
         if quickAdd?.isSaving != true { quickAdd = nil }
     }
 
+    func moveQuickAddToKnownStatus() {
+        guard let draft = quickAdd, let project = project(draft.project), project.status(named: draft.status) == nil,
+              let first = project.statuses.first else { return }
+        quickAdd?.status = first.name
+    }
+
     private var openProject: BoardProject? {
         guard case .project(let id) = page else { return nil }
         return project(id)

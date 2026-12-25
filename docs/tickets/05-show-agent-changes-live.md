@@ -4,7 +4,7 @@
 
 **Blocked by:** 04: Edit a task safely
 
-**Status:** review
+**Status:** done
 
 **Test cases:** [05-show-agent-changes-live](../../.claude/test-cases/05-show-agent-changes-live.md)
 
@@ -12,13 +12,13 @@
 
 ## Done when
 
-- [ ] A new, changed or removed file shows on the Board in less than two seconds
-- [ ] This also works for programs that save with a temporary file and a rename
-- [ ] A reload does not remove an edit that is not saved yet, and it does not move the cursor
-- [ ] The sidebar shows the number of files with a problem. The list gives the path, the reason and a way to open Finder
-- [ ] A Task with an unknown Status shows in the first column with a notice, and its file does not change
-- [ ] When an Agent removes the open Task, the panel closes with a message
-- [ ] When an Agent removes a Task that has an unsaved edit, the app writes the file again
+- [x] A new, changed or removed file shows on the Board in less than two seconds
+- [x] This also works for programs that save with a temporary file and a rename
+- [x] A reload does not remove an edit that is not saved yet, and it does not move the cursor
+- [x] The sidebar shows the number of files with a problem. The list gives the path, the reason and a way to open Finder
+- [x] A Task with an unknown Status shows in the first column with a notice, and its file does not change
+- [x] When an Agent removes the open Task, the panel closes with a message
+- [x] When an Agent removes a Task that has an unsaved edit, the app writes the file again
 
 ## Stages
 

@@ -65,6 +65,24 @@ sidebar() {
   shoot "$scene" "$root" "$expanded"
 }
 
+problems() {
+  local scene="$1" expanded="$2" count="$3" root="$work/$1"
+  cp -R Tests/Fixtures/board "$root"
+  printf -- '---\ntitle: Hal' > "$root/home-server/n4c8.md"
+  if [ "$count" = 3 ]; then
+    printf -- '---\nicon: pot\n---\n' > "$root/recipe-notes/project.md"
+    printf 'Buy new filters\n' > "$root/home-server/a-file-with-a-very-long-name-from-an-agent-that-needs-two-lines.md"
+  fi
+  shoot "$scene" "$root" "$expanded"
+}
+
+unknown() {
+  local root="$work/$1"
+  cp -R Tests/Fixtures/board "$root"
+  printf -- '---\ntitle: Check the new build\nstatus: Waiting for review\n---\n' > "$root/chhok-board/q3v7.md"
+  shoot "$1" "$root"
+}
+
 view() {
   local scene="$1" width="${2:-1472}" root="$work/$1"
   cp -R Tests/Fixtures/board "$root"
@@ -112,7 +130,14 @@ scene() {
     sidebar) sidebar sidebar true 0 ;;
     projects) sidebar projects true 30 ;;
     projects-collapsed) sidebar projects-collapsed false 30 ;;
-    all|filter|no-result|task|drag|drag-end|drag-search) view "$1" ;;
+    problem) problems problem true 1 ;;
+    problem-collapsed) problems problem-collapsed false 1 ;;
+    problems) problems problems true 3 ;;
+    problems-collapsed) problems problems-collapsed false 3 ;;
+    problem-list) problems problem-list true 3 ;;
+    problem-list-collapsed) problems problem-list-collapsed false 3 ;;
+    unknown-status) unknown unknown-status ;;
+    all|filter|no-result|task|all-broken|folder-gone|folder-gone-edit|drag|drag-end|drag-search) view "$1" ;;
     icon-picker|add-status) view "$1" ;;
     project-settings)
       settings project-settings
@@ -139,5 +164,5 @@ scene() {
   esac
 }
 
-[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed all filter no-result narrow narrow-tag task task-narrow task-long icon-picker add-status project-settings drag drag-end drag-empty drag-search
+[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed problem problem-collapsed problems problems-collapsed problem-list problem-list-collapsed unknown-status all-broken folder-gone folder-gone-edit all filter no-result narrow narrow-tag task task-narrow task-long icon-picker add-status project-settings drag drag-end drag-empty drag-search
 for name in "$@"; do scene "$name"; done

@@ -20,6 +20,7 @@ public actor BoardDisk {
     public let root: URL
 
     private let newID: @Sendable (Set<String>) -> String
+    private var hasLoaded = false
 
     public init(root: URL) {
         self.init(root: root, newID: BoardTask.newID(avoiding:))
@@ -36,6 +37,8 @@ public actor BoardDisk {
         for folder in try DiskItem.list(root) where folder.type == .directory {
             read(folder, into: &snapshot)
         }
+        guard FileManager.default.fileExists(atPath: root.path) else { throw DiskError.missingRoot(root.path) }
+        hasLoaded = true
         snapshot.projects.sortInFinderOrder()
         snapshot.problems.sort { $0.path < $1.path }
         return snapshot
@@ -170,13 +173,15 @@ public actor BoardDisk {
         return Set(names.filter { $0.hasSuffix(".md") }.map { String($0.dropLast(3)) } + attachments)
     }
 
-    private func prepareRoot() throws {
+    func prepareRoot() throws {
         let files = FileManager.default
         var isFolder: ObjCBool = false
         if files.fileExists(atPath: root.path, isDirectory: &isFolder) {
             guard isFolder.boolValue else { throw DiskError.rootIsNotAFolder(root.path) }
         } else if (try? files.destinationOfSymbolicLink(atPath: root.path)) != nil {
             throw DiskError.rootIsABrokenLink(root.path)
+        } else if hasLoaded {
+            throw DiskError.missingRoot(root.path)
         } else {
             try files.createDirectory(at: root, withIntermediateDirectories: true)
         }
@@ -279,7 +284,7 @@ private extension [DiskItem] {
 }
 
 enum DiskError: LocalizedError {
-    case rootIsNotAFolder(String), rootIsABrokenLink(String), emptyProjectName, linkedFile, notUTF8
+    case rootIsNotAFolder(String), rootIsABrokenLink(String), missingRoot(String), emptyProjectName, linkedFile, notUTF8
     case readOnlyFile
     case emptyTaskTitle, orderIsNotFinite, unknownProject(String), missingProjectFile(String), unknownStatus(String)
 
@@ -287,6 +292,7 @@ enum DiskError: LocalizedError {
         switch self {
         case .rootIsNotAFolder(let path): "This is a file, not a folder: \(path)"
         case .rootIsABrokenLink(let path): "This link leads to a folder that does not exist: \(path)"
+        case .missingRoot(let path): "This folder does not exist: \(path)"
         case .emptyProjectName: "The Project needs a name."
         case .linkedFile: "This file is a link. The app does not open links."
         case .notUTF8: "The text of this file is not UTF-8."

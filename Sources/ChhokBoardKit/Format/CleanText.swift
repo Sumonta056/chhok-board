@@ -1,6 +1,10 @@
 import Foundation
 
 extension String {
+    public var plainLineEnds: String {
+        String(map { $0 == "\r\n" || $0 == "\r" ? "\n" : $0 })
+    }
+
     public var singleLine: String {
         split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }

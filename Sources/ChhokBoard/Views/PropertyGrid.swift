@@ -13,9 +13,9 @@ struct PropertyGrid: View {
             GridRow {
                 FieldLabel("Status", width: 96)
                 ChoiceMenu(
-                    name: "Status", value: status == nil ? "Unknown status: \(task.status)" : task.status,
+                    name: "Status", value: model.hasUnknownStatus(key) ? "Unknown status: \(task.status)" : task.status,
                     options: model.project(key.project)?.statuses.map(\.name) ?? [], selection: statusName,
-                    ink: status?.color.ink ?? .accentInk, fill: status?.color.tint ?? .field
+                    ink: status?.color.ink ?? (model.hasUnknownStatus(key) ? .accentInk : .ink), fill: status?.color.tint ?? .field
                 ) { $0 }
             }
             GridRow {
@@ -221,25 +221,18 @@ private struct TagsField: View {
     let task: BoardTask
 
     @Environment(BoardModel.self) private var model
-    @FocusState private var isFocused: Bool
+    @State private var isFocused = false
 
     var body: some View {
-        LiveText(value: text(task), isFocused: isFocused) { new, _ in
-            model.setTags(new, for: key)
-            return model.tasks[key].map(text)
-        } content: { text in
-            TextField("Tags", text: text, prompt: Text("Bug, Design").foregroundStyle(Color.muted), axis: .vertical)
-                .textFieldStyle(.plain)
-                .text(14, line: 20)
-                .foregroundStyle(Color.ink)
-                .focused($isFocused)
-                .onSubmit { isFocused = false }
-                .accessibilityLabel("Tags")
-                .padding(.horizontal, Space.sm)
-                .padding(.vertical, 6)
-                .background(Color.field, in: .rect(cornerRadius: 8))
-                .focusRing(radius: 8, isShown: isFocused)
+        LiveTextField(name: "Tags", kind: .tags, value: text(task), isFocused: $isFocused) {
+            model.tasks[key].map(text)
+        } send: { text, _ in
+            model.setTags(text, for: key)
         }
+        .padding(.horizontal, Space.sm - 2)
+        .padding(.vertical, 6)
+        .background(Color.field, in: .rect(cornerRadius: 8))
+        .focusRing(radius: 8, isShown: isFocused)
     }
 
     private func text(_ task: BoardTask) -> String { task.tags.joined(separator: ", ") }

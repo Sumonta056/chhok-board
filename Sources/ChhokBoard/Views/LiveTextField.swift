@@ -1,0 +1,65 @@
+import AppKit
+import SwiftUI
+
+enum LiveTextKind {
+    case title, tags, editor
+
+    var isField: Bool { self != .editor }
+    var padding: Double { isField ? 2 : 5 }
+    var lineHeight: Double { isField ? 0 : 22 }
+    var lift: Double { isField ? 0 : 3 }
+    var minHeight: Double { isField ? 0 : 216 }
+
+    var font: NSFont {
+        let (name, size) = self == .title ? ("AvenirNext-DemiBold", 20.0) : ("AvenirNext-Medium", 14.0)
+        return NSFont(name: name, size: size) ?? .systemFont(ofSize: size)
+    }
+
+    var hint: NSAttributedString? {
+        switch self {
+        case .title: NSAttributedString(string: "Title", attributes: [.font: font, .foregroundColor: NSColor.placeholderTextColor])
+        case .tags: NSAttributedString(string: "Bug, Design", attributes: [.font: font, .foregroundColor: NSColor(.muted)])
+        case .editor: nil
+        }
+    }
+
+    var paragraph: NSParagraphStyle {
+        let style = NSMutableParagraphStyle()
+        style.minimumLineHeight = lineHeight
+        style.maximumLineHeight = lineHeight
+        return style
+    }
+
+    var attributes: [NSAttributedString.Key: Any] {
+        [.font: font, .foregroundColor: NSColor(.ink), .paragraphStyle: paragraph]
+    }
+}
+
+struct LiveTextField: NSViewRepresentable {
+    let name: String
+    let kind: LiveTextKind
+    let value: String
+    @Binding var isFocused: Bool
+    let newest: () -> String?
+    let send: (_ text: String, _ first: String) -> Void
+
+    func makeNSView(context: Context) -> LiveTextView {
+        LiveTextView(value, name: name, kind: kind)
+    }
+
+    func updateNSView(_ view: LiveTextView, context: Context) {
+        view.newest = newest
+        view.send = send
+        view.focusChanged = { isFocused = $0 }
+        view.showNewest()
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView view: LiveTextView, context: Context) -> CGSize? {
+        let width = proposal.width ?? view.frame.width
+        return CGSize(width: width, height: view.height(width: width > 0 && width.isFinite ? width : view.frame.width))
+    }
+
+    static func dismantleNSView(_ view: LiveTextView, coordinator: Void) {
+        view.finishLetter()
+    }
+}

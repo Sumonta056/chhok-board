@@ -27,6 +27,7 @@ enum Snapshot {
             let window = try await window()
             await model.start()
             arrange(model, for: name)
+            try await breakFiles(of: model, for: name)
             if name == "drag-search" {
                 for search in ["no such task", ""] {
                     try await Task.sleep(for: .milliseconds(500))
@@ -36,6 +37,7 @@ enum Snapshot {
             }
             arrange(state.drag, for: name)
             state.showsNewProject = name == "new-project"
+            let showsList = name.hasPrefix("problem-list")
             if name == "quick-add" {
                 state.startQuickAdd(in: model)
                 try await Task.sleep(for: .milliseconds(500))
@@ -44,9 +46,11 @@ enum Snapshot {
             try await openSettings(for: name, of: model, state: state)
             for appearance in [Appearance.light, .dark] {
                 NSApp.appearance = appearance.value
+                state.showsProblems = showsList
                 let data = try await settledImage(of: window)
                 if state.showsNewProject || state.showsProjectSettings, window.attachedSheet == nil { throw Failure(description: "no sheet") }
                 if state.showsIconPicker, popover(of: window) == nil { throw Failure(description: "no popover") }
+                if showsList, popover(of: window) == nil { throw Failure(description: "no list") }
                 try data.write(to: folder.appending(path: "\(name)-\(appearance.rawValue).png"))
             }
             exit(0)
@@ -58,7 +62,7 @@ enum Snapshot {
 
     private static func arrange(_ model: BoardModel, for scene: String) {
         switch scene {
-        case "task", "task-narrow":
+        case "task", "task-narrow", "folder-gone", "folder-gone-edit":
             let shown = TaskKey(project: "chhok-board", id: "w3f6")
             if model.tasks[shown] != nil { model.openTask = shown }
         case "task-long":
@@ -108,6 +112,26 @@ enum Snapshot {
 
     private static func popover(of window: NSWindow) -> NSWindow? {
         window.childWindows?.first { $0.isVisible }
+    }
+
+    private static func breakFiles(of model: BoardModel, for scene: String) async throws {
+        let root = AppPaths.root
+        switch scene {
+        case "folder-gone", "folder-gone-edit":
+            try FileManager.default.moveItem(at: root, to: root.deletingLastPathComponent().appending(path: "\(scene)-away"))
+            if scene == "folder-gone-edit", let openTask = model.openTask {
+                model.setTitle("Card jumps to the top", for: openTask)
+                await model.flush()
+            }
+            await model.reload()
+        case "all-broken":
+            model.page = .all
+            model.openTask = TaskKey(project: "chhok-board", id: "w3f6")
+            try Data("---\nname: Ch".utf8).write(to: root.appending(path: "chhok-board/project.md"))
+            await model.reload()
+        default:
+            break
+        }
     }
 
     private static func arrange(_ drag: CardDrag, for scene: String) {

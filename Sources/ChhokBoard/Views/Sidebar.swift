@@ -40,6 +40,10 @@ struct Sidebar: View {
                 .padding(.bottom, Space.lg)
             }
             .scrollIndicators(.never)
+            if !model.problems.isEmpty {
+                ProblemLine(problems: model.problems, isExpanded: isExpanded)
+                    .padding(.vertical, Space.md)
+            }
         }
         .padding(.leading, Space.md)
         .padding(.trailing, Space.md + 1)

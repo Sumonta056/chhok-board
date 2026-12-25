@@ -8,6 +8,7 @@ final class WindowState {
     var showsIconPicker = false
     var newStatus: NewStatus?
     var statusRemoval = StatusRemoval()
+    var showsProblems = false
     let drag = CardDrag()
 
     func startQuickAdd(in model: BoardModel) {

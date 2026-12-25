@@ -15,6 +15,11 @@ let package = Package(
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
         .testTarget(name: "ChhokBoardKitTests", dependencies: ["ChhokBoardKit"]),
+        .testTarget(
+            name: "ChhokBoardTests",
+            dependencies: ["ChhokBoard", "ChhokBoardKit"],
+            swiftSettings: [.defaultIsolation(MainActor.self)]
+        ),
     ],
     swiftLanguageModes: [.v6]
 )

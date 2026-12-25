@@ -1,16 +1,21 @@
-import ChhokBoardKit
+@testable import ChhokBoardKit
 import Foundation
 import Testing
 
+@Sendable func silentWatch(_ root: URL) -> AsyncStream<Void> {
+    AsyncStream { _ in }
+}
+
 @MainActor
 func makeModel(
-    _ board: TemporaryBoard, disk: BoardDisk? = nil, saveDelay: Duration = .seconds(60)
+    _ board: TemporaryBoard, disk: BoardDisk? = nil, saveDelay: Duration = .seconds(60),
+    changes: @escaping @Sendable (URL) -> AsyncStream<Void> = silentWatch
 ) async throws -> BoardModel {
     board.write("home/project.md", "---\nname: Home\n---\n")
     for (id, order) in [("t1", 1000), ("t2", 2000), ("t3", 3000)] {
         board.write("home/\(id).md", "---\ntitle: Task \(id)\nstatus: To Do\norder: \(order)\n---\n")
     }
-    let model = BoardModel(disk: disk ?? BoardDisk(root: board.root), saveDelay: saveDelay)
+    let model = BoardModel(disk: disk ?? BoardDisk(root: board.root), saveDelay: saveDelay, changes: changes)
     await model.start()
     try #require(model.loadError == nil)
     try #require(model.problems.isEmpty)
