@@ -3,9 +3,7 @@ import UniformTypeIdentifiers
 
 extension BoardDisk {
     public func attach(_ data: Data, named name: String, to key: TaskKey) throws -> Attachment {
-        let project = try projectFolder(key.project)
-        let hasTask = try DiskItem.list(project).contains { $0.isTaskFile && $0.name.dropLast(3) == key.id }
-        guard hasTask else { throw AttachmentError.missingTask }
+        let project = try projectFolder(of: key)
 
         var newFolders: [URL] = []
         do {
@@ -24,6 +22,31 @@ extension BoardDisk {
               let file = try DiskItem.list(folder, where: { $0 == name }).first(where: { $0.type == .regular })
         else { throw AttachmentError.missingFile(name) }
         return TrashedTask(key: key, moved: [(from: file.url, to: try moveToTrash(file.url))])
+    }
+
+    func restoreAttachment(_ trashed: TrashedTask) throws {
+        _ = try projectFolder(of: trashed.key)
+        try restore(trashed)
+    }
+
+    @concurrent
+    func readSource(_ url: URL) async throws -> (name: String, data: Data) {
+        var file = url
+        file.removeAllCachedResourceValues()
+        if try file.resourceValues(forKeys: [.isAliasFileKey]).isAliasFile == true {
+            file = try URL(resolvingAliasFileAt: file, options: [.withoutUI, .withoutMounting])
+        }
+        let type = try file.resourceValues(forKeys: [.fileResourceTypeKey]).fileResourceType
+        guard type != .directory else { throw AttachmentError.isAFolder }
+        guard type == .regular else { throw AttachmentError.isNotAFile }
+        return (file.lastPathComponent, try readFile(file))
+    }
+
+    private func projectFolder(of key: TaskKey) throws -> URL {
+        let project = try projectFolder(key.project)
+        let hasTask = try DiskItem.list(project).contains { $0.isTaskFile && $0.name.dropLast(3) == key.id }
+        guard hasTask else { throw AttachmentError.missingTask }
+        return project
     }
 
     private func folder(_ name: String, in parent: URL) throws -> URL? {
@@ -135,13 +158,16 @@ private extension String {
 }
 
 enum AttachmentError: LocalizedError {
-    case missingTask, missingFile(String), notAFolder(String)
+    case missingTask, missingFile(String), notAFolder(String), isAFolder, isNotAFile, brokenImage
 
     var errorDescription: String? {
         switch self {
         case .missingTask: "The file of this Task does not exist."
         case .missingFile(let name): "The Task has no Attachment “\(name)”."
         case .notAFolder(let name): "“\(name)” is not a folder. The app does not open links."
+        case .isAFolder: "This is a folder. Choose the files in the folder."
+        case .isNotAFile: "This is not a file."
+        case .brokenImage: "The image cannot be read. Copy it again."
         }
     }
 }

@@ -11,6 +11,20 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
     var newest: () -> String? = { nil }
     var send: (String, String) -> Void = { _, _ in }
     var focusChanged: (Bool) -> Void = { _ in }
+    var handles: (Selector) -> Bool = { _ in false }
+
+    var isMuted = false {
+        didSet {
+            guard isMuted != oldValue else { return }
+            typingAttributes = attributes
+            textStorage?.addAttributes(attributes, range: NSRange(location: 0, length: string.utf16.count))
+            needsDisplay = true
+        }
+    }
+
+    var wantsFocus = false {
+        didSet { if wantsFocus, !oldValue { takeFocus() } }
+    }
 
     private var isFocused = false {
         didSet {
@@ -69,6 +83,16 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
 
     override var undoManager: UndoManager? { undoSteps }
 
+    override var acceptableDragTypes: [NSPasteboard.PasteboardType] {
+        let files: Set<String> = ["NSFilenamesPboardType", "Apple URL pasteboard type", "public.url", "public.file-url"]
+        return super.acceptableDragTypes.filter { !files.contains($0.rawValue) }
+    }
+
+    override func paste(_ sender: Any?) {
+        if AttachmentPaste.replacesText, let app = NSApp.delegate, NSApp.sendAction(#selector(AppDelegate.paste), to: app, from: self) { return }
+        super.paste(sender)
+    }
+
     @objc func undo(_ sender: Any?) {
         undoSteps.undo()
     }
@@ -81,6 +105,7 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
         switch item.action {
         case #selector(undo): undoSteps.canUndo
         case #selector(redo): undoSteps.canRedo
+        case #selector(paste) where isEditable && AttachmentPaste.replacesText: true
         default: super.validateUserInterfaceItem(item)
         }
     }
@@ -134,7 +159,11 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
     override func becomeFirstResponder() -> Bool {
         guard super.becomeFirstResponder() else { return false }
         isFocused = true
-        if kind.isField { selectAll(nil) } else { setSelectedRange(selectedRange()) }
+        switch kind {
+        case .title, .tags: selectAll(nil)
+        case .item: setSelectedRange(NSRange(location: string.utf16.count, length: 0))
+        case .editor: setSelectedRange(selectedRange())
+        }
         return true
     }
 
@@ -154,6 +183,11 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
     override func viewWillMove(toWindow window: NSWindow?) {
         if window == nil { finishLetter() }
         super.viewWillMove(toWindow: window)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if wantsFocus { takeFocus() }
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
@@ -180,6 +214,7 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
     }
 
     override func doCommand(by selector: Selector) {
+        if handles(selector) { return }
         switch selector {
         case #selector(insertTab): window?.selectKeyView(following: self)
         case #selector(insertBacktab): window?.selectKeyView(preceding: self)
@@ -228,8 +263,19 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
         didChangeText()
     }
 
+    private var attributes: [NSAttributedString.Key: Any] {
+        kind.attributes.merging([.foregroundColor: NSColor(isMuted ? .muted : .ink)]) { $1 }
+    }
+
+    private func takeFocus() {
+        DispatchQueue.main.async {
+            guard self.wantsFocus, let window = self.window else { return }
+            window.makeFirstResponder(self)
+        }
+    }
+
     private func write(_ text: String) {
-        textStorage?.setAttributedString(NSAttributedString(string: text, attributes: kind.attributes))
+        textStorage?.setAttributedString(NSAttributedString(string: text, attributes: attributes))
         invalidateIntrinsicContentSize()
         needsDisplay = true
     }

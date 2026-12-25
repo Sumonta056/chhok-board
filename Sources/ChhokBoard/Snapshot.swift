@@ -44,6 +44,7 @@ enum Snapshot {
                 model.quickAdd?.title = "Show the due date in the list"
             }
             try await openSettings(for: name, of: model, state: state)
+            if name.hasPrefix("attachments") { try await scrollPanel(of: window) }
             for appearance in [Appearance.light, .dark] {
                 NSApp.appearance = appearance.value
                 if let notice = notice(for: name) { model.notice = notice }
@@ -67,6 +68,8 @@ enum Snapshot {
         case "task", "task-narrow", "folder-gone", "folder-gone-edit":
             let shown = TaskKey(project: "chhok-board", id: "w3f6")
             if model.tasks[shown] != nil { model.openTask = shown }
+        case "attachments-none", "attachments-one", "attachments-many":
+            model.openTask = TaskKey(project: "chhok-board", id: "w3f6")
         case "task-long":
             model.openTask = model.tasks.keys.first
         case "all", "all-narrow":
@@ -110,6 +113,20 @@ enum Snapshot {
         } catch {
             model.actionError = error.localizedDescription
         }
+    }
+
+    private static func scrollPanel(of window: NSWindow) async throws {
+        try await Task.sleep(for: .seconds(1))
+        var views = window.contentView.map { [$0] } ?? []
+        while let view = views.popLast() {
+            if view is LiveTextView, let scroll = view.enclosingScrollView, let content = scroll.documentView {
+                let end = max(content.frame.height - scroll.contentView.bounds.height, 0)
+                scroll.contentView.scroll(to: NSPoint(x: 0, y: end))
+                return scroll.reflectScrolledClipView(scroll.contentView)
+            }
+            views += view.subviews
+        }
+        throw Failure(description: "no task panel")
     }
 
     private static func popover(of window: NSWindow) -> NSWindow? {

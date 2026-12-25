@@ -9,6 +9,8 @@ extension BoardModel {
 
     public var isChangingProject: Bool { projectChanges > 0 }
 
+    public var isMovingTask: Bool { trashWork.count > attachmentWork.count }
+
     public func finishWork() async {
         repeat {
             while let work = trashWork.values.first { await work.value }
@@ -22,13 +24,15 @@ extension BoardModel {
         await run { await self.moveToTrash(key, shownAs: task, with: files) }
     }
 
-    private func run(_ work: @escaping @MainActor () async -> Void) async {
+    func run(onAttachment: Bool = false, _ work: @escaping @MainActor () async -> Void) async {
         let id = UUID()
         let task = Task {
             await work()
             trashWork[id] = nil
+            attachmentWork.remove(id)
         }
         trashWork[id] = task
+        if onAttachment { attachmentWork.insert(id) }
         await task.value
     }
 
@@ -123,7 +127,7 @@ extension BoardModel {
         openTask = key
     }
 
-    private func show(_ text: String, about key: TaskKey, undo: (@MainActor @Sendable () async -> Void)? = nil) {
+    func show(_ text: String, about key: TaskKey, undo: (@MainActor @Sendable () async -> Void)? = nil) {
         notice = Notice(text: text, task: key, undo: undo)
     }
 }

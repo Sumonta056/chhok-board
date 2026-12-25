@@ -92,6 +92,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !model.hasUnsavedEdits, model.isChangingProject {
             alert.messageText = "Close before the project is changed?"
             alert.informativeText = "The disk does not answer. The app still changes the project, so some of its tasks can have the old status."
+        } else if !model.hasUnsavedEdits, !model.isMovingTask {
+            alert.messageText = "Close before the attachment is ready?"
+            alert.informativeText = "The disk does not answer. The app still adds, removes or restores an attachment, so its file can be missing."
         } else if !model.hasUnsavedEdits {
             alert.messageText = "Close before the task is moved?"
             alert.informativeText = "The disk does not answer. The app still moves a task to or from the Trash, so its file and its attachments can be in different places."

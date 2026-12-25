@@ -51,6 +51,12 @@ enum Thumbnails {
         defer { running -= 1 }
         return await ThumbnailStore.shared.image(at: url)
     }
+
+    static func largeImage(at url: URL) async -> CGImage? {
+        running += 1
+        defer { running -= 1 }
+        return await ThumbnailStore.largeImage(at: url)
+    }
 }
 
 private actor ThumbnailStore {
@@ -76,6 +82,13 @@ private actor ThumbnailStore {
         return image
     }
 
+    @concurrent
+    static func largeImage(at url: URL) async -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary)
+        else { return nil }
+        return image(from: source, longestSide: 4096)
+    }
+
     private static func smallImage(at url: URL) -> CGImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
               let facts = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
@@ -84,11 +97,15 @@ private actor ThumbnailStore {
               width > 0, height > 0
         else { return nil }
         let side = min(shortSide * max(width, height) / min(width, height), longestSide)
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+        return image(from: source, longestSide: side)
+    }
+
+    private static func image(from source: CGImageSource, longestSide: Double) -> CGImage? {
+        CGImageSourceCreateThumbnailAtIndex(source, 0, [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: side,
+            kCGImageSourceThumbnailMaxPixelSize: longestSide,
         ] as CFDictionary)
     }
 }

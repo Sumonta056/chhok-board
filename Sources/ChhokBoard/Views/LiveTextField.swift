@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 enum LiveTextKind {
-    case title, tags, editor
+    case title, tags, item, editor
 
     var isField: Bool { self != .editor }
     var padding: Double { isField ? 2 : 5 }
@@ -19,6 +19,7 @@ enum LiveTextKind {
         switch self {
         case .title: NSAttributedString(string: "Title", attributes: [.font: font, .foregroundColor: NSColor.placeholderTextColor])
         case .tags: NSAttributedString(string: "Bug, Design", attributes: [.font: font, .foregroundColor: NSColor(.muted)])
+        case .item: NSAttributedString(string: "New item", attributes: [.font: font, .foregroundColor: NSColor(.muted)])
         case .editor: nil
         }
     }
@@ -42,6 +43,9 @@ struct LiveTextField: NSViewRepresentable {
     @Binding var isFocused: Bool
     let newest: () -> String?
     let send: (_ text: String, _ first: String) -> Void
+    var isMuted = false
+    var wantsFocus = false
+    var handles: (Selector) -> Bool = { _ in false }
 
     func makeNSView(context: Context) -> LiveTextView {
         LiveTextView(value, name: name, kind: kind)
@@ -53,6 +57,9 @@ struct LiveTextField: NSViewRepresentable {
         view.focusChanged = { isFocused = $0 }
         let isEnabled = context.environment.isEnabled
         if view.isEditable != isEnabled { view.isEditable = isEnabled }
+        view.handles = handles
+        view.isMuted = isMuted
+        view.wantsFocus = wantsFocus
         view.showNewest()
     }
 
