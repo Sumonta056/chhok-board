@@ -12,7 +12,7 @@ extension Panel {
     var checklistFields: [LiveTextView] {
         liveFields
             .filter { $0.accessibilityLabel()?.hasPrefix("Checklist item") == true }
-            .sorted { ($0.accessibilityLabel() ?? "") < ($1.accessibilityLabel() ?? "") }
+            .sorted { $0.convert($0.bounds, to: nil).maxY > $1.convert($1.bounds, to: nil).maxY }
     }
 
     fileprivate func field(named name: String) throws -> LiveTextView {
@@ -145,6 +145,124 @@ extension ViewTests {
             let conflict = panel.model.conflicts[key]
             #expect(saved == mine || conflict?.fields == [.checklist] && conflict?.mine.checklist.map(\.text) == mine)
             #expect(panel.checklistFields.map(\.string) == saved)
+        }
+
+        private nonisolated enum Work: String, CaseIterable, CustomTestStringConvertible {
+            case type, tick, add, move, remove
+
+            var testDescription: String { rawValue }
+
+            func applied(to items: [ChecklistItem]) -> [ChecklistItem] {
+                var items = items
+                let one = items.firstIndex { $0.text.hasPrefix("One") } ?? 0
+                switch self {
+                case .type: items[one].text = items[one].text.replacingOccurrences(of: "One", with: "Onex")
+                case .tick: items[one].done = true
+                case .add: items.append(ChecklistItem(text: "Mine", done: false))
+                case .move: items.swapAt(one, one + 1)
+                case .remove: items.removeAll { $0.text == "Two" }
+                }
+                return items
+            }
+        }
+
+        private nonisolated enum AgentChange: String, CaseIterable, CustomTestStringConvertible {
+            case addsLast, addsFirst, removes, changesText
+
+            var testDescription: String { rawValue }
+
+            var texts: [String] {
+                switch self {
+                case .addsLast: ["One", "Two", "Three", "Agent"]
+                case .addsFirst: ["Agent", "One", "Two", "Three"]
+                case .removes: ["One", "Two"]
+                case .changesText: ["One, see log", "Two", "Three"]
+                }
+            }
+        }
+
+        @Test("T11-49 A change that comes before the change of an Agent shows keeps both changes", arguments: Work.allCases, AgentChange.allCases)
+        private func changeBeforeTheChangeShows(work: Work, agent: AgentChange) async throws {
+            let panel = try await opened(["[ ] One", "[ ] Two", "[ ] Three"])
+            defer {
+                panel.app.setAccessibility(false)
+                panel.close()
+            }
+            if work == .add {
+                try panel.pressButton("Add an item")
+                await panel.settle()
+            }
+            let fields = panel.checklistFields
+            let field = work == .add ? fields[3] : fields[work == .remove ? 1 : 0]
+            try panel.moveFocus(to: field)
+            await panel.settle()
+            let action: () -> Bool = switch work {
+            case .type: { field.type("x"); return true }
+            case .add: { field.type("Mine"); return true }
+            case .tick: try panel.preparedPress("One")
+            case .move: try panel.preparedPress("Move One", action: "Move down")
+            case .remove: try panel.preparedPress("Remove Two")
+            }
+            await panel.settle()
+            let shown = panel.checklistFields.map(\.string)
+
+            try panel.write(file: taskFile(agent.texts.map { "[ ] \($0)" }))
+            panel.model.tasks = try await panel.fileTasks()
+            try #require(panel.checklist?.map(\.text) == agent.texts)
+            try #require(panel.checklistFields.map(\.string) == shown, "The change of the Agent already shows")
+            #expect(action())
+            await panel.settle()
+
+            let expected = work.applied(to: agent.texts.map { ChecklistItem(text: $0, done: false) })
+            #expect(panel.checklist == expected)
+            #expect(try await panel.savedTasks()[key]?.checklist == expected)
+            await panel.settle()
+            #expect(panel.checklistFields.map(\.string) == expected.map(\.text))
+            #expect(panel.model.conflicts.isEmpty)
+        }
+
+        @Test("T11-50 An unfinished letter is not lost without a conflict when an Agent removes its item", arguments: [0, 1], [false, true])
+        func agentRemovesTheItemWithALetter(place: Int, hasUnsavedText: Bool) async throws {
+            let panel = try await opened(["[ ] One", "[ ] Two"])
+            defer { panel.close() }
+            let field = panel.checklistFields[place]
+            try panel.moveFocus(to: field)
+            await panel.settle()
+            if hasUnsavedText { field.type(" mine") }
+            await panel.settle()
+            field.startLetter("ক")
+            try #require(field.hasMarkedText())
+            let text = field.string
+            try #require(text.hasSuffix("ক"))
+
+            let other = ["Two", "One"][place]
+            try await panel.change(checklist: ["[ ] \(other)"])
+            await panel.model.flush()
+            await panel.settle()
+            if field.window != nil, field.hasMarkedText() { field.type("ক") }
+            let saved = try await panel.savedTasks()[key]?.checklist.map(\.text) ?? []
+            await panel.settle()
+            let conflict = panel.model.conflicts[key]
+            let isInConflict = conflict?.fields == [.checklist] && conflict?.mine.checklist.contains { $0.text == text } == true
+            #expect(saved.contains(text) || isInConflict, "The letter is lost")
+            #expect(saved.contains(other))
+            #expect(panel.checklistFields.map(\.string) == saved)
+        }
+
+        @Test("T11-50 An item with an unfinished letter stays removed when the person removes it")
+        func personRemovesTheItemWithALetter() async throws {
+            let panel = try await opened(["[ ] One", "[ ] Two"])
+            defer { panel.close() }
+            let field = panel.checklistFields[0]
+            try panel.moveFocus(to: field)
+            await panel.settle()
+            field.startLetter("ক")
+            try #require(field.hasMarkedText())
+            try panel.pressButton("Remove One")
+            await panel.settle()
+            #expect(try await panel.savedTasks()[key]?.checklist.map(\.text) == ["Two"])
+            #expect(panel.checklistFields.map(\.string) == ["Two"])
+            #expect(panel.model.conflicts.isEmpty)
         }
 
         @Test("T11-47 A held Delete key removes the empty item and keeps the text of the item before it", arguments: [false, true])

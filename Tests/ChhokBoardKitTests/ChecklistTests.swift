@@ -303,6 +303,29 @@ private func item(_ text: String, done: Bool = false) -> ChecklistItem {
         #expect(draft.rows.map(\.id) == ids)
     }
 
+    @Test("T11-51 The item with the most similar text keeps the ID when an Agent also adds items", arguments: [
+        (["One", "Two"], ["New", "One, see log", "Two"], [nil, 0, 1]),
+        (["One", "Two"], ["One, see log", "New", "Two"], [0, nil, 1]),
+        (["One", "Two"], ["New", "Agent: One", "Two"], [nil, 0, 1]),
+        (["One", "Two"], ["One", "New", "Agent", "Two, see log"], [0, nil, nil, 1]),
+        (["Zero", "One", "Two"], ["Zero", "New", "One, see log", "Two"], [0, nil, 1, 2]),
+        (["One", "Two"], ["New", "One, see log", "Two, see log"], [nil, 0, 1]),
+        (["abcdef"], ["abcxyz", "abxyef"], [nil, 0]),
+        (["abcdef"], ["abxyef", "abcxyz"], [0, nil]),
+        (["abcdef"], ["abcxyz", "xycdef"], [nil, 0]),
+        (["কাজ শেষ"], ["নতুন", "কাজ শেষ, লগ"], [nil, 0]),
+        (["One"], ["One a", "One b"], [0, nil]),
+        (["One"], ["Task", "Plan"], [0, nil]),
+    ] as [([String], [String], [Int?])])
+    func mostSimilarTextKeepsTheID(old: [String], new: [String], from: [Int?]) {
+        var draft = ChecklistDraft(old.map { item($0) })
+        let ids = draft.rows.map(\.id)
+        draft.update(from: new.map { item($0) })
+        #expect(texts(draft) == new)
+        #expect(Set(draft.rows.map(\.id)).count == new.count)
+        #expect(draft.rows.map { ids.firstIndex(of: $0.id) } == from)
+    }
+
     @Test("T11-42 Add an item gives the empty last item and adds no second one", arguments: ["", " ", "\u{200B}"])
     func addWithAnEmptyLastItem(text: String) {
         var draft = ChecklistDraft(three)
