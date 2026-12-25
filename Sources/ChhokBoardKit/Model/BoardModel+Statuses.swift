@@ -57,6 +57,8 @@ extension BoardModel {
     }
 
     private func changeDisk<Result>(_ change: () async throws -> Result) async throws -> Result {
+        projectChanges += 1
+        defer { projectChanges -= 1 }
         let previous = lastFlush
         let (isBusy, end) = AsyncStream<Never>.makeStream()
         lastFlush = Task { for await _ in isBusy {} }

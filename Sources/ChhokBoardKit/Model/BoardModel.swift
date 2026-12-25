@@ -38,6 +38,7 @@ public final class BoardModel {
 
     let disk: BoardDisk
     let saveDelay: Duration
+    var projectChanges = 0
     var trashing: Set<TaskKey> = []
     var trashWork: [UUID: Task<Void, Never>] = [:]
     var drafts: [TaskKey: TaskDraft] = [:]

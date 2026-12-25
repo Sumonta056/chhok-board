@@ -5,13 +5,15 @@ extension BoardModel {
         trashing.contains(key)
     }
 
-    public var hasUnfinishedWork: Bool { hasUnsavedEdits || !trashWork.isEmpty }
+    public var hasUnfinishedWork: Bool { hasUnsavedEdits || !trashWork.isEmpty || isChangingProject }
+
+    public var isChangingProject: Bool { projectChanges > 0 }
 
     public func finishWork() async {
         repeat {
             while let work = trashWork.values.first { await work.value }
             await flush()
-        } while !trashWork.isEmpty
+        } while !trashWork.isEmpty || isChangingProject
     }
 
     public func trash(_ key: TaskKey) async {
@@ -42,7 +44,8 @@ extension BoardModel {
             let trashed = try await disk.trash(key)
             saveCount += 1
             let removed = RemovedTask(
-                trashed: trashed, task: task, attachments: files, conflict: conflicts[key], draft: drafts[key]
+                trashed: trashed, task: task, attachments: files, conflict: conflicts[key], draft: drafts[key],
+                skippedDraft: skippedDrafts[key]
             )
             forget(key)
             dropMessages(about: key)
@@ -90,6 +93,7 @@ extension BoardModel {
         saveCount += 1
         dropMessages(about: key)
         showAgain(removed)
+        skippedDrafts[key] = removed.skippedDraft
         if conflicts[key] == nil { conflicts[key] = removed.conflict }
         await reload()
         if project(key.project) != nil, isBroken(key) { showAgain(removed) }
@@ -131,15 +135,18 @@ private final class RemovedTask {
     let attachments: [Attachment]?
     let conflict: TaskConflict?
     let draft: TaskDraft?
+    let skippedDraft: TaskDraft?
     var isUsed = false
 
     init(
-        trashed: TrashedTask, task: BoardTask, attachments: [Attachment]?, conflict: TaskConflict?, draft: TaskDraft?
+        trashed: TrashedTask, task: BoardTask, attachments: [Attachment]?, conflict: TaskConflict?, draft: TaskDraft?,
+        skippedDraft: TaskDraft?
     ) {
         self.trashed = trashed
         self.task = task
         self.attachments = attachments
         self.conflict = conflict
         self.draft = draft
+        self.skippedDraft = skippedDraft
     }
 }
