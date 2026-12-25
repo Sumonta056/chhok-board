@@ -22,11 +22,12 @@ private struct PanelHost: View {
 
 private struct BoardHost: View {
     let model: BoardModel
+    let state: WindowState
 
     var body: some View {
         RootView()
             .environment(model)
-            .environment(WindowState())
+            .environment(state)
             .defaultAppStorage(UserDefaults(suiteName: "ChhokBoardTests-\(UUID().uuidString)") ?? .standard)
     }
 }
@@ -63,6 +64,7 @@ final class Panel {
     let app: TestApplication
     let model: BoardModel
     let window: HiddenWindow
+    let state = WindowState()
     private let root: URL
 
     init(showsBoard: Bool = false, width: Double? = nil, text: String = start, delegate: AppDelegate? = nil) async throws {
@@ -82,7 +84,7 @@ final class Panel {
         if showsBoard {
             model.page = .project(key.project)
             model.openTask = key
-            window.contentView = NSHostingView(rootView: BoardHost(model: model))
+            window.contentView = NSHostingView(rootView: BoardHost(model: model, state: state))
         } else {
             window.contentView = NSHostingView(rootView: PanelHost(model: model).environment(model))
         }
@@ -274,6 +276,15 @@ final class Panel {
 
     func remove(_ name: String) throws {
         try FileManager.default.removeItem(at: root.appending(path: "home/\(name)"))
+    }
+
+    func removeProject() throws {
+        try FileManager.default.removeItem(at: root.appending(path: "home"))
+    }
+
+    func writeProject(_ id: String, name: String) throws {
+        try FileManager.default.createDirectory(at: root.appending(path: id), withIntermediateDirectories: true)
+        try Data("---\nname: \(name)\n---\n".utf8).write(to: root.appending(path: "\(id)/project.md"))
     }
 
     func file() throws -> TaskOnDisk {

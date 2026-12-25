@@ -19,11 +19,6 @@ private let changes = [
     Change(testDescription: "remove with a target", result: "In Progress") {
         try await $0.removeStatus("To Do", movingTasksTo: "In Progress", in: "home")
     },
-    Change(testDescription: "remove without a question", result: "In Progress") {
-        for id in ["t2", "t3"] { $0.setStatus("In Progress", for: TaskKey(project: "home", id: id)) }
-        let isRemoved = try await $0.removeStatusIfEmpty("To Do", in: "home")
-        #expect(isRemoved)
-    },
 ]
 
 @MainActor
@@ -33,6 +28,56 @@ private let changes = [
 
     private func text(_ extra: String = "") -> String {
         "---\ntitle: Task t1\nstatus: To Do\norder: 1000\n\(extra)---\n\nText of the Agent\n"
+    }
+
+    private func modelWithABrokenTask(isOpen: Bool) async throws -> BoardModel {
+        let model = try await makeModel(board)
+        model.page = .project(key.project)
+        for id in ["t2", "t3"] { model.setStatus("In Progress", for: TaskKey(project: "home", id: id)) }
+        await model.flush()
+        if isOpen { model.openTask = key }
+        board.write("home/t1.md", text("<<<<<<< HEAD\n"))
+        await model.reload()
+        try #require((model.tasks[key] != nil) == isOpen)
+        try #require(!model.hasUnsavedEdits)
+        return model
+    }
+
+    @Test("T09-74 A Status with only the open Task and a broken file stays until the person selects a new Status, and the Task gets it after the repair",
+          arguments: ["In Progress", "Done"])
+    func removeTheStatusOfTheOpenTask(_ target: String) async throws {
+        let model = try await modelWithABrokenTask(isOpen: true)
+        let before = board.items()
+        #expect(model.taskCount(of: "To Do", in: "home") == 1)
+        let isRemoved = try await model.removeStatusIfEmpty("To Do", in: "home")
+        #expect(!isRemoved, "The app does not ask")
+        #expect(model.projects[0].statuses.map(\.name) == ["To Do", "In Progress", "Done"])
+        #expect(model.taskCount(of: "To Do", in: "home") == 1)
+        #expect(board.items() == before)
+        guard !isRemoved else { return }
+
+        try await model.removeStatus("To Do", movingTasksTo: target, in: "home")
+        #expect(model.tasks[key]?.status == target)
+        board.write("home/t1.md", text())
+        await model.reload()
+        await model.flush()
+        await model.reload()
+        #expect(model.tasks[key]?.status == target)
+        #expect(!model.hasUnknownStatus(key))
+        #expect(board.read("home/t1.md") == text().replacing("To Do", with: target))
+        #expect(model.conflicts.isEmpty)
+        #expect(!model.hasUnsavedEdits)
+    }
+
+    @Test("T09-22 T09-74 A broken file that the Board does not show does not stop the remove of an empty Status")
+    func brokenFileThatIsNotShown() async throws {
+        let model = try await modelWithABrokenTask(isOpen: false)
+        let file = board.read("home/t1.md")
+        #expect(model.taskCount(of: "To Do", in: "home") == 0)
+        #expect(try await model.removeStatusIfEmpty("To Do", in: "home"))
+        #expect(model.projects[0].statuses.map(\.name) == ["In Progress", "Done"])
+        #expect(board.read("home/t1.md") == file)
+        #expect(model.problems.map(\.path) == ["home/t1.md"])
     }
 
     @Test("T09-70 The open Task with a broken file gets the present Status, or the Status that the person selected, after the repair",

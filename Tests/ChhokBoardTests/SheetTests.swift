@@ -168,6 +168,80 @@ extension ViewTests {
             #expect(state.statusRemoval.question != nil)
         }
 
+        @Test("T09-73 Undo in the project name keeps the name that an Agent wrote, with and without earlier typing", arguments: [false, true])
+        func undoAfterAnAgent(_ isTypedBefore: Bool) async throws {
+            let panel = try await Panel()
+            defer { panel.close() }
+            await show(ProjectSettingsSheet(id: key.project), in: panel)
+            let name = try field("Home", in: panel)
+            if isTypedBefore {
+                _ = try await type("Garden", in: editor(of: name, in: panel), of: panel, [])
+                try panel.moveFocus(to: field("In Progress", in: panel))
+                try #require(await panel.waits { (try? projectFile(in: panel).contains("name: Garden\n")) == true })
+                await panel.settle()
+            }
+            let editor = try await editor(of: name, in: panel)
+            try panel.write(file: "---\nname: Agent name\n---\n", to: "project.md")
+            await panel.model.reload()
+            await panel.settle()
+            try #require(editor.string == "Agent name", "The change of the Agent does not show")
+            for _ in 0..<3 { _ = await panel.chooseInEditMenu(.undo) }
+            #expect(editor.string == "Agent name", "Undo removes the change of the Agent")
+            try panel.moveFocus(to: field("In Progress", in: panel))
+            await panel.settle()
+            await panel.settle()
+
+            #expect(name.stringValue == "Agent name")
+            #expect(panel.model.projects.first?.name == "Agent name")
+            #expect(try projectFile(in: panel) == "---\nname: Agent name\n---\n", "The app writes the file of the project")
+        }
+
+        @Test("T09-74 The app asks about the open task with a broken file when it is the only one in the status")
+        func questionForABrokenTask() async throws {
+            let panel = try await Panel()
+            defer { panel.close() }
+            panel.model.page = .project(key.project)
+            panel.model.openTask = key
+            try panel.write(file: "---\ntitle: Alpha beta\nstatus: To Do\n<<<<<<< HEAD\n---\n")
+            await panel.model.reload()
+            try #require(panel.model.taskCount(of: "To Do", in: key.project) == 1)
+            let state = WindowState()
+            await show(ProjectSettingsSheet(id: key.project), in: panel, state)
+            let before = try panel.files()
+            panel.app.setAccessibility(true)
+            defer { panel.app.setAccessibility(false) }
+            #expect(await panel.waits { panel.isEnabled(button: "Remove To Do") == true })
+            #expect(panel.press(button: "Remove To Do"))
+            #expect(await panel.waits { state.statusRemoval.isFree || state.statusRemoval.question != nil })
+            #expect(state.statusRemoval.question.map(panel.model.statusName) == "To Do", "The app does not ask")
+            #expect(try panel.files() == before, "The app writes a file")
+        }
+
+        @Test("T09-75 The icon picker closes when an Agent removes its project, and does not open for a different project", arguments: [false, true])
+        func iconPicker(_ hasOtherProject: Bool) async throws {
+            let panel = try await Panel(showsBoard: true)
+            defer { panel.close() }
+            if hasOtherProject { try panel.writeProject("work", name: "Work") }
+            await panel.model.reload()
+            await panel.settle()
+            try #require(!panel.window.isVisible, "The picker would show on the screen")
+            panel.state.showsIconPicker = true
+            await panel.settle()
+            try #require(panel.state.showsIconPicker)
+
+            try panel.removeProject()
+            await panel.model.reload()
+            await panel.settle()
+            try #require(panel.model.projects.map(\.name) == (hasOtherProject ? ["Work"] : []))
+            #expect(!panel.state.showsIconPicker, "The picker stays open")
+            if !hasOtherProject {
+                await panel.model.addProject(named: "New", icon: "board", repository: nil)
+                await panel.settle()
+                try #require(panel.model.projects.map(\.name) == ["New"])
+            }
+            #expect(!panel.state.showsIconPicker, "The picker opens for a different project")
+        }
+
         private func question(in panel: Panel) async throws -> WindowState {
             try panel.writeOther()
             await panel.model.reload()
