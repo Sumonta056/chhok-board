@@ -834,4 +834,73 @@ private let unreadableProjectText = "The file of the task is back, but the Proje
         #expect(model.openTask == second)
         #expect(Set(model.tasks.keys) == [second, third])
     }
+
+    private enum Move: CaseIterable {
+        case drop, down, right, status
+
+        @MainActor
+        func run(_ key: TaskKey, in model: BoardModel) {
+            switch self {
+            case .drop: model.move(key, to: "To Do", before: nil)
+            case .down: model.nudge(key, .down)
+            case .right: model.nudge(key, .right)
+            case .status: model.setStatus("In Progress", for: key)
+            }
+        }
+    }
+
+    @Test("T07-35 A move of a Task on its way to the Trash changes nothing", arguments: Move.allCases)
+    private func moveDuringTheTrash(_ move: Move) async throws {
+        let model = try await started()
+        for (id, status) in [("t2", "To Do"), ("t3", "To Do"), ("t4", "In Progress"), ("t5", "In Progress")] {
+            board.write("home/\(id).md", "---\ntitle: Task \(id)\nstatus: \(status)\n---\n")
+        }
+        await model.reload()
+        let tasks = model.tasks
+        let files = content()
+        try await whileTrashIsBusy(with: { await model.trash(key) }) {
+            move.run(key, in: model)
+            #expect(model.tasks == tasks)
+            #expect(!model.hasUnsavedEdits)
+            await letOthersRun()
+        }
+        await model.flush()
+        await model.reload()
+        #expect(model.tasks == tasks.filter { $0.key != key })
+        #expect(content() == files.filter { $0.key != path })
+        #expect(model.notice?.text == movedText)
+    }
+
+    @Test("T07-38 Only one message shows when an Agent removes the file during the trash", arguments: [
+        (true, false), (false, true), (true, true),
+    ])
+    func agentRemovesTheFileDuringTheTrash(hasMove: Bool, isReloaded: Bool) async throws {
+        let model = try await started()
+        var messages: [String] = []
+        let reader = Task {
+            while !Task.isCancelled {
+                if let text = model.notice?.text, text != messages.last { messages.append(text) }
+                await Task.yield()
+            }
+        }
+        defer { reader.cancel() }
+        var running: [Task<Void, Never>] = []
+        try await whileTrashIsBusy(with: { [disk = trash.disk, third] in _ = try? await disk.trash(third) }) {
+            if hasMove { model.move(key, to: "To Do", before: nil) }
+            #expect(model.hasUnsavedEdits == hasMove)
+            if isReloaded { running.append(Task { await model.reload() }) }
+            await letOthersRun()
+            running.append(Task { await model.trash(key) })
+            await letOthersRun()
+            try? remove(path)
+        }
+        for task in running { await task.value }
+        await letOthersRun()
+        #expect(messages == ["The file of the task was already removed"])
+        #expect(model.notice?.undo == nil)
+        #expect(model.tasks[key] == nil)
+        #expect(model.openTask == nil)
+        #expect(!board.names(in: "home").contains("t1.md"))
+        #expect(trash.items.map(\.lastPathComponent) == ["t3.md"])
+    }
 }

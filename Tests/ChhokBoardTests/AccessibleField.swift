@@ -1,5 +1,6 @@
 import AppKit
 @testable import ChhokBoard
+import Testing
 
 struct AccessibleField: Equatable {
     let role: String?
@@ -27,6 +28,17 @@ extension Panel {
                     role: Self.text($0, "Role"), label: Self.text($0, "Label"), value: Self.text($0, "Value"), hint: Self.text($0, "PlaceholderValue")
                 )
             }
+    }
+
+    func pressButton(_ label: String) throws {
+        typealias Press = @convention(c) (NSObject, Selector) -> Bool
+        app.setAccessibility(true)
+        defer { app.setAccessibility(false) }
+        let content = try #require(window.contentView)
+        let button = try #require(Self.elements(in: content).first { Self.text($0, "Label") == label })
+        let press = NSSelectorFromString("accessibilityPerformPress")
+        try #require(button.responds(to: press))
+        #expect(unsafeBitCast(button.method(for: press), to: Press.self)(button, press))
     }
 
     private static func elements(in element: NSObject) -> [NSObject] {
