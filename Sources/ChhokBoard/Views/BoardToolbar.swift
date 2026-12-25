@@ -12,6 +12,7 @@ struct BoardToolbar: View {
     let newTask: () -> Void
 
     @Environment(BoardModel.self) private var model
+    @Environment(WindowState.self) private var window
     @State private var width = Double.infinity
     @State private var titleWidth = 0.0
     @State private var wideControlsWidth = 0.0
@@ -30,8 +31,9 @@ struct BoardToolbar: View {
     }
 
     private var content: some View {
-        ToolbarLayout(form: form, gap: Space.sm) {
-            ToolbarTitle()
+        @Bindable var window = window
+        return ToolbarLayout(form: form, gap: Space.sm) {
+            ToolbarTitle(showsIconPicker: $window.showsIconPicker)
                 .accessibilitySortPriority(4)
             search
                 .accessibilitySortPriority(3)
@@ -51,7 +53,7 @@ struct BoardToolbar: View {
 
     private var measures: some View {
         ZStack {
-            ToolbarTitle()
+            ToolbarTitle(showsIconPicker: .constant(false))
                 .fixedSize()
                 .onGeometryChange(for: Double.self) { $0.size.width } action: { titleWidth = $0 }
             controls(in: .wide)
@@ -177,35 +179,46 @@ private struct ToolbarLayout: Layout {
 }
 
 private struct ToolbarTitle: View {
+    @Binding var showsIconPicker: Bool
+
     @Environment(BoardModel.self) private var model
+    @Environment(WindowState.self) private var window
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Space.sm) {
                 if let project {
-                    ProjectIcon(project.icon)
-                        .foregroundStyle(Color.second)
-                        .accessibilityHidden(true)
+                    IconPickerButton(project: project, isOpen: $showsIconPicker)
                 }
                 Text(project?.name ?? "All Projects")
                     .text(16, line: 20, .semibold)
                     .foregroundStyle(Color.ink)
                     .accessibilityAddTraits(.isHeader)
+                    .help(help)
+                if project != nil {
+                    TitleButton(name: "Project settings") {
+                        window.showsProjectSettings = true
+                    } label: {
+                        ToolbarSymbol("gearshape")
+                    }
+                }
             }
             Text(detail)
                 .text(12, line: 16)
                 .foregroundStyle(Color.muted)
+                .help(help)
         }
         .lineLimit(1)
         .truncationMode(.tail)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .help(project.map { "\($0.name)\n\(detail)" } ?? "")
     }
 
     private var project: BoardProject? {
         guard case .project(let id) = model.page else { return nil }
         return model.project(id)
     }
+
+    private var help: String { project.map { "\($0.name)\n\(detail)" } ?? "" }
 
     private var detail: String {
         guard let project else { return "Open tasks, most urgent first" }

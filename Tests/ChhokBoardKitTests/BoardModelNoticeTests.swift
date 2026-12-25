@@ -40,7 +40,7 @@ final class NoticeTimer {
 }
 
 @MainActor
-@Suite(.timeLimit(.minutes(1))) struct BoardModelNoticeTests {
+@Suite(.mainActorLimit, .timeLimit(.minutes(1))) struct BoardModelNoticeTests {
     private let board = TemporaryBoard()
     private let model: BoardModel
     private let timer = NoticeTimer()

@@ -105,7 +105,7 @@ private final class Field {
 }
 
 @MainActor
-@Suite(.timeLimit(.minutes(1))) struct TypedTextTests {
+@Suite(.mainActorLimit, .timeLimit(.minutes(1))) struct TypedTextTests {
     private let board = TemporaryBoard()
 
     private func write(_ text: String? = nil, in kind: FieldKind = .description, tags: String? = nil) {

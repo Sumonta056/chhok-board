@@ -50,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        FieldUndo.shared.start()
         BoardFocus.shared.start()
         if let folder = Snapshot.folder { Task { await Snapshot.run(in: folder, of: model, state: self.window) } }
     }
@@ -88,7 +89,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.alertStyle = .warning
         alert.messageText = "Close without saving?"
         alert.informativeText = model.saveError ?? "The disk does not answer. Your last changes are not saved."
-        if !model.hasUnsavedEdits {
+        if !model.hasUnsavedEdits, model.isChangingProject {
+            alert.messageText = "Close before the project is changed?"
+            alert.informativeText = "The disk does not answer. The app still changes the project, so some of its tasks can have the old status."
+        } else if !model.hasUnsavedEdits {
             alert.messageText = "Close before the task is moved?"
             alert.informativeText = "The disk does not answer. The app still moves a task to or from the Trash, so its file and its attachments can be in different places."
         }

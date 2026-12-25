@@ -1,14 +1,16 @@
 import SwiftUI
 
 struct ErrorNote: View {
-    let title: String
+    var title: String?
     let message: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xs) {
-            Text(title)
-                .text(14, line: 20, .semibold)
-                .foregroundStyle(Color.ink)
+            if let title {
+                Text(title)
+                    .text(14, line: 20, .semibold)
+                    .foregroundStyle(Color.ink)
+            }
             Text(message)
                 .text(13, line: 20)
                 .foregroundStyle(Color.second)

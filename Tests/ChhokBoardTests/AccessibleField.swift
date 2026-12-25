@@ -18,6 +18,27 @@ extension TestApplication {
 }
 
 extension Panel {
+    func isEnabled(button name: String) -> Bool? {
+        button(name).map { Self.ask($0, "isAccessibilityEnabled") }
+    }
+
+    func press(button name: String) -> Bool {
+        button(name).map { Self.ask($0, "accessibilityPerformPress") } ?? false
+    }
+
+    private func button(_ name: String) -> NSObject? {
+        window.contentView.flatMap { content in
+            Self.elements(in: content).first { Self.text($0, "Role") == "AXButton" && [Self.text($0, "Label"), Self.text($0, "Title")].contains(name) }
+        }
+    }
+
+    private static func ask(_ element: NSObject, _ name: String) -> Bool {
+        typealias Question = @convention(c) (NSObject, Selector) -> Bool
+        let selector = NSSelectorFromString(name)
+        guard element.responds(to: selector) else { return false }
+        return unsafeBitCast(element.method(for: selector), to: Question.self)(element, selector)
+    }
+
     func accessibleFields() -> [AccessibleField] {
         guard let content = window.contentView, let panel = Self.elements(in: content).first(where: { Self.text($0, "Label") == "Task" })
         else { return [] }

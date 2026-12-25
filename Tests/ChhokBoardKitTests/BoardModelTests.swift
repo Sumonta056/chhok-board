@@ -24,7 +24,7 @@ func makeModel(
 }
 
 @MainActor
-@Suite struct BoardModelTests {
+@Suite(.mainActorLimit) struct BoardModelTests {
     private let board = TemporaryBoard()
 
     private func started(at path: String = "") async -> BoardModel {

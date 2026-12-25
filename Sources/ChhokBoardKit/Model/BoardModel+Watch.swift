@@ -41,6 +41,16 @@ extension BoardModel {
         if let openTask, isBroken(openTask) { keep(openTask, in: &snapshot) }
     }
 
+    func saveRepairedTasks(in snapshot: BoardSnapshot) {
+        for (key, draft) in skippedDrafts where !isBroken(key) {
+            skippedDrafts[key] = nil
+            guard drafts[key] == nil, let task = snapshot.tasks[key], let project = project(key.project),
+                  let repaired = draft.applied(to: task, in: project.statuses.map(\.name)) else { continue }
+            drafts[key] = repaired
+            startSaveTimer()
+        }
+    }
+
     func rememberBrokenTasks(missingFrom shown: [TaskKey: BoardTask]) {
         brokenTasks = brokenTasks.merging(tasks) { _, last in last }
             .filter { shown[$0.key] == nil && isBroken($0.key) }

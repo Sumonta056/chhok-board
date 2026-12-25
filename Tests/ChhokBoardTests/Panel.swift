@@ -64,12 +64,14 @@ final class Panel {
     let app: TestApplication
     let model: BoardModel
     let window: HiddenWindow
+    let state: WindowState
     private let root: URL
 
     init(
         showsBoard: Bool = false, width: Double? = nil, text: String = start, delegate: AppDelegate? = nil,
         state: WindowState = WindowState(), trash: ViewTrash? = nil
     ) async throws {
+        self.state = state
         app = try #require(TestApplication.start())
         root = delegate == nil
             ? FileManager.default.temporaryDirectory.appending(path: "ChhokBoardTests-\(UUID().uuidString)") : AppPaths.root
@@ -277,8 +279,21 @@ final class Panel {
         try #require(window.makeFirstResponder(view))
     }
 
-    func write(file: String) throws {
-        try Data(file.utf8).write(to: root.appending(path: "home/t1.md"), options: .atomic)
+    func write(file: String, to name: String = "t1.md") throws {
+        try Data(file.utf8).write(to: root.appending(path: "home/\(name)"), options: .atomic)
+    }
+
+    func remove(_ name: String) throws {
+        try FileManager.default.removeItem(at: root.appending(path: "home/\(name)"))
+    }
+
+    func removeProject() throws {
+        try FileManager.default.removeItem(at: root.appending(path: "home"))
+    }
+
+    func writeProject(_ id: String, name: String) throws {
+        try FileManager.default.createDirectory(at: root.appending(path: id), withIntermediateDirectories: true)
+        try Data("---\nname: \(name)\n---\n".utf8).write(to: root.appending(path: "\(id)/project.md"))
     }
 
     func file() throws -> TaskOnDisk {
@@ -458,6 +473,12 @@ final class HiddenWindow: NSWindow {
 
     override func order(_ place: NSWindow.OrderingMode, relativeTo otherWin: Int) {
         if place == .out { super.order(place, relativeTo: otherWin) }
+    }
+
+    private(set) var sheetCount = 0
+
+    override func beginSheet(_ sheet: NSWindow, completionHandler: ((NSApplication.ModalResponse) -> Void)? = nil) {
+        sheetCount += 1
     }
 
     override func orderFrontRegardless() {}

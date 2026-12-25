@@ -114,6 +114,13 @@ task() {
   shoot "$scene" "$root" false
 }
 
+settings() {
+  local scene="$1" repository="${2:-/Users/Shared}" root="$work/$1"
+  cp -R Tests/Fixtures/board "$root"
+  printf -- '---\nname: Chhok Board\nicon: board\nrepository: %s\nstatuses:\n  - To Do | blue\n  - In Progress | amber\n  - Done | green | closed\n---\n' "$repository" > "$root/chhok-board/project.md"
+  shoot "$scene" "$root"
+}
+
 scene() {
   case "$1" in
     board|edge) fixture "$1" ;;
@@ -131,6 +138,13 @@ scene() {
     problem-list-collapsed) problems problem-list-collapsed false 3 ;;
     unknown-status) unknown unknown-status ;;
     all|filter|no-result|task|all-broken|folder-gone|folder-gone-edit|drag|drag-end|drag-search) view "$1" ;;
+    icon-picker|add-status) view "$1" ;;
+    project-settings)
+      settings project-settings
+      settings project-settings-missing "~/Projects/a-folder-that-does-not-exist"
+      settings project-settings-remove
+      for name in empty duplicate character last-open last-closed; do settings "project-settings-$name"; done
+      ;;
     trash|trash-failed) view "$1" ;;
     trash-narrow) view trash-narrow 632 ;;
     drag-empty)
@@ -152,5 +166,5 @@ scene() {
   esac
 }
 
-[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed problem problem-collapsed problems problems-collapsed problem-list problem-list-collapsed unknown-status all-broken folder-gone folder-gone-edit all filter no-result narrow narrow-tag task task-narrow task-long drag drag-end drag-empty drag-search trash trash-failed trash-narrow
+[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed problem problem-collapsed problems problems-collapsed problem-list problem-list-collapsed unknown-status all-broken folder-gone folder-gone-edit all filter no-result narrow narrow-tag task task-narrow task-long icon-picker add-status project-settings drag drag-end drag-empty drag-search trash trash-failed trash-narrow
 for name in "$@"; do scene "$name"; done

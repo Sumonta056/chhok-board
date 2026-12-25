@@ -218,7 +218,7 @@ private let extremePlaces = [
 ]
 
 @MainActor
-@Suite struct BoardMoveTests {
+@Suite(.mainActorLimit) struct BoardMoveTests {
     private let board = TemporaryBoard()
 
     private func key(_ id: String, in project: String = "home") -> TaskKey {

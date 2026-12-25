@@ -34,10 +34,14 @@ struct BoardView: View {
                             )
                             .frame(width: columnWidth(in: area.size.width))
                         }
+                        AddStatusColumn(project: project.id)
                     }
-                    .padding(.horizontal, Space.xxl)
+                    .padding(.leading, Space.xxl)
                     .padding(.vertical, Space.xl)
                     .frame(height: area.size.height)
+                }
+                .onChange(of: isAddingStatus) {
+                    if isAddingStatus { reader.scrollTo(AddStatusColumn.anchor, anchor: .trailing) }
                 }
                 .onChange(of: model.quickAdd?.focusRequest) {
                     if let status = model.quickAdd?.status { reader.scrollTo(status) }
@@ -78,8 +82,11 @@ struct BoardView: View {
             window.drag.end()
             if BoardFocus.shared.card?.project == project.id { BoardFocus.shared.card = nil }
             if model.quickAdd?.project == project.id { model.closeQuickAdd() }
+            if isAddingStatus { window.newStatus = nil }
         }
     }
+
+    private var isAddingStatus: Bool { window.newStatus?.project == project.id }
 
     private var isMovedCardGone: Bool {
         movedCard.map { column(of: $0.key) == nil } ?? false
@@ -140,7 +147,7 @@ struct BoardView: View {
 
     private func columnWidth(in width: Double) -> Double {
         let count = Double(project.statuses.count)
-        let free = width - 2 * Space.xxl - (count - 1) * Space.lg
+        let free = width - 2 * Space.xxl - count * Space.lg - AddStatusColumn.width(isOpen: isAddingStatus)
         return min(max(free / count, 248), 336)
     }
 }

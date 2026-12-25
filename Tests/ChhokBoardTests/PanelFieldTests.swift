@@ -14,7 +14,7 @@ extension ViewTests {
         }
 
         private func coveredPanel(_ boardField: BoardField, below field: Field, typed: String = "") async throws -> (panel: Panel, editor: NSTextView) {
-            let panel = try await Panel(showsBoard: true, width: 1020, text: rows)
+            let panel = try await Panel(showsBoard: true, width: 1080, text: rows)
             try panel.writeOther()
             await panel.model.reload()
             if boardField == .newTask { panel.model.startQuickAdd(to: "In Progress", in: key.project) }

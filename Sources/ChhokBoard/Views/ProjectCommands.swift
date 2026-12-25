@@ -11,6 +11,9 @@ struct ProjectCommands: Commands {
                 .keyboardShortcut("n")
             Button("New Project…") { window.showsNewProject = true }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
+                .disabled(window.showsProjectSettings)
+            Button("Project Settings…") { window.showsProjectSettings = true }
+                .disabled(model.page == .all || window.showsNewProject || !model.isStarted)
         }
     }
 }

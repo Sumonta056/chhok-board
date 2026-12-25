@@ -9,10 +9,20 @@ public struct MergeResult: Equatable, Sendable {
 
 public enum TaskMerge {
     public static func merge(base: BoardTask, mine: BoardTask, theirs: BoardTask) -> MergeResult {
+        merge(mine, changes(from: base, to: mine), with: theirs, changes(from: base, to: theirs))
+    }
+
+    static func changes(from base: BoardTask, to task: BoardTask) -> Set<TaskField> {
+        Set(TaskField.allCases.filter { !same($0, base, task) })
+    }
+
+    static func merge(
+        _ mine: BoardTask, _ myChanges: Set<TaskField>, with theirs: BoardTask, _ theirChanges: Set<TaskField>
+    ) -> MergeResult {
         var merged = theirs
         var conflicts: [TaskField] = []
-        for field in TaskField.allCases where !same(field, mine, base) {
-            if field == .order || same(field, theirs, base) {
+        for field in TaskField.allCases where myChanges.contains(field) {
+            if field == .order || !theirChanges.contains(field) {
                 copy(field, from: mine, to: &merged)
             } else if !same(field, mine, theirs) {
                 conflicts.append(field)

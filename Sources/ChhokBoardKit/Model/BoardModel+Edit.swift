@@ -1,18 +1,18 @@
-struct TaskDraft {
-    var base: BoardTask
-    var mine: BoardTask
-
-    var changesOnlyOrder: Bool {
-        TaskField.allCases.allSatisfy { $0 == .order || TaskMerge.same($0, mine, base) }
-    }
-}
-
 extension BoardModel {
     public var hasUnsavedEdits: Bool { !drafts.isEmpty }
 
     public var saveError: String? {
-        guard !saveErrors.isEmpty else { return nil }
-        return saveErrors
+        saveError(of: Array(saveErrors.keys))
+    }
+
+    public func saveError(ofTasksLeaving status: String, in project: String) -> String? {
+        saveError(of: drafts.filter { $0.key.project == project && $0.value.fileStatus == status }.map(\.key))
+    }
+
+    private func saveError(of keys: [TaskKey]) -> String? {
+        let errors = saveErrors.filter { keys.contains($0.key) }
+        guard !errors.isEmpty else { return nil }
+        return errors
             .map { key, message in "“\(tasks[key]?.title ?? key.id)”: \(message)" }
             .sorted()
             .joined(separator: "\n")
@@ -28,7 +28,8 @@ extension BoardModel {
             task.order = order
         }
         guard task != old else { return }
-        drafts[key] = TaskDraft(base: drafts[key]?.base ?? old, mine: task)
+        if drafts[key] == nil { drafts[key] = skippedDrafts.removeValue(forKey: key) ?? TaskDraft(base: old, mine: old) }
+        drafts[key]?.edit(task)
         tasks[key] = task
         startSaveTimer()
     }
@@ -102,7 +103,7 @@ extension BoardModel {
         startSaveTimer()
     }
 
-    private func startSaveTimer() {
+    func startSaveTimer() {
         guard saveTimer == nil else { return }
         saveTimer = Task { [weak self, saveDelay] in
             try? await Task.sleep(for: saveDelay)
@@ -116,7 +117,7 @@ extension BoardModel {
         saveTimer = nil
     }
 
-    private func saveDrafts() async {
+    func saveDrafts() async {
         stopSaveTimer()
         var failed: Set<TaskKey> = []
         while let key = drafts.keys.first(where: { !failed.contains($0) }) {
@@ -129,7 +130,7 @@ extension BoardModel {
     private func save(_ key: TaskKey) async -> Bool {
         guard let sent = drafts[key] else { return true }
         do {
-            let outcome = try await disk.save(sent.mine, base: sent.base, in: key.project)
+            let outcome = try await disk.save(sent, in: key.project)
             saveCount += 1
             guard drafts[key] != nil else { return true }
             saveErrors[key] = nil
@@ -142,41 +143,19 @@ extension BoardModel {
         }
     }
 
-    private func finish(_ sent: TaskDraft, with outcome: SaveOutcome, for key: TaskKey) {
+    private func finish(_ sent: TaskDraft, with outcome: DraftOutcome, for key: TaskKey) {
         if let draft = drafts[key], draft.mine != sent.mine {
             let next = draft.rebased(after: sent.mine, outcome: outcome)
             drafts[key] = next
             tasks[key] = next.mine
         } else {
             drafts[key] = nil
-            tasks[key] = outcome.isRemoved ? nil : outcome.task
-            if outcome.isRemoved, openTask == key { closeRemovedTask(titled: sent.mine.title) }
-            if let conflict = outcome.conflict {
+            tasks[key] = outcome.saved.isRemoved ? nil : outcome.saved.task
+            if outcome.saved.isRemoved, openTask == key { closeRemovedTask(titled: sent.mine.title) }
+            if let conflict = outcome.saved.conflict {
                 conflicts[key] = conflicts[key].map(conflict.adding) ?? conflict
             }
         }
-    }
-}
-
-private extension TaskDraft {
-    func rebased(after sent: BoardTask, outcome: SaveOutcome) -> TaskDraft {
-        let saved = outcome.task
-        let clean = sent.cleaned
-        var next = TaskDraft(base: saved, mine: saved)
-        for field in TaskField.allCases {
-            let isTyped = !TaskMerge.same(field, mine, sent)
-            guard isTyped || outcome.conflict?.fields.contains(field) == true else { continue }
-            TaskMerge.copy(field, from: mine, to: &next.mine)
-            if !TaskMerge.same(field, clean, saved) { TaskMerge.copy(field, from: base, to: &next.base) }
-        }
-        return next
-    }
-}
-
-private extension BoardTask {
-    var cleaned: BoardTask {
-        let text = try? TaskFile.encode(self, over: nil)
-        return text.flatMap { try? TaskFile.decode($0, id: id, defaultStatus: status) } ?? self
     }
 }
 

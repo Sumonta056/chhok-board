@@ -3,7 +3,7 @@ import Foundation
 import Testing
 
 @MainActor
-@Suite struct BoardModelAddTaskTests {
+@Suite(.mainActorLimit) struct BoardModelAddTaskTests {
     private let board = TemporaryBoard()
 
     private func started(at path: String = "") async throws -> BoardModel {

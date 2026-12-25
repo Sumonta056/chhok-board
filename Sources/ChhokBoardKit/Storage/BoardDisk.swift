@@ -11,6 +11,11 @@ public struct SaveOutcome: Equatable, Sendable {
     public var isRemoved = false
 }
 
+struct DraftOutcome: Sendable {
+    let saved: SaveOutcome
+    var hasStatusOfAgent = false
+}
+
 public actor BoardDisk {
     public let root: URL
 
@@ -45,7 +50,7 @@ public actor BoardDisk {
     }
 
     public func createProject(named name: String, icon: String, repository: String?) throws -> BoardProject {
-        let name = name.singleLine
+        let name = name.singleLine.cleanName
         guard !name.isEmpty else { throw DiskError.emptyProjectName }
         try prepareRoot()
         let id = try makeProjectFolder(for: name)
@@ -88,36 +93,55 @@ public actor BoardDisk {
     }
 
     public func save(_ mine: BoardTask, base: BoardTask, in project: String) throws -> SaveOutcome {
+        try save(TaskDraft(base: base, mine: mine), in: project).saved
+    }
+
+    func save(_ draft: TaskDraft, in project: String) throws -> DraftOutcome {
+        let mine = draft.mine
         guard !mine.title.singleLine.isEmpty else { throw DiskError.emptyTaskTitle }
         guard mine.order?.isFinite != false else { throw DiskError.orderIsNotFinite }
         let folder = try projectFolder(project)
         let file = try DiskItem.list(folder) {
             $0.lowercased().hasSuffix(".md") && $0.dropLast(3) == mine.id
         }.first
-        guard file != nil || TaskField.allCases.contains(where: { $0 != .order && !TaskMerge.same($0, mine, base) })
-        else { return SaveOutcome(task: mine, conflict: nil, isRemoved: true) }
+        guard file != nil || !draft.changesOnlyOrder
+        else { return DraftOutcome(saved: SaveOutcome(task: mine, conflict: nil, isRemoved: true)) }
         let text = try file?.text()
-        let defaultStatus = (try? readProject(project, in: folder).statuses[0].name) ?? base.status
+        let statuses = (try? readProject(project, in: folder).statuses.map(\.name)) ?? []
+        let defaultStatus = statuses.first ?? draft.base.status
         let mineText = try TaskFile.encode(mine, over: text)
         let mineOnDisk = try TaskFile.decode(mineText, id: mine.id, defaultStatus: defaultStatus)
         guard let file, let text else {
             try writeNewFile(mineText, to: folder.appending(component: "\(mine.id).md"))
-            return SaveOutcome(task: mineOnDisk, conflict: nil)
+            return DraftOutcome(saved: SaveOutcome(task: mineOnDisk, conflict: nil))
         }
 
-        let theirs = try TaskFile.decode(text, id: mine.id, defaultStatus: defaultStatus)
-        let result = TaskMerge.merge(base: base, mine: mineOnDisk, theirs: theirs)
+        let onDisk = try TaskFile.decode(text, id: mine.id, defaultStatus: defaultStatus)
+        var theirs = onDisk
+        let isUnchanged = draft.isUnchanged(theirs.status, in: statuses)
+        if isUnchanged { theirs.status = mineOnDisk.status }
+        let hasStatusOfAgent = !isUnchanged && (!draft.isMoved || theirs.status != mineOnDisk.status)
+        let result = TaskMerge.merge(
+            mineOnDisk, draft.changes(in: mineOnDisk),
+            with: theirs, TaskMerge.changes(from: draft.base, to: theirs).union([.status])
+        )
         let conflict = result.conflicts.isEmpty ? nil : TaskConflict(
             key: TaskKey(project: project, id: mine.id), mine: mine, theirs: theirs,
             fields: result.conflicts, mineText: mineText
         )
-        guard result.merged != theirs else { return SaveOutcome(task: theirs, conflict: conflict) }
+        guard result.merged != onDisk else {
+            return DraftOutcome(
+                saved: SaveOutcome(task: onDisk, conflict: conflict), hasStatusOfAgent: hasStatusOfAgent
+            )
+        }
 
         let mergedText = try TaskFile.encode(result.merged, over: text)
         let merged = try TaskFile.decode(mergedText, id: mine.id, defaultStatus: defaultStatus)
         guard FileManager.default.isWritableFile(atPath: file.url.path) else { throw DiskError.readOnlyFile }
         try Data(mergedText.utf8).write(to: file.url, options: .atomic)
-        return SaveOutcome(task: merged, conflict: conflict)
+        return DraftOutcome(
+            saved: SaveOutcome(task: merged, conflict: conflict), hasStatusOfAgent: hasStatusOfAgent
+        )
     }
 
     func projectFolder(_ project: String) throws -> URL {
@@ -126,10 +150,14 @@ public actor BoardDisk {
         return folder.url
     }
 
-    private func readProject(_ project: String, in folder: URL) throws -> BoardProject {
+    func readProject(_ project: String, in folder: URL) throws -> BoardProject {
+        try ProjectFile.decode(projectFile(of: project, in: folder).text(), id: project)
+    }
+
+    func projectFile(of project: String, in folder: URL) throws -> DiskItem {
         guard let file = try DiskItem.list(folder, where: { $0.lowercased() == "project.md" }).projectFile
         else { throw DiskError.missingProjectFile(project) }
-        return try ProjectFile.decode(file.text(), id: project)
+        return file
     }
 
     private func writeNewFile(_ text: String, to url: URL) throws {
@@ -188,7 +216,7 @@ public actor BoardDisk {
         snapshot.projects.append(project)
 
         let attachments = attachmentFolders(in: items, of: id, into: &snapshot)
-        for item in items where item.isMarkdownFile && !["project.md", "agents.md", "claude.md"].contains(item.key) {
+        for item in items where item.isTaskFile {
             let key = TaskKey(project: id, id: String(item.name.dropLast(3)))
             guard let task = snapshot.attempt("\(id)/\(item.name)", {
                 try TaskFile.decode(item.text(), id: key.id, defaultStatus: project.statuses[0].name)
@@ -230,6 +258,10 @@ struct DiskItem {
         key.hasSuffix(".md") && (type == .regular || type == .symbolicLink)
     }
 
+    var isTaskFile: Bool {
+        isMarkdownFile && !["project.md", "agents.md", "claude.md"].contains(key)
+    }
+
     static func list(_ folder: URL, where isIncluded: (String) -> Bool = { _ in true }) throws -> [DiskItem] {
         try FileManager.default.contentsOfDirectory(atPath: folder.path).compactMap { name in
             guard !name.hasPrefix("."), isIncluded(name) else { return nil }
@@ -256,7 +288,7 @@ private extension [DiskItem] {
     }
 }
 
-private enum DiskError: LocalizedError {
+enum DiskError: LocalizedError {
     case rootIsNotAFolder(String), rootIsABrokenLink(String), missingRoot(String), emptyProjectName, linkedFile, notUTF8
     case readOnlyFile
     case emptyTaskTitle, orderIsNotFinite, unknownProject(String), missingProjectFile(String), unknownStatus(String)

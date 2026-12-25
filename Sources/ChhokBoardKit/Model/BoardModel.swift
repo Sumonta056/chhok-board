@@ -38,11 +38,14 @@ public final class BoardModel {
 
     let disk: BoardDisk
     let saveDelay: Duration
+    var projectChanges = 0
     var trashing: Set<TaskKey> = []
     var trashWork: [UUID: Task<Void, Never>] = [:]
     var drafts: [TaskKey: TaskDraft] = [:]
+    var skippedDrafts: [TaskKey: TaskDraft] = [:]
     var saveErrors: [TaskKey: String] = [:]
     var saveCount = 0
+    var renamedStatuses: [RenamedStatus] = []
     private var hasOpenedPage = false
     var saveTimer: Task<Void, Never>?
     var lastFlush: Task<Void, Never>?
@@ -117,6 +120,7 @@ public final class BoardModel {
             dropMovesOfRemovedFiles(in: snapshot)
             keepOpenWork(in: &snapshot)
             projects = snapshot.projects
+            saveRepairedTasks(in: snapshot)
             let shown = snapshot.tasks.merging(drafts.mapValues(\.mine)) { _, mine in mine }
             rememberBrokenTasks(missingFrom: shown)
             tasks = shown

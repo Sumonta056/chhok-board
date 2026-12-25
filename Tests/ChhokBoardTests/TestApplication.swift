@@ -9,6 +9,7 @@ final class TestApplication: NSApplication {
     var closeAnswers: [Bool] = []
     var alerts = 0
     var alertAnswer = "Close"
+    var alertTexts: [String] = []
     var nextEvents: [NSEvent] = []
 
     static func start() -> TestApplication? {
@@ -49,9 +50,14 @@ final class TestApplication: NSApplication {
 
     override func runModal(for window: NSWindow) -> NSApplication.ModalResponse {
         alerts += 1
+        alertTexts = Self.texts(in: window.contentView)
         let buttons = Self.buttons(in: window.contentView)
         guard let button = buttons.first(where: { $0.title == alertAnswer }) else { return .cancel }
         return NSApplication.ModalResponse(rawValue: button.tag)
+    }
+
+    private static func texts(in view: NSView?) -> [String] {
+        (view?.subviews ?? []).flatMap { [($0 as? NSTextField)?.stringValue].compactMap(\.self) + texts(in: $0) }
     }
 
     private static func buttons(in view: NSView?) -> [NSButton] {
