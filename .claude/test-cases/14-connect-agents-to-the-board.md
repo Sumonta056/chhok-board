@@ -23,3 +23,9 @@ Ticket: [14-connect-agents-to-the-board](../../docs/tickets/14-connect-agents-to
 | T14-17 | manual | Add and remove the global note in a test home folder | The files are correct |
 | T14-18 | manual | Claude Code in a linked test repository: `What are my tasks?` | It reads the correct Project |
 | T14-19 | manual | Claude Code: `Finish the login task` | It does not close the Task |
+| T14-20 | auto | Text of the global note and of the repository note, also with a space in the path | Both name the board folder and the guide. The repository note also names the Project folder |
+| T14-21 | auto | File without a last line break, and text of the person after the note. Then remove the note | Both texts stay, on separate lines |
+| T14-22 | auto | A marker inside a sentence | It is not a marker, and no text is removed |
+| T14-23 | auto | Two complete notes in one file | Add leaves one note, and remove leaves none. The other text stays |
+| T14-24 | auto | Markers with CRLF line ends or with spaces after them | The app finds the note |
+| T14-25 | auto | Install a note when the file and its folder are missing | The file has only the note. Removal leaves no text |
