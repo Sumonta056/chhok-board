@@ -26,6 +26,7 @@ extension BoardModel {
     }
 
     func keepOpenWork(in snapshot: inout BoardSnapshot) {
+        for key in trashing { keep(key, in: &snapshot) }
         if case .project(let id) = page, let project = project(id), !snapshot.projects.contains(where: { $0.id == id }),
            isBroken(id) || drafts.keys.contains(where: { $0.project == id }) {
             snapshot.projects.append(project)
@@ -82,7 +83,7 @@ extension BoardModel {
         hasProblem(at: "\(key.project)/\(key.id).md") || isBroken(key.project)
     }
 
-    private func isBroken(_ project: String) -> Bool {
+    func isBroken(_ project: String) -> Bool {
         hasProblem(at: project) || hasProblem(at: "\(project)/project.md")
     }
 

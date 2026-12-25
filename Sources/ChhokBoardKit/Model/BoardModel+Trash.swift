@@ -30,17 +30,19 @@ extension BoardModel {
     }
 
     private func moveToTrash(_ key: TaskKey) async {
-        defer { trashing.remove(key) }
         await flush()
         guard drafts[key] == nil else {
+            trashing.remove(key)
             show("The task was not moved to the Trash, because its last changes are not saved")
             return
         }
         do {
             let trashed = try await disk.trash(key)
             saveCount += 1
+            trashing.remove(key)
             finish(trashed)
         } catch {
+            trashing.remove(key)
             await reload()
             if tasks[key] == nil, openTask == key { openTask = nil }
             show("The task could not be moved to the Trash. \(error.localizedDescription)")
@@ -86,10 +88,9 @@ extension BoardModel {
         }
         if conflicts[key] == nil { conflicts[key] = removed.conflict }
         await reload()
-        if project(key.project) == nil {
+        open(key)
+        if project(key.project) == nil || isBroken(key.project) {
             show("The file of the task is back, but the Project cannot be read.")
-        } else {
-            open(key)
         }
     }
 
