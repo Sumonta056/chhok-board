@@ -59,3 +59,8 @@ Ticket: [11-add-checklists-and-attachments](../../docs/tickets/11-add-checklists
 | T11-53 | auto | Name of the check box of an item for VoiceOver | The text of the item, one time |
 | T11-54 | auto | An Agent adds an item at the top while the person drags an item | The item goes to the place of the pointer, and the item of the Agent stays |
 | T11-55 | manual | Drag the first item of three with the mouse. An Agent adds an item at the top during the drag. Release below the last item | The dragged item is last, and the item of the Agent stays at the top |
+| T11-56 | auto | An Agent changes 1 item or all items of a checklist with 500 items while the panel is open | The match of the items runs one time for each change, and its time grows in line with the number of items |
+| T11-57 | auto | An Agent removes an item, and before this shows the person types only a space in it, or cancels a letter that is not finished | The screen, the model and the file have the same items, and the removed item does not come back later |
+| T11-58 | auto | An Agent replaces an item with a different one, and before this shows the person removes, ticks or moves the old item | The new item of the Agent stays in the file, with its own tick |
+| T11-59 | auto | Certificates and keychains, such as `.der`, `.pem`, `.keychain` and `.keychain-db` | They show in Finder and do not open |
+| T11-60 | auto | An Agent removes an item and the item before it while the person types in the item | The item stays between the same items as before |
