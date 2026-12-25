@@ -2,7 +2,7 @@ import ChhokBoardKit
 import SwiftUI
 
 struct ProjectSettingsSheet: View {
-    let id: String
+    @State private var id: String
 
     @Environment(BoardModel.self) private var model
     @Environment(WindowState.self) private var window
@@ -15,6 +15,10 @@ struct ProjectSettingsSheet: View {
     @State private var savedName: String?
     @State private var lastWork: Task<Void, Never>?
     @FocusState private var focus: NameEdits.Field?
+
+    init(id: String) {
+        _id = State(initialValue: id)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xl) {

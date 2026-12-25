@@ -18,7 +18,10 @@ struct RootView: View {
         }
         .overlay(alignment: .bottom) { WindowMessages() }
         .background(Color.page)
-        .onChange(of: shownProject) { window.showsIconPicker = false }
+        .onChange(of: shownProject) {
+            window.showsIconPicker = false
+            if shownProject == nil { window.showsProjectSettings = false }
+        }
         .task { if Snapshot.folder == nil { await model.start() } }
         .sheet(isPresented: $window.showsNewProject) { NewProjectSheet() }
         .sheet(isPresented: $window.showsProjectSettings) {
