@@ -36,3 +36,12 @@ Ticket: [15-show-reminders](../../docs/tickets/15-show-reminders.md)
 | T15-30 | auto | Click on a Reminder of a Task with a broken file | The app opens with `The task of this reminder cannot be read` |
 | T15-31 | manual | Click on a Reminder while the window is minimized or the app is hidden | The window shows with the Task. To close the window quits the app, and T15-13 covers that state |
 | T15-32 | manual | Change the Due Date, quit at once, and wait for the new time | The notification shows at the new time only |
+| T15-33 | auto | Difference between the pending requests and the plan: removed or closed Task, new date, new title, unknown ID | Only the necessary requests go away or are new. A pending request stays when its time passed and its Task still has this time |
+| T15-34 | auto | Request for macOS, also on days with a change to summer time | The next date of its trigger is the date of the Reminder. Title, Project and ID are correct |
+| T15-35 | auto | A Reminder shows while the app stays open and nothing changes | A new plan follows |
+| T15-36 | auto | A Task file or `project.md` gets broken while Reminders are pending | The Reminders of the broken Tasks stay on each page |
+| T15-37 | auto | The person types while the quit waits for the notification service | The text is saved, and no false message shows |
+| T15-38 | auto | The notification service does not answer one time | Later plans still work |
+| T15-39 | auto | Two clicks on Reminders of different Projects while a new Task has typed text | The text stays |
+| T15-40 | manual | Close a Task or move it to the Trash, and quit at once | No old Reminder shows |
+| T15-41 | manual | The Mac sleeps at the time of the Reminder, with the app open | The notification shows after the wake |
