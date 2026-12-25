@@ -276,7 +276,9 @@ private final class SaveStep {
         _ = try await makeTwoProjects()
         board.write("work/w1.md", "---\ntitle: Task w1\nstatus: Ideas\n---\n")
         let step = SaveStep()
-        let model = BoardModel(disk: BoardDisk(root: board.root, newID: { step.makeID($0) }))
+        let model = BoardModel(
+            disk: BoardDisk(root: board.root, newID: { step.makeID($0) }), saveDelay: .seconds(60), changes: silentWatch
+        )
         await model.start()
         try #require(model.page == .project("home"))
         let before = Set(model.tasks.keys)

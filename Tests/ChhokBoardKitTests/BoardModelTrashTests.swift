@@ -4,7 +4,7 @@ import Observation
 import Synchronization
 import Testing
 
-private final class TestTrash: Sendable {
+final class TestTrash: Sendable {
     enum Refusal: Sendable { case nothing, folders, all }
 
     private struct State {
@@ -142,7 +142,7 @@ private let emptiedTrashText = "The task could not be restored. It is not in the
 private let unreadableProjectText = "The file of the task is back, but the Project cannot be read."
 
 @MainActor
-@Suite(.serialized, .timeLimit(.minutes(1))) struct BoardModelTrashTests {
+@Suite(.mainActorLimit, .serialized, .timeLimit(.minutes(1))) struct BoardModelTrashTests {
     private let board = TemporaryBoard()
     private let trash: TestTrash
     private let path = "home/t1.md"
