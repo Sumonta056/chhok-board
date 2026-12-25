@@ -1130,6 +1130,28 @@ private let unreadableProjectText = "The file of the task is back, but the Proje
         #expect(model.columns(of: "home")[0].tasks.map(\.id) == ["t1", "t3", "t2"])
     }
 
+    @Test("T07-02 T07-42 Undo gives the old place, also when a different Task was moved during the trash",
+          arguments: [false, true], [false, true])
+    func placeAfterUndo(hasOrders: Bool, isSavedBeforeUndo: Bool) async throws {
+        let model = try await started()
+        if !hasOrders {
+            for id in ["t1", "t2", "t3"] { board.write("home/\(id).md", "---\ntitle: \(id)\nstatus: To Do\n---\n") }
+            await model.reload()
+        }
+        try await whileTrashIsBusy(with: { await model.trash(key) }) {
+            model.move(third, to: "To Do", before: "t2")
+            await letOthersRun()
+        }
+        #expect(model.columns(of: "home")[0].tasks.map(\.id) == ["t3", "t2"])
+        if isSavedBeforeUndo { await model.flush() }
+        try await undo(in: model)
+        #expect(model.columns(of: "home")[0].tasks.map(\.id) == ["t1", "t3", "t2"])
+        await model.flush()
+        #expect(model.saveError == nil)
+        await model.reload()
+        #expect(model.columns(of: "home")[0].tasks.map(\.id) == ["t1", "t3", "t2"])
+    }
+
     @Test("T07-42 After a failed trash the Task shows the Attachment that an Agent added during it",
           arguments: [false, true])
     func attachmentAfterAFailedTrash(isSaveError: Bool) async throws {

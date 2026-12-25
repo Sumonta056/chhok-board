@@ -6,6 +6,7 @@ import Testing
 
 private nonisolated let trashButton = "Move the task to the Trash"
 private nonisolated let letter = "কি"
+private nonisolated let gone = TaskKey(project: "home", id: "gone")
 
 private nonisolated struct Moves: Sendable, CustomTestStringConvertible {
     let testDescription: String
@@ -110,12 +111,29 @@ extension ViewTests {
             #expect(BoardFocus.shared.card == other)
             #expect(changes.count == 0, "During the move the open Task is the one for the Trash")
 
-            await panel.model.trash(try #require(BoardFocus.shared.card))
+            let target = TrashCommands.task(focusedCard: BoardFocus.shared.card, in: panel.model)
+            #expect(target == other)
+            await panel.model.trash(try #require(target))
             await panel.settle()
             #expect(trash.texts.keys.sorted() == ["t2.md"])
             #expect(Set(panel.model.tasks.keys) == [key, TaskKey(project: "home", id: "t3")])
             #expect(panel.model.openTask == key)
             #expect(BoardFocus.shared.card != other)
+        }
+
+        @Test("T07-34 Command-Delete takes the card with the focus, then the open Task, and only a Task on the Board",
+              arguments: [
+                  (other, key, other), (key, key, key), (other, nil, other), (nil, key, key), (nil, nil, nil),
+                  (gone, key, key), (gone, nil, nil), (gone, gone, nil), (nil, gone, nil), (other, gone, other),
+              ] as [(TaskKey?, TaskKey?, TaskKey?)])
+        private func taskOfTheCommand(_ focusedCard: TaskKey?, _ openTask: TaskKey?, _ expected: TaskKey?) async throws {
+            let panel = try await Panel(trash: trash)
+            defer { panel.close() }
+            try panel.writeOther()
+            await panel.model.reload()
+            try #require(Set(panel.model.tasks.keys) == [key, other])
+            panel.model.openTask = openTask
+            #expect(TrashCommands.task(focusedCard: focusedCard, in: panel.model) == expected)
         }
 
         @Test("T07-35 The drag ends only when the dragged card goes to the Trash", arguments: [other, key])
