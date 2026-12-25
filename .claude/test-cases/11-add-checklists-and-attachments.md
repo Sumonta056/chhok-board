@@ -43,3 +43,6 @@ Ticket: [11-add-checklists-and-attachments](../../docs/tickets/11-add-checklists
 | T11-37 | auto | An Attachment that can run, such as `run.command` or an app | It shows in Finder and does not start |
 | T11-38 | auto | An Attachment with a type that no app knows | It shows in Finder |
 | T11-39 | auto | A dropped link or alias | The app stores the target file under the name of the target. A target that is a folder or is missing gives a message |
+| T11-40 | auto | An Attachment that can install, start or open something else: `.terminal`, `.workflow`, `.action`, `.mobileconfig`, `.shortcut`, `.prefPane`, `.saver`, `.webloc`, `.inetloc`, `.fileloc` | It shows in Finder and does not open |
+| T11-41 | auto | An empty item at the top while an Agent changes the checklist | It stays at the top |
+| T11-42 | auto | Add an item when the last item is already empty | The focus goes to the empty item, and there is no second one |
