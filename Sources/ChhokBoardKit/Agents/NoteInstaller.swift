@@ -68,7 +68,7 @@ public struct NoteInstaller: Sendable {
             }
             let isDone = try SafeFile.replace(target, old, with: new) {
                 beforeReplace()
-                return try self.target(of: file) == target && SafeFile.read(target) == old
+                return try self.target(of: file) == target
             }
             if isDone { return }
         }

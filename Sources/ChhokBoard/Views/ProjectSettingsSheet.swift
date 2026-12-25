@@ -30,8 +30,12 @@ struct ProjectSettingsSheet: View {
                         .scrollBounceBehavior(.basedOnSize)
                         .onChange(of: model.actionError) { show(Self.errorID, in: scroll) }
                         .onChange(of: errorCount) { show(Self.errorID, in: scroll) }
+                        .onChange(of: focus) { showFocus(in: scroll) }
+                        .onScrollGeometryChange(for: [Double].self) { [$0.containerSize.height, $0.contentSize.height] } action: { _, _ in
+                            showFocus(in: scroll)
+                        }
                 }
-                Divider().overlay(Color.hairline)
+                Color.hairline.frame(height: 1)
                 buttons
             }
         }
@@ -71,7 +75,7 @@ struct ProjectSettingsSheet: View {
                 }
                 .disabled(window.statusRemoval.question != nil)
             }
-            if let error = model.actionError { ErrorNote(message: error).id(Self.errorID) }
+            if let error = model.actionError { ErrorNote(message: error).scrollTarget(Self.errorID) }
         }
         .padding(Space.xxl)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -94,7 +98,14 @@ struct ProjectSettingsSheet: View {
     }
 
     private func show(_ id: String, in scroll: ScrollViewProxy) {
-        DispatchQueue.main.async { scroll.scrollTo(id, anchor: .center) }
+        DispatchQueue.main.async {
+            scroll.scrollTo(id)
+            showFocus(in: scroll)
+        }
+    }
+
+    private func showFocus(in scroll: ScrollViewProxy) {
+        DispatchQueue.main.async { if let focus { scroll.scrollTo(focus) } }
     }
 
     private func fields(_ project: BoardProject, _ scroll: ScrollViewProxy) -> some View {
@@ -189,6 +200,7 @@ struct ProjectSettingsSheet: View {
             .frame(height: 32)
             .background(Color.field, in: .rect(cornerRadius: 8))
             .focusRing(radius: 8, isShown: focus == field)
+            .scrollTarget(field)
     }
 
     private var hasQuestionWithoutTasks: Bool {
@@ -346,6 +358,12 @@ struct ProjectSettingsSheet: View {
             if errorCount > count, model.actionError == nil { model.actionError = lastError }
             if edits.unsavedFields.isEmpty, errorCount == count, window.statusRemoval.question == nil { dismiss() }
         }
+    }
+}
+
+extension View {
+    func scrollTarget(_ id: some Hashable) -> some View {
+        background { Color.clear.id(id).padding(-Space.sm) }
     }
 }
 

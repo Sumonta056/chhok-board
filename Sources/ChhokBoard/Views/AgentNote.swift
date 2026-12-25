@@ -36,7 +36,7 @@ struct AgentNote: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.field, in: .rect(cornerRadius: 8))
             ForEach(files) { row(of: $0) }
-            if let problem { ErrorNote(title: problem.title, message: problem.message).id(Self.problemID) }
+            if let problem { ErrorNote(title: problem.title, message: problem.message).scrollTarget(Self.problemID) }
         }
         .task(id: Refresh(repository: repository, count: refreshCount)) { await refresh() }
         .onChange(of: repository) { problem = nil }

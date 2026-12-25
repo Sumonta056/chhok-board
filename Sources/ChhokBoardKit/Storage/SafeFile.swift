@@ -17,7 +17,8 @@ enum SafeFile {
 
     @discardableResult
     static func replace(
-        _ file: URL, _ old: Data?, with new: Data, isCurrent: () throws -> Bool = { true }
+        _ file: URL, _ old: Data?, with new: Data, isCurrent: () throws -> Bool = { true },
+        rename: (UnsafePointer<CChar>, UnsafePointer<CChar>, UInt32) -> Int32 = renamex_np
     ) throws -> Bool {
         let isNew = old == nil
         let files = FileManager.default
@@ -29,16 +30,46 @@ enum SafeFile {
         let work = try files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: file, create: true)
         defer { try? files.removeItem(at: work) }
         let next = work.appending(component: file.lastPathComponent)
+        let access = try isNew ? nil : access(to: file)
         if !isNew {
             try files.copyItem(at: file, to: next)
             guard try read(next) == old else { return false }
         }
         try new.write(to: next)
-        guard try isCurrent() else { return false }
-        if renamex_np(next.path, file.path, isNew ? UInt32(RENAME_EXCL) : 0) == 0 { return true }
+        guard try isCurrent(), try isNew || self.access(to: file) == access, try read(file) == old else { return false }
+        if rename(next.path, file.path, isNew ? UInt32(RENAME_EXCL) : 0) == 0 { return true }
         let code = errno
         if isNew, code == EEXIST { return false }
+        if isNew, code == ENOTSUP { return try create(file, with: new) }
         throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+    }
+
+    private static func create(_ file: URL, with data: Data) throws -> Bool {
+        let descriptor = open(file.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o666)
+        guard descriptor >= 0 else {
+            if errno == EEXIST { return false }
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        do {
+            try handle.write(contentsOf: data)
+            try handle.synchronize()
+            return isSame(descriptor, file)
+        } catch {
+            if isSame(descriptor, file) { unlink(file.path) }
+            throw error
+        }
+    }
+
+    private static func isSame(_ descriptor: Int32, _ file: URL) -> Bool {
+        var open = stat()
+        var named = stat()
+        return fstat(descriptor, &open) == 0 && lstat(file.path, &named) == 0
+            && open.st_dev == named.st_dev && open.st_ino == named.st_ino
+    }
+
+    private static func access(to file: URL) throws -> NSFileSecurity? {
+        try URL(filePath: file.path).resourceValues(forKeys: [.fileSecurityKey]).fileSecurity
     }
 }
 
