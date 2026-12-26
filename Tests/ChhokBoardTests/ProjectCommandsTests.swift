@@ -25,8 +25,8 @@ extension ViewTests {
 
             panel.state.comparedTask = key
             await panel.settle()
-            for (number, title) in titles.enumerated() {
-                if number > 0 { #expect(try !isEnabled(menu, title), "“\(title)” is not off") }
+            for title in titles {
+                #expect(try !isEnabled(menu, title), "“\(title)” is not off")
                 if try isEnabled(menu, title) {
                     menu.performActionForItem(at: menu.indexOfItem(withTitle: title))
                     await panel.settle()

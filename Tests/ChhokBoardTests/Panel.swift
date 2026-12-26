@@ -102,6 +102,7 @@ final class Panel {
         window.contentView = nil
         window.close()
         app.testWindow = nil
+        app.sentEvent = nil
         try? FileManager.default.removeItem(at: root)
     }
 
@@ -180,15 +181,18 @@ final class Panel {
     func click(at place: NSPoint, count: Int = 1) throws {
         try #require(window.isOutsideTheScreens)
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            let event = try #require(NSEvent.mouseEvent(
-                with: type, location: window.convertPoint(fromScreen: place), modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-                eventNumber: 1, clickCount: count, pressure: type == .leftMouseDown ? 1 : 0
-            ))
+            let event = try event(type, at: place, count: count)
             app.sentEvent = event
             window.sendEvent(event)
         }
-        app.sentEvent = nil
+    }
+
+    func event(_ type: NSEvent.EventType, at place: NSPoint, count: Int) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(
+            with: type, location: window.convertPoint(fromScreen: place), modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+            eventNumber: 1, clickCount: count, pressure: type == .leftMouseDown ? 1 : 0
+        ))
     }
 
     func takesFirstClick(_ field: Field) throws -> Bool {

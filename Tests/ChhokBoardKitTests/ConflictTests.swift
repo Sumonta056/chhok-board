@@ -501,6 +501,32 @@ private enum Move: CaseIterable, Sendable {
         try expectAnswered(model)
     }
 
+    @Test("T10-75 The answer writes the Status of the question when an Agent uses the old name and removes the new name from the Project",
+          arguments: [false, true])
+    func newNameIsNotInTheProject(isRemoved: Bool) async throws {
+        let model = try await makeModel(board)
+        if isRemoved {
+            try await model.removeStatus("In Progress", movingTasksTo: "To Do", in: "home")
+        } else {
+            try await model.renameStatus("In Progress", to: "Doing", in: "home")
+        }
+        model.setStatus("Done", for: key)
+        try agentChanges { $0.status = "In Progress" }
+        let first = isRemoved ? "Later" : "To Do"
+        board.write("home/project.md", "---\nname: Home\nstatuses:\n  - \(first)\n  - Done\n---\n")
+        await model.flush()
+        await model.reload()
+        let conflict = try #require(model.conflicts[key])
+        try #require(conflict.fields == [.status])
+        #expect(conflict.theirs.status == "In Progress")
+        let before = board.items()
+        await model.resolve(key, choosing: [.status: .theirs])
+        #expect(try onDisk().status == conflict.theirs.status, "The file has a different Status than the question")
+        #expect(board.items() == before)
+        #expect(model.hasUnknownStatus(key))
+        try expectAnswered(model)
+    }
+
     @Test("T10-64 A saved Title is in the new file when the file is removed during the question",
           arguments: [Side.mine, .theirs], [(false, false), (false, true), (true, false), (true, true)])
     func savedTitleStays(_ side: Side, _ time: (isTypedDuringTheQuestion: Bool, isReloaded: Bool)) async throws {

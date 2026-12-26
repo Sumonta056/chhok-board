@@ -36,6 +36,13 @@ private let missingFileErrors = [
     """,
 ]
 
+private let changedFileError = """
+error: short read while indexing home/t2.md
+error: home/t2.md: failed to insert into database
+error: unable to index file 'home/t2.md'
+fatal: adding files failed
+"""
+
 private enum Message: String, Sendable {
     case plain = "The file of this task was removed"
     case other = "The task could not be restored"
@@ -804,19 +811,109 @@ private final class ChangeCounter: Sendable {
         await model.finishWork()
         #expect(!model.hasUnfinishedWork, "The app cannot close during the \(work)")
         #expect(model.notice == nil)
-        #expect(try !git(board.root, "log", "--all", "-p", "--format=").contains("+<<<<<<<"))
+        #expect(try !git(board.root, "log", "-p", "--format=").contains("+<<<<<<<"))
 
         try work.abort(in: board.root)
-        if work.needsACleanFolder { board.write("home/t1.md", text("t1", "Theirs")) }
-        #expect(board.read("home/t1.md") == text("t1", "Theirs"))
+        let onDisk = text("t1", work.abortRemovesNewChanges ? "" : "Theirs")
+        #expect(board.read("home/t1.md") == onDisk)
         #expect(board.read("home/t3.md") == text("t3", "Ours"))
         board.write("home/t2.md", text("t2", "Agent"))
         #expect(try await waits { content("home/t2.md").contains("Agent\n") })
-        #expect(content() == text("t1", "Theirs"))
+        #expect(content() == onDisk)
         #expect(content("home/t3.md") == text("t3", "Ours"))
         #expect(messages().contains("Ours"))
-        #expect(try git(board.root, "log", "--all", "-p", "--format=", "--", "home/t1.md").contains("+Mine"))
+        for word in ["Mine", "Theirs"] { #expect(try keptTexts().contains("+\(word)\n"), "“\(word)” is lost") }
         #expect(model.notice == nil)
+    }
+
+    private func keptTexts() throws -> String {
+        try git(board.root, "log", "--all", "-p", "--format=", "--", "home/t1.md", "home/t2.md") + "\n"
+    }
+
+    @Test("T10-74 Each saved text during a merge is in the history after the person stops the merge, and the message tells what a rebase removes",
+          arguments: OpenWork.allCases)
+    func editsDuringAMerge(_ work: OpenWork) async throws {
+        writeBoard()
+        try await GitHistory(root: board.root).commitAll("Before")
+        try work.start(in: board.root, "home/t3.md") { text("t3", $0) }
+        let head = try git(board.root, "rev-parse", "HEAD"), index = try git(board.root, "ls-files", "--stage")
+        let model = try await start(short, changes: FolderWatcher.changes(in:))
+        try #require(try await waits { model.notice != nil })
+        let notice = try #require(model.notice)
+        #expect(notice.text.contains("git \(work.rawValue) --abort"))
+        #expect(!notice.text.contains("…"), "The message is cut: \(notice.text)")
+        if work.abortRemovesNewChanges {
+            for word in ["removes", "since", "from the disk", "keeps"] {
+                #expect(notice.text.contains(word), "The message does not say “\(word)”: \(notice.text)")
+            }
+        } else {
+            #expect(notice.text.contains("A \(work.rawValue) is open in the folder of the board. Finish it, or stop it with git \(work.rawValue) --abort."))
+            #expect(!notice.text.contains("removes"))
+        }
+        model.closeNotice(notice)
+
+        let other = TaskKey(project: "home", id: "t2")
+        for number in 1...2 {
+            model.edit(other) { $0.description = "Person \(number)\n" }
+            await model.flush()
+            board.write("home/t1.md", text("t1", "Agent \(number)"))
+            try #require(try await waits {
+                guard let all = try? keptTexts() else { return false }
+                return all.contains("+Person \(number)\n") && all.contains("+Agent \(number)\n")
+            }, "The history does not have the texts \(number)")
+        }
+        await model.finishWork()
+        #expect(!model.hasUnfinishedWork)
+        #expect(model.notice == nil)
+        #expect(try git(board.root, "rev-parse", "HEAD") == head)
+        #expect(try git(board.root, "ls-files", "--stage") == index)
+        #expect(board.read("home/t3.md").contains("<<<<<<<"))
+
+        try work.abort(in: board.root)
+        #expect(board.read("home/t2.md").contains("Person 2\n") == !work.abortRemovesNewChanges)
+        #expect(board.read("home/t1.md") == text("t1", work.abortRemovesNewChanges ? "" : "Agent 2"))
+        board.write("home/t1.md", text("t1", "After"))
+        #expect(try await waits { content().contains("After\n") }, "The normal commits do not continue")
+        #expect(messages().first == "Update board")
+        #expect(content("home/t2.md") == board.read("home/t2.md"))
+        for number in 1...2 {
+            for word in ["Person", "Agent"] { #expect(try keptTexts().contains("+\(word) \(number)\n"), "“\(word) \(number)” is lost") }
+        }
+        #expect(model.notice == nil)
+    }
+
+    @Test("T10-76 A file that changes while git reads it shows no message, and the next commit has all changes")
+    func fileChangesDuringTheRead() async throws {
+        let model = try await startWithHistory(short, changes: FolderWatcher.changes(in:))
+        fake.failOnce("add", with: changedFileError)
+        board.write("home/t1.md", text("t1", "Agent 1"))
+        try #require(try await waits { fake.hasFailedOnce("add") })
+        board.write("home/t2.md", text("t2", "Agent 2"))
+        #expect(try await waits { content().contains("Agent 1\n") && content("home/t2.md").contains("Agent 2\n") })
+        #expect(model.notice == nil)
+    }
+
+    @Test("T10-76 Both versions of a conflict are in the history when a file changes while git reads it")
+    func fileChangesDuringAConflict() async throws {
+        let model = try await startWithHistory(never)
+        fake.failOnce("add", with: changedFileError)
+        makeConflict(in: model)
+        await model.flush()
+        await model.finishWork()
+        try #require(fake.hasFailedOnce("add"))
+        #expect(model.notice == nil)
+        #expect(!model.hasUnfinishedWork)
+        #expect(versions().map(\.text) == [model.conflicts[key]?.mineText])
+        #expect(try allTexts().contains("+Theirs"), "The version on disk is not in the history")
+    }
+
+    @Test("T10-76 The message shows when a file changes at each try")
+    func fileAlwaysChanges() async throws {
+        let model = try await startWithHistory(short, changes: FolderWatcher.changes(in:))
+        fake.fail("add", with: changedFileError)
+        board.write("home/t2.md", text("t2", "Agent"))
+        #expect(try await waits { model.notice != nil })
+        #expect(messages() == ["Before"])
     }
 
     @Test("T10-73 The versions of one Task stay in their order after an error of git", arguments: ["hash-object", "update-ref"])

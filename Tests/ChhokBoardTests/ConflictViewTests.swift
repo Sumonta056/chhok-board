@@ -433,6 +433,68 @@ extension ViewTests {
             #expect(task.description == "Theirs\n")
         }
 
+        @Test("T10-77 An answer through VoiceOver or the keyboard directly after a double click with the mouse counts",
+              arguments: [true, false])
+        func voiceOverAfterADoubleClick(onAButton isAnswer: Bool) async throws {
+            let panel = try await Panel()
+            defer { panel.close() }
+            try await makeConflict(in: panel, [.title, .status, .priority, .description])
+            await show(in: panel, height: 560)
+            panel.window.showOutsideTheScreens()
+            await panel.settle()
+            let frame = try #require(panel.frame(ofButton: "Keep my version of the title"))
+            let place = NSPoint(x: isAnswer ? frame.midX : frame.maxX + 8, y: frame.midY)
+            if isAnswer {
+                for count in 1...2 { try panel.click(at: place, count: count) }
+            } else {
+                panel.app.sentEvent = try panel.event(.leftMouseUp, at: place, count: 2)
+            }
+            let rest: [TaskField] = isAnswer ? [.status, .priority, .description] : [.title, .status, .priority, .description]
+            try #require(await panel.waits { panel.model.conflicts[key]?.fields == rest })
+            await panel.draws()
+            try #require(NSApp.currentEvent?.clickCount == 2)
+            try panel.pressButton("Keep my version of the \(rest[0].rawValue)")
+            #expect(await panel.waits { panel.model.conflicts[key]?.fields == Array(rest.dropFirst()) }, "The answer does not count")
+            panel.app.sentEvent = try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: panel.window.windowNumber, context: nil, characters: " ", charactersIgnoringModifiers: " ",
+                isARepeat: false, keyCode: 49
+            ))
+            try panel.pressButton("Keep this version of the \(rest[1].rawValue)")
+            #expect(await panel.waits { panel.model.conflicts[key]?.fields == Array(rest.dropFirst(2)) }, "The answer does not count")
+        }
+
+        private func isOpenAfterTheLastAnswer(_ side: String) async throws -> (isOpen: Bool, time: Duration) {
+            let panel = try await Panel()
+            defer { panel.close() }
+            try await makeConflict(in: panel)
+            await show(in: panel)
+            panel.window.showOutsideTheScreens()
+            await panel.settle()
+            let button = try #require(panel.frame(ofButton: "Keep \(side) version of the description"))
+            let place = NSPoint(x: button.midX, y: button.midY)
+            let start = ContinuousClock.now
+            try panel.click(at: place)
+            try #require(await panel.waits { panel.model.conflicts[key] == nil }, "The click gives no answer")
+            await panel.settle()
+            let files = try panel.files(), isOpen = panel.state.comparedTask == key, time = ContinuousClock.now - start
+            try panel.click(at: place, count: 2)
+            #expect(await panel.waits { panel.state.comparedTask == nil }, "The question does not close")
+            #expect(try panel.files() == files)
+            return (isOpen, time)
+        }
+
+        @Test("T10-78 The question stays in front of the window until a double click on the last answer is over", arguments: ["my", "this"])
+        func doubleClickOnTheLastAnswer(_ side: String) async throws {
+            var isDoubleClick = false
+            for _ in 0..<5 where !isDoubleClick {
+                let (isOpen, time) = try await isOpenAfterTheLastAnswer(side)
+                isDoubleClick = time < .seconds(NSEvent.doubleClickInterval)
+                if isDoubleClick { #expect(isOpen, "The second click goes to the window behind the question") }
+            }
+            try #require(isDoubleClick, "The Mac is too busy for a double click")
+        }
+
         @Test("T10-63 The question says when two versions look the same, and it marks an empty version", arguments: versions)
         private func versionsThatLookTheSame(_ versions: Versions) async throws {
             let panel = try await Panel()

@@ -708,6 +708,10 @@ private enum Call: CaseIterable, Sendable {
         #expect(try files() == [".gitignore", "home/a.md", "home/t1.md", "home/t2.md"])
     }
 
+    private func allTexts(of path: String) throws -> String {
+        try git(board.root, "log", "--all", "-p", "--format=", "--", path)
+    }
+
     private func start(_ work: OpenWork) async throws -> String {
         for name in ["a", "b", "c"] { board.write("home/\(name).md", "one") }
         try await history.commitAll("First")
@@ -728,12 +732,13 @@ private enum Call: CaseIterable, Sendable {
 
         try work.abort(in: board.root)
         #expect(board.read("home/a.md") == "Ours\n")
-        if work.needsACleanFolder { board.write("home/c.md", "two") }
-        #expect(board.read("home/c.md") == "two")
+        #expect(board.read("home/c.md") == (work.abortRemovesNewChanges ? "one" : "two"))
+        #expect(try allTexts(of: "home/c.md").contains("+two"), "The new text is lost")
         #expect(try git(board.root, "rev-parse", "HEAD") == (work == .rebase ? git(board.root, "rev-parse", "ORIG_HEAD") : head))
+        board.write("home/b.md", "three")
         try await history.commitAll("Update")
         #expect(try messages() == ["Update"] + (work == .revert ? ["Ours", "Middle"] : ["Ours"]) + ["Base", "First"])
-        #expect(try content("home/c.md") == "two")
+        for name in ["a", "b", "c"] { #expect(try content("home/\(name).md") == board.read("home/\(name).md")) }
     }
 
     @Test("T10-71 The next commit after the end of the merge has all changes", arguments: OpenWork.allCases)
@@ -744,13 +749,14 @@ private enum Call: CaseIterable, Sendable {
         board.write("home/a.md", "Solved\n")
         try git(board.root, "add", "home/a.md")
         await expectGitError { try await history.commitAll("Update") }
+        #expect(try allTexts(of: "home/c.md").contains("+two"), "The new text is lost")
         if work.needsACleanFolder { board.write("home/c.md", "one") }
         try work.finish(in: board.root)
-        board.write("home/c.md", "two")
+        board.write("home/b.md", "three")
         try await history.commitAll("Update")
         #expect(try messages().first == "Update")
         #expect(try content("home/a.md") == "Solved\n")
-        #expect(try content("home/c.md") == "two")
+        for name in ["b", "c"] { #expect(try content("home/\(name).md") == board.read("home/\(name).md")) }
         if work == .merge { #expect(try git(board.root, "log", "--merges", "--format=%H").isEmpty == false) }
     }
 
@@ -760,10 +766,12 @@ private enum Call: CaseIterable, Sendable {
         _ = try await start(work)
         board.write("home/b.md", "theirs")
         let index = try git(board.root, "ls-files", "--stage"), before = filesOnDisk()
+        await expectGitError { try await history.commitAll("Update") }
         for number in 1...2 { try await history.record("mine \(number)", at: path, message: "Keep \(number)") }
         func expectKept() throws {
-            let all = try git(board.root, "log", "--all", "-p", "--format=", "--", path)
+            let all = try allTexts(of: path)
             for number in 1...2 { #expect(all.contains("+mine \(number)"), "The version \(number) is lost") }
+            #expect(try allTexts(of: "home/b.md").contains("+theirs"), "The text of the Agent is lost")
         }
         try expectKept()
         #expect(try git(board.root, "ls-files", "--stage") == index)
@@ -772,12 +780,118 @@ private enum Call: CaseIterable, Sendable {
         #expect(throws: Never.self, "The person cannot stop the \(work)") { try work.abort(in: board.root) }
         try expectKept()
         #expect(board.read("home/a.md") == "Ours\n", "The end of the \(work) writes a different text")
-        if work.needsACleanFolder { board.write("home/b.md", "theirs") }
-        #expect(board.read("home/b.md") == "theirs", "The text of the Agent is lost")
+        #expect(board.read("home/b.md") == (work.abortRemovesNewChanges ? "one" : "theirs"))
         try await history.commitAll("Update")
         try expectKept()
-        #expect(try content("home/a.md") == "Ours\n")
-        #expect(try content("home/b.md") == "theirs")
+        for name in ["a", "b"] { #expect(try content("home/\(name).md") == board.read("home/\(name).md")) }
+    }
+
+    @Test("T10-74 During a merge the whole board is in the kept history, and HEAD, the index and the files do not change",
+          arguments: OpenWork.allCases)
+    func wholeBoardIsKept(_ work: OpenWork) async throws {
+        board.write(".gitignore", "*.tmp\n")
+        let head = try await start(work)
+        board.write("home/new.md", "new")
+        board.write("home/b.md", "two")
+        board.write("home/x.tmp", "ignored")
+        board.write("home/b.md.sb-86c8b704-00cW0F", "temporary")
+        board.write("home/locked.md", "locked")
+        try FileManager.default.removeItem(at: board.root.appending(path: "home/c.md"))
+        let index = try git(board.root, "ls-files", "--stage"), before = filesOnDisk()
+        let kept = "refs/chhok-board/kept"
+
+        board.setPermissions(0, of: "home/locked.md")
+        await expectGitError { try await history.commitAll("Update") }
+        board.setPermissions(0o644, of: "home/locked.md")
+        let names = [".gitignore", "home/a.md", "home/b.md", "home/new.md"]
+        #expect(try files(in: kept) == Set(names))
+        for name in names { #expect(try content(name, in: kept) == board.read(name)) }
+        #expect(try git(board.root, "rev-parse", "HEAD") == head)
+        #expect(try git(board.root, "ls-files", "--stage") == index)
+        #expect(filesOnDisk() == before)
+
+        try FileManager.default.removeItem(at: board.root.appending(path: "home/locked.md"))
+        let count = try git(board.root, "rev-list", "--all", "--count")
+        await expectGitError { try await history.commitAll("Update") }
+        #expect(try git(board.root, "rev-list", "--all", "--count") == count, "The same board is kept two times")
+    }
+
+    @Test("T10-74 The texts of a first merge stay in the history after a second merge")
+    func twoMerges() async throws {
+        for name in ["a", "b"] { board.write("home/\(name).md", "one") }
+        try await history.commitAll("First")
+        for number in 1...2 {
+            try OpenWork.merge.start(in: board.root, "home/a.md") { "\($0) \(number)\n" }
+            board.write("home/b.md", "agent \(number)")
+            await expectGitError { try await history.commitAll("Update") }
+            try await history.record("mine \(number)", at: "home/b.md", message: "Keep")
+            board.write("home/b.md", "last \(number)")
+            await expectGitError { try await history.commitAll("Update") }
+            try OpenWork.merge.abort(in: board.root)
+            try git(board.root, "branch", "-D", "other")
+            try await history.commitAll("After \(number)")
+        }
+        let all = try allTexts(of: "home/b.md")
+        for number in 1...2 {
+            for word in ["agent", "mine", "last"] { #expect(all.contains("+\(word) \(number)"), "“\(word) \(number)” is lost") }
+        }
+        #expect(try content("home/b.md") == "last 2")
+        #expect(try messages() == ["After 2", "Ours", "Base", "After 1", "Ours", "Base", "First"])
+    }
+
+    @Test("T10-79 The app does not commit while a cherry-pick or a revert of two commits waits between the commits",
+          arguments: ["cherry-pick", "revert"])
+    func waitsBetweenTwoCommits(_ command: String) async throws {
+        for name in ["a", "b", "c"] { board.write("home/\(name).md", "one\n") }
+        try await history.commitAll("First")
+        if command == "cherry-pick" { try git(board.root, "checkout", "-q", "-b", "other") }
+        board.write("home/b.md", "two\n")
+        try await history.commitAll("B")
+        board.write("home/a.md", "two\n")
+        try await history.commitAll("A")
+        if command == "cherry-pick" { try git(board.root, "checkout", "-q", "-") }
+        board.write("home/a.md", "three\n")
+        try await history.commitAll("Ours")
+        let commits = command == "cherry-pick" ? ["other", "other~1"] : ["HEAD~1", "HEAD~2"]
+        let person = ["-c", "user.name=a", "-c", "user.email=a@a"]
+        #expect(throws: GitCommandError.self) { try gitData(board.root, person + [command] + (command == "revert" ? ["--no-edit"] : []) + commits) }
+        board.write("home/a.md", "solved\n")
+        _ = try gitData(board.root, person + ["commit", "-qam", "Solved"])
+        let state = board.names(in: ".git")
+        try #require(state.contains("sequencer") && !state.contains("CHERRY_PICK_HEAD") && !state.contains("REVERT_HEAD"))
+
+        let head = try git(board.root, "rev-parse", "HEAD")
+        board.write("home/c.md", "new\n")
+        let error = try #require(try await gitError { try await history.commitAll("Update") }, "The app commits between the two commits")
+        #expect(error.contains(command))
+        #expect(try git(board.root, "rev-parse", "HEAD") == head)
+        _ = try gitData(board.root, person + [command, "--continue"])
+        try await history.commitAll("Update")
+        #expect(try messages().first == "Update")
+        #expect(try content("home/c.md") == "new\n")
+        #expect(try content("home/b.md") == (command == "revert" ? "one\n" : "two\n"))
+    }
+
+    @Test("T10-79 A repository with an empty HEAD after a full disk is repaired, and a repository with commits is not changed",
+          arguments: [[], ["objects/", "refs/"], ["objects/", "refs/", "config"]], [false, true])
+    func emptyHead(_ parts: [String], hasCommits: Bool) async throws {
+        board.write("home/a.md", "one")
+        if hasCommits {
+            try await history.commitAll("Before")
+        } else {
+            board.makeFolder(".git")
+            for part in parts { if part.hasSuffix("/") { board.makeFolder(".git/\(part)") } else { board.write(".git/\(part)", "") } }
+        }
+        board.write(".git/HEAD", "")
+        let before = gitFolder()
+        guard !hasCommits else {
+            await expectGitError { try await history.commitAll("First") }
+            #expect(gitFolder() == before)
+            return
+        }
+        try await history.commitAll("First")
+        try await history.record("mine", at: "home/a.md", message: "Keep")
+        #expect(try messages() == ["Keep", "First"])
     }
 
     @Test("T10-71 The app does not commit during a merge in a linked worktree")

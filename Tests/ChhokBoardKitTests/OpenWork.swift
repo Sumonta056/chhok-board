@@ -7,6 +7,7 @@ enum OpenWork: String, CaseIterable, Sendable, CustomTestStringConvertible {
     var testDescription: String { rawValue }
 
     var needsACleanFolder: Bool { self == .rebase }
+    var abortRemovesNewChanges: Bool { self == .rebase }
 
     func start(in root: URL, _ path: String, _ text: (String) -> String) throws {
         let file = root.appending(path: path)
