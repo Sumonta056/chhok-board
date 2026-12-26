@@ -69,3 +69,6 @@ Ticket: [10-keep-history-and-solve-conflicts](../../docs/tickets/10-keep-history
 | T10-63 | auto | Two versions that differ only in spaces or line breaks at the ends | The question tells the person what is different |
 | T10-64 | auto | Merged change in the Title and a conflict in the Description, and the file is removed before the next reload. Then an answer | The new file has the changed Title |
 | T10-65 | auto | Two very long versions in the real window with the smallest height | The question stays inside the window |
+| T10-66 | auto | A temporary file of a save disappears while git reads the folder | No message shows, and the next commit has all changes |
+| T10-67 | auto | An error with a title and a message | VoiceOver can read both |
+| T10-68 | auto | Quit while git cannot keep a version | The title is `Close before both versions are kept?` |
