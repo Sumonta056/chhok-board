@@ -23,19 +23,21 @@ struct TaskPanel: View {
                 PropertyGrid(key: key, task: task)
                     .padding(.top, Space.xl)
                     .padding(.bottom, Space.xxl)
-                Text("Description")
-                    .text(13, line: 20, .semibold)
-                    .foregroundStyle(Color.ink)
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(.bottom, Space.sm)
+                PanelHeading("Description")
                 DescriptionField(key: key, task: task)
                     .locked(.description, of: key)
+                ChecklistView(key: key, items: task.checklist)
+                    .locked(.checklist, of: key)
+                    .padding(.top, Space.xxl)
+                AttachmentGrid(key: key)
+                    .padding(.top, Space.xxl)
             }
             .padding(.horizontal, Space.xxl)
             .padding(.top, Space.md)
             .padding(.bottom, 40)
         }
         .background(Color.card)
+        .takesFiles(for: key)
         .overlay(alignment: .leading) { Color.hairline.frame(width: 1) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Task")
@@ -71,6 +73,22 @@ struct TaskPanel: View {
     }
 
     private var path: String { "\(key.project)/\(key.id).md" }
+}
+
+struct PanelHeading: View {
+    private let text: String
+
+    init(_ text: String) {
+        self.text = text
+    }
+
+    var body: some View {
+        Text(text)
+            .text(13, line: 20, .semibold)
+            .foregroundStyle(Color.ink)
+            .accessibilityAddTraits(.isHeader)
+            .padding(.bottom, Space.sm)
+    }
 }
 
 private struct PanelButton: View {

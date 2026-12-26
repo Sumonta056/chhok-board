@@ -494,7 +494,9 @@ final class HiddenWindow: NSWindow {
     }
 
     private(set) var sheetCount = 0
-    private(set) weak var openSheet: NSWindow?
+    var openSheet: NSWindow?
+
+    override var attachedSheet: NSWindow? { openSheet ?? super.attachedSheet }
 
     override func beginSheet(_ sheet: NSWindow, completionHandler: ((NSApplication.ModalResponse) -> Void)? = nil) {
         sheetCount += 1

@@ -45,6 +45,8 @@ public final class BoardModel {
     @ObservationIgnored public var leaveFields: (TaskKey, [TaskField]) -> Void = { _, _ in }
     var trashing: Set<TaskKey> = []
     var trashWork: [UUID: Task<Void, Never>] = [:]
+    var attachmentWork: Set<UUID> = []
+    var attachmentsInRemoval: [TaskKey: Set<String>] = [:]
     var drafts: [TaskKey: TaskDraft] = [:]
     var skippedDrafts: [TaskKey: TaskDraft] = [:]
     var saveErrors: [TaskKey: String] = [:]

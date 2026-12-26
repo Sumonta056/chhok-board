@@ -103,6 +103,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.messageText = "Close before your answer is saved?"
             alert.informativeText = "The disk does not answer. If you close now, the file can keep the version on disk. "
                 + (model.hasUnkeptVersions ? "Git has not saved your version in the history." : "Your version is in the git history.")
+        } else if !model.hasUnsavedEdits, !model.isMovingTask {
+            alert.messageText = "Close before the attachment is ready?"
+            alert.informativeText = "The disk does not answer. The app still adds, removes or restores an attachment, so its file can be missing."
         } else if !model.hasUnsavedEdits {
             alert.messageText = "Close before the task is moved?"
             alert.informativeText = "The disk does not answer. The app still moves a task to or from the Trash, so its file and its attachments can be in different places."
