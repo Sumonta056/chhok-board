@@ -49,3 +49,7 @@ Ticket: [15-show-reminders](../../docs/tickets/15-show-reminders.md)
 | T15-43 | auto | The person changes a Due Date or closes a Task while the quit waits for the notification service | The last plan has this change |
 | T15-44 | auto | Pending Reminders of broken Tasks together with 64 planned Reminders | At most 64 requests, the nearest first |
 | T15-45 | auto | A click on a Reminder opens a different Project, a second click comes back at once, and then the person leaves the page | The new Task closes as usual |
+| T15-46 | auto | The notification service gives no answer, and nothing changes after that | A new plan follows after 60 seconds, and only one in each 60 seconds |
+| T15-47 | auto | The answer to a change comes after the time limit | A new plan follows, and the pending requests are correct |
+| T15-48 | auto | A letter is not finished, for example in Bangla, while the quit waits for the notification service | The letter is saved |
+| T15-49 | auto | The person allows notifications in the system settings while the app is open | A new plan follows without a change on the board |
