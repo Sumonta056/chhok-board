@@ -72,3 +72,8 @@ Ticket: [10-keep-history-and-solve-conflicts](../../docs/tickets/10-keep-history
 | T10-66 | auto | A temporary file of a save disappears while git reads the folder | No message shows, and the next commit has all changes |
 | T10-67 | auto | An error with a title and a message | VoiceOver can read both |
 | T10-68 | auto | Quit while git cannot keep a version | The title is `Close before both versions are kept?` |
+| T10-69 | auto | The first `git init` stops halfway, for example with a full disk | The next commit repairs `.git`, and the history works |
+| T10-70 | auto | One file in the Central Folder cannot be read | All other changes are in the commit, and the message names the file |
+| T10-71 | auto | The person has an open merge or rebase in the Central Folder | The app does not commit the open files. After the end of the merge, the next commit has all changes. A version of the person is still kept |
+| T10-72 | auto | An answer replaces a text of an Agent | The last commit has the text on disk |
+| T10-73 | auto | An inner repository that a `.gitignore` leaves out | No error |
