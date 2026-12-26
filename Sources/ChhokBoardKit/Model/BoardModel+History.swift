@@ -104,7 +104,7 @@ extension BoardModel {
     }
 }
 
-private extension String {
+extension String {
     var usefulLine: String {
         let lines = split(whereSeparator: \.isNewline)
         let line = lines.first { $0.hasPrefix("error:") } ?? lines.first { $0.hasPrefix("fatal:") } ?? lines.first

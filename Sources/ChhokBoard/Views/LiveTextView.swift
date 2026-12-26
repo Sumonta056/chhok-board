@@ -8,9 +8,31 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
         unfinished?.finishLetter()
     }
 
+    static var unfinishedItem: UUID? {
+        unfinished.flatMap { $0.hasMarkedText() ? $0.item : nil }
+    }
+
+    var item: UUID?
+    var letterEnded: () -> Void = {}
+    var fileDrop: FileDrop?
+    var focusTaken: () -> Void = {}
     var newest: () -> String? = { nil }
     var send: (String, String) -> Void = { _, _ in }
     var focusChanged: (Bool) -> Void = { _ in }
+    var handles: (Selector) -> Bool = { _ in false }
+
+    var isMuted = false {
+        didSet {
+            guard isMuted != oldValue else { return }
+            typingAttributes = attributes
+            textStorage?.addAttributes(attributes, range: NSRange(location: 0, length: string.utf16.count))
+            needsDisplay = true
+        }
+    }
+
+    var wantsFocus = false {
+        didSet { if wantsFocus, !oldValue { takeFocus() } }
+    }
 
     private var isFocused = false {
         didSet {
@@ -71,6 +93,11 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
 
     override var undoManager: UndoManager? { undoSteps }
 
+    override func paste(_ sender: Any?) {
+        if AttachmentPaste.replacesText, let app = NSApp.delegate, NSApp.sendAction(#selector(AppDelegate.paste), to: app, from: self) { return }
+        super.paste(sender)
+    }
+
     @objc func undo(_ sender: Any?) {
         undoSteps.undo()
     }
@@ -83,6 +110,7 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
         switch item.action {
         case #selector(undo): undoSteps.canUndo
         case #selector(redo): undoSteps.canRedo
+        case #selector(paste) where isEditable && AttachmentPaste.replacesText: true
         default: super.validateUserInterfaceItem(item)
         }
     }
@@ -125,7 +153,10 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
         needsDisplay = true
         if !hasMarkedText() { type() }
         showCursor(at: NSMaxRange(selectedRange()))
-        DispatchQueue.main.async { self.showNewest() }
+        DispatchQueue.main.async {
+            if !self.hasMarkedText() { self.letterEnded() }
+            self.showNewest()
+        }
     }
 
     override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
@@ -136,7 +167,11 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
     override func becomeFirstResponder() -> Bool {
         guard super.becomeFirstResponder() else { return false }
         isFocused = true
-        if kind.isField { selectAll(nil) } else { setSelectedRange(selectedRange()) }
+        switch kind {
+        case .title, .tags: selectAll(nil)
+        case .item: setSelectedRange(NSRange(location: string.utf16.count, length: 0))
+        case .editor: setSelectedRange(selectedRange())
+        }
         return true
     }
 
@@ -156,6 +191,11 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
     override func viewWillMove(toWindow window: NSWindow?) {
         if window == nil { finishLetter() }
         super.viewWillMove(toWindow: window)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if wantsFocus { takeFocus() }
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
@@ -181,7 +221,32 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
         if kind.isField, !isFocused { unregisterDraggedTypes() } else { super.updateDragTypeRegistration() }
     }
 
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        fileDrop(of: sender)?.enter() ?? super.draggingEntered(sender)
+    }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        fileDrop(of: sender)?.enter() ?? super.draggingUpdated(sender)
+    }
+
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        if let drop = sender.flatMap(fileDrop) { drop.leave() } else { super.draggingExited(sender) }
+    }
+
+    override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        fileDrop(of: sender) != nil || super.prepareForDragOperation(sender)
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        fileDrop(of: sender)?.take(from: sender.draggingPasteboard) ?? super.performDragOperation(sender)
+    }
+
+    override func concludeDragOperation(_ sender: (any NSDraggingInfo)?) {
+        if sender.flatMap(fileDrop) == nil { super.concludeDragOperation(sender) }
+    }
+
     override func doCommand(by selector: Selector) {
+        if handles(selector) { return }
         switch selector {
         case #selector(insertTab): window?.selectKeyView(following: self)
         case #selector(insertBacktab): window?.selectKeyView(preceding: self)
@@ -230,8 +295,25 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
         didChangeText()
     }
 
+    private var attributes: [NSAttributedString.Key: Any] {
+        kind.attributes.merging([.foregroundColor: NSColor(isMuted ? .muted : .ink)]) { $1 }
+    }
+
+    private func fileDrop(of drag: any NSDraggingInfo) -> FileDrop? {
+        PastedContent.hasFiles(on: drag.draggingPasteboard) ? fileDrop : nil
+    }
+
+    private func takeFocus() {
+        DispatchQueue.main.async {
+            guard self.wantsFocus, let window = self.window else { return }
+            self.wantsFocus = false
+            if window.firstResponder !== self { window.makeFirstResponder(self) }
+            self.focusTaken()
+        }
+    }
+
     private func write(_ text: String) {
-        textStorage?.setAttributedString(NSAttributedString(string: text, attributes: kind.attributes))
+        textStorage?.setAttributedString(NSAttributedString(string: text, attributes: attributes))
         invalidateIntrinsicContentSize()
         needsDisplay = true
     }

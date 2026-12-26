@@ -10,7 +10,7 @@ enum Snapshot {
 
     private static let scale = 2.0
 
-    private static var size: CGSize { CGSize(width: width ?? 1472, height: 916) }
+    private static var size: CGSize { CGSize(width: width ?? 1472, height: height ?? 916) }
 
     static var folder: URL? {
         guard AppPaths.isTest else { return nil }
@@ -24,6 +24,15 @@ enum Snapshot {
     static func reminders(for model: BoardModel) -> ReminderService? {
         guard folder != nil, ProcessInfo.processInfo.environment["APP_SCENE"] == "reminders-off" else { return nil }
         return ReminderService(model: model, isTest: false, center: { BlockedReminderCenter() })
+    }
+
+    static var settingsTab: SettingsTab? {
+        guard folder != nil, let scene = ProcessInfo.processInfo.environment["APP_SCENE"] else { return nil }
+        return scene.hasPrefix("settings-general") ? .general : scene.hasPrefix("settings-agents") ? .agents : nil
+    }
+
+    private static var height: Double? {
+        ProcessInfo.processInfo.environment["APP_HEIGHT"].flatMap(Double.init)
     }
 
     static func run(in folder: URL, of model: BoardModel, state: WindowState) async {
@@ -50,6 +59,8 @@ enum Snapshot {
                 model.quickAdd?.title = "Show the due date in the list"
             }
             try await openSettings(for: name, of: model, state: state)
+            if name.hasPrefix("attachments") { try await scrollPanel(of: window) }
+            if settingsTab != nil { try await openSettingsWindow(over: window) }
             for appearance in [Appearance.light, .dark] {
                 NSApp.appearance = appearance.value
                 if let notice = notice(for: name) { model.notice = notice }
@@ -73,6 +84,8 @@ enum Snapshot {
         case "task", "task-narrow", "reminders-off", "folder-gone", "folder-gone-edit":
             let shown = TaskKey(project: "chhok-board", id: "w3f6")
             if model.tasks[shown] != nil { model.openTask = shown }
+        case "attachments-none", "attachments-one", "attachments-many":
+            model.openTask = TaskKey(project: "chhok-board", id: "w3f6")
         case "task-long":
             model.openTask = model.tasks.keys.first
         case "all", "all-narrow":
@@ -116,6 +129,42 @@ enum Snapshot {
         } catch {
             model.actionError = error.localizedDescription
         }
+    }
+
+    private static func scrollPanel(of window: NSWindow) async throws {
+        try await Task.sleep(for: .seconds(1))
+        var views = window.contentView.map { [$0] } ?? []
+        while let view = views.popLast() {
+            if view is LiveTextView, let scroll = view.enclosingScrollView, let content = scroll.documentView {
+                let end = max(content.frame.height - scroll.contentView.bounds.height, 0)
+                scroll.contentView.scroll(to: NSPoint(x: 0, y: end))
+                return scroll.reflectScrolledClipView(scroll.contentView)
+            }
+            views += view.subviews
+        }
+        throw Failure(description: "no task panel")
+    }
+
+    private static func openSettingsWindow(over window: NSWindow) async throws {
+        guard let menu = NSApp.mainMenu?.items.first?.submenu,
+              let index = menu.items.firstIndex(where: { $0.keyEquivalent == "," })
+        else { throw Failure(description: "no menu item for the settings") }
+        menu.performActionForItem(at: index)
+        for _ in 0..<50 {
+            if let settings = settingsWindow {
+                settings.setFrameOrigin(CGPoint(
+                    x: window.frame.midX - settings.frame.width / 2, y: window.frame.midY - settings.frame.height / 2
+                ))
+                return
+            }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        throw Failure(description: "no settings window")
+    }
+
+    private static var settingsWindow: NSWindow? {
+        guard settingsTab != nil else { return nil }
+        return NSApp.windows.first { $0.isVisible && $0.identifier?.rawValue.contains("Settings") == true }
     }
 
     private static func popover(of window: NSWindow) -> NSWindow? {
@@ -219,7 +268,7 @@ enum Snapshot {
     }
 
     private static func image(of window: NSWindow) -> NSBitmapImageRep? {
-        guard let sheet = window.attachedSheet ?? popover(of: window) else { return picture(of: window) }
+        guard let sheet = window.attachedSheet ?? popover(of: window) ?? settingsWindow else { return picture(of: window) }
         guard let back = picture(of: window)?.cgImage, let front = picture(of: sheet)?.cgImage,
               let context = CGContext(
                   data: nil, width: back.width, height: back.height, bitsPerComponent: 8, bytesPerRow: 0,

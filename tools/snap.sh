@@ -121,6 +121,49 @@ settings() {
   shoot "$scene" "$root"
 }
 
+attachments() {
+  local scene="$1" root="$work/$1" folder
+  cp -R Tests/Fixtures/board "$root"
+  cat > "$root/chhok-board/w3f6.md" <<'END'
+---
+title: Card jumps to the top after a drop
+status: In Progress
+priority: high
+tags: [Bug, Board]
+order: 1000
+checklist:
+  - "[x] Record the bug"
+  - "[ ] Save the order before the board reloads, and check with a very long checklist item that the text goes to a second and a third line and nothing of it is cut off at the end of the panel"
+  - "[ ] বাংলা লেখা ঠিক আছে কি না দেখো"
+  - "[x] ALongWordWithoutASpaceThatIsWiderThanThePanelALongWordWithoutASpaceThatIsWiderThanThePanelALongWordWithoutASpace"
+---
+
+Drop a card between two others.
+END
+  folder="$root/chhok-board/attachments/w3f6"
+  case "$scene" in
+    attachments-none) rm -r "$folder" ;;
+    attachments-many)
+      cp "$folder/drop-bug.png" "$folder/ছবি.png"
+      cp "$folder/drop-bug.png" "$folder/A-very-long-name-of-a-screenshot-from-an-agent-that-does-not-fit-below-the-picture.png"
+      for name in plan.pdf README run.command broken.png; do echo x > "$folder/$name"; done
+      ;;
+  esac
+  shoot "$scene" "$root"
+}
+
+agents() {
+  local scene="$1" root="$work/$1" note file
+  cp -R Tests/Fixtures/board "$root"
+  mkdir -p "$root/.home/.claude" "$root/.home/.codex"
+  note="My task board is in $root. When I ask about tasks, read $root/AGENTS.md first. Find the project whose repository path matches the current folder."
+  [ "$scene" = settings-agents-note ] || note="My task board is in a different folder."
+  for file in "$root/.home/.claude/CLAUDE.md" "$root/.home/.codex/AGENTS.md"; do
+    printf '# My rules\n\n<!-- chhok-board:start -->\n%s\n<!-- chhok-board:end -->\n' "$note" > "$file"
+  done
+  shoot "$scene" "$root"
+}
+
 scene() {
   case "$1" in
     board|edge) fixture "$1" ;;
@@ -146,6 +189,9 @@ scene() {
       for name in empty duplicate character last-open last-closed; do settings "project-settings-$name"; done
       ;;
     trash|trash-failed|reminders-off) view "$1" ;;
+    attachments-none|attachments-one|attachments-many) attachments "$1" ;;
+    settings-agents|settings-general) view "$1" ;;
+    settings-agents-note|settings-agents-different) agents "$1" ;;
     trash-narrow) view trash-narrow 632 ;;
     conflict|conflict-fields|conflict-panel|conflict-long) view "$1" ;;
     conflict-narrow) view conflict-narrow 900 ;;
@@ -168,5 +214,5 @@ scene() {
   esac
 }
 
-[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed problem problem-collapsed problems problems-collapsed problem-list problem-list-collapsed unknown-status all-broken folder-gone folder-gone-edit all filter no-result narrow narrow-tag task task-narrow task-long icon-picker add-status project-settings drag drag-end drag-empty drag-search trash trash-failed trash-narrow reminders-off conflict conflict-fields conflict-panel conflict-long conflict-narrow
+[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed problem problem-collapsed problems problems-collapsed problem-list problem-list-collapsed unknown-status all-broken folder-gone folder-gone-edit all filter no-result narrow narrow-tag task task-narrow task-long icon-picker add-status project-settings drag drag-end drag-empty drag-search trash trash-failed trash-narrow reminders-off attachments-none attachments-one attachments-many settings-agents settings-agents-note settings-agents-different settings-general conflict conflict-fields conflict-panel conflict-long conflict-narrow
 for name in "$@"; do scene "$name"; done

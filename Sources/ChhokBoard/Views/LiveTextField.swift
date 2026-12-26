@@ -3,12 +3,13 @@ import ChhokBoardKit
 import SwiftUI
 
 enum LiveTextKind {
-    case title, tags, editor
+    case title, tags, item, editor
 
     var field: TaskField {
         switch self {
         case .title: .title
         case .tags: .tags
+        case .item: .checklist
         case .editor: .description
         }
     }
@@ -28,6 +29,7 @@ enum LiveTextKind {
         switch self {
         case .title: NSAttributedString(string: "Title", attributes: [.font: font, .foregroundColor: NSColor.placeholderTextColor])
         case .tags: NSAttributedString(string: "Bug, Design", attributes: [.font: font, .foregroundColor: NSColor(.muted)])
+        case .item: NSAttributedString(string: "New item", attributes: [.font: font, .foregroundColor: NSColor(.muted)])
         case .editor: nil
         }
     }
@@ -51,6 +53,12 @@ struct LiveTextField: NSViewRepresentable {
     @Binding var isFocused: Bool
     let newest: () -> String?
     let send: (_ text: String, _ first: String) -> Void
+    var isMuted = false
+    var wantsFocus = false
+    var focusTaken: () -> Void = {}
+    var item: UUID?
+    var letterEnded: () -> Void = {}
+    var handles: (Selector) -> Bool = { _ in false }
 
     func makeNSView(context: Context) -> LiveTextView {
         LiveTextView(value, name: name, kind: kind)
@@ -62,6 +70,14 @@ struct LiveTextField: NSViewRepresentable {
         view.focusChanged = { isFocused = $0 }
         let isEnabled = context.environment.isEnabled
         if view.isEditable != isEnabled { view.isEditable = isEnabled }
+        view.handles = handles
+        view.isMuted = isMuted
+        view.item = item
+        view.letterEnded = letterEnded
+        view.fileDrop = context.environment.fileDrop
+        if view.accessibilityLabel() != name { view.setAccessibilityLabel(name) }
+        view.focusTaken = focusTaken
+        view.wantsFocus = wantsFocus
         view.showNewest()
     }
 

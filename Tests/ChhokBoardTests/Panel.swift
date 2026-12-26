@@ -402,8 +402,8 @@ final class Panel {
         await draws()
     }
 
-    func waits(until isDone: () -> Bool) async -> Bool {
-        let end = ContinuousClock.now + .seconds(10)
+    func waits(upTo limit: Duration = .seconds(10), until isDone: () -> Bool) async -> Bool {
+        let end = ContinuousClock.now + limit
         while !isDone(), .now < end { try? await Task.sleep(for: .milliseconds(20)) }
         return isDone()
     }
@@ -508,7 +508,9 @@ final class HiddenWindow: NSWindow {
     }
 
     private(set) var sheetCount = 0
-    private(set) weak var openSheet: NSWindow?
+    var openSheet: NSWindow?
+
+    override var attachedSheet: NSWindow? { openSheet ?? super.attachedSheet }
 
     override func beginSheet(_ sheet: NSWindow, completionHandler: ((NSApplication.ModalResponse) -> Void)? = nil) {
         sheetCount += 1

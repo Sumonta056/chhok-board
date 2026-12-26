@@ -68,8 +68,12 @@ public actor GitHistory {
     }
 
     public func record(_ text: String, at path: String, message: String) throws {
+        try record(Data(text.utf8), at: path, message: message)
+    }
+
+    func record(_ data: Data, at path: String, message: String) throws {
         try prepare()
-        let blob = try run(["hash-object", "-w", "--stdin"], input: Data(text.utf8)).line
+        let blob = try run(["hash-object", "-w", "--stdin"], input: data).line
         let ref = try openWork() == nil ? "HEAD" : Self.keptVersions
         let last = try object(ref)
         let parent = try last ?? object("HEAD")

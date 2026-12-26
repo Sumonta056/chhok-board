@@ -32,7 +32,7 @@ extension Panel {
         }
     }
 
-    private static func ask(_ element: NSObject, _ name: String) -> Bool {
+    static func ask(_ element: NSObject, _ name: String) -> Bool {
         typealias Question = @convention(c) (NSObject, Selector) -> Bool
         let selector = NSSelectorFromString(name)
         guard element.responds(to: selector) else { return false }
@@ -99,12 +99,41 @@ extension Panel {
         #expect(unsafeBitCast(button.method(for: press), to: Press.self)(button, press))
     }
 
-    private static func elements(in element: NSObject) -> [NSObject] {
+    var checkBoxNames: [String] {
+        app.setAccessibility(true)
+        defer { app.setAccessibility(false) }
+        guard let content = window.contentView else { return [] }
+        return Self.elements(in: content).filter { Self.text($0, "Role") == "AXCheckBox" }.map { Self.text($0, "Label") ?? "" }
+    }
+
+    func preparedPress(_ label: String, action name: String? = nil) throws -> () -> Bool {
+        typealias Press = @convention(c) (NSObject, Selector) -> Bool
+        app.setAccessibility(true)
+        let content = try #require(window.contentView)
+        let elements = Self.elements(in: content).filter {
+            let text = Self.text($0, "Label")
+            return text == label || Self.text($0, "Role") == "AXCheckBox" && text?.hasPrefix(label) == true
+        }
+        guard let name else {
+            let press = NSSelectorFromString("accessibilityPerformPress")
+            let element = try #require(elements.first { $0.responds(to: press) })
+            return { unsafeBitCast(element.method(for: press), to: Press.self)(element, press) }
+        }
+        let actions = elements.flatMap { Self.attribute($0, "CustomActions") as? [NSAccessibilityCustomAction] ?? [] }
+        let action = try #require(actions.first { $0.name == name })
+        return {
+            if let handler = action.handler { return handler() }
+            guard let target = action.target as? NSObject, let selector = action.selector else { return false }
+            return unsafeBitCast(target.method(for: selector), to: (@convention(c) (NSObject, Selector, NSObject) -> Bool).self)(target, selector, action)
+        }
+    }
+
+    static func elements(in element: NSObject) -> [NSObject] {
         let children = attribute(element, "Children") as? [NSObject] ?? []
         return [element] + children.flatMap(elements)
     }
 
-    private static func text(_ element: NSObject, _ name: String) -> String? {
+    static func text(_ element: NSObject, _ name: String) -> String? {
         let value = attribute(element, name)
         return value as? String ?? (value as? NSAttributedString)?.string
     }

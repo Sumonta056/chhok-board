@@ -195,7 +195,7 @@ import Testing
         #expect(model.tasks == tasks)
         #expect(model.openTask == open)
         #expect(model.page == .project("work"))
-        #expect(board.names(in: "") == ["work"])
+        #expect(board.names(in: "") == guideFiles + ["work"])
 
         await model.addTask(titled: "Works", status: "To Do", in: "work")
         #expect(model.actionError == nil)
@@ -214,7 +214,7 @@ import Testing
         #expect(model.tasks.isEmpty)
         #expect(model.openTask == nil)
         #expect(model.page == .all)
-        #expect(board.names(in: "") == [])
+        #expect(board.names(in: "") == guideFiles)
     }
 
     @Test("T03-10 A Project folder without write permission gives an error, and the same title works after that",

@@ -13,6 +13,10 @@ enum AppPaths {
             ?? .homeDirectory.appending(path: "ChhokBoard", directoryHint: .isDirectory)
     }
 
+    static var home: URL {
+        isTest ? root.appending(path: ".home", directoryHint: .isDirectory) : .homeDirectory
+    }
+
     static var today: Day {
         environment["APP_TODAY"].flatMap { Day($0) } ?? Day(.now, calendar: .current)
     }

@@ -36,6 +36,7 @@ struct ChhokBoardApp: App {
         .restorationBehavior(AppPaths.isTest ? .disabled : .automatic)
         .commands { ProjectCommands(window: delegate.window, model: delegate.model) }
         .commands { TrashCommands(model: delegate.model) }
+        Settings { SettingsView() }
     }
 }
 
@@ -52,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         UserDefaults.standard.register(defaults: [
             "NSAutomaticQuoteSubstitutionEnabled": false, "NSAutomaticDashSubstitutionEnabled": false,
         ])
+        if AppPaths.isTest { NSWindow.forgetFrames() }
         if Snapshot.folder != nil { NSApp.setActivationPolicy(.accessory) }
         reminders.showWindow = { [window] in window.show() }
         reminders.start()
@@ -128,6 +130,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.messageText = "Close before your answer is saved?"
             alert.informativeText = "The disk does not answer. If you close now, the file can keep the version on disk. "
                 + (model.hasUnkeptVersions ? "Git has not saved your version in the history." : "Your version is in the git history.")
+        } else if !model.hasUnsavedEdits, !model.isMovingTask {
+            alert.messageText = "Close before the attachment is ready?"
+            alert.informativeText = "The disk does not answer. The app still adds, removes or restores an attachment, so its file can be missing."
         } else if !model.hasUnsavedEdits {
             alert.messageText = "Close before the task is moved?"
             alert.informativeText = "The disk does not answer. The app still moves a task to or from the Trash, so its file and its attachments can be in different places."
@@ -136,6 +141,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: "Close").hasDestructiveAction = true
         NSApp.activate()
         return alert.runModal() == .alertSecondButtonReturn
+    }
+}
+
+private extension NSWindow {
+    static func forgetFrames() {
+        let answer: @convention(block) (NSWindow, NSString) -> Bool = { _, _ in true }
+        guard let method = class_getInstanceMethod(NSWindow.self, #selector(NSWindow.setFrameAutosaveName)) else { return }
+        method_setImplementation(method, imp_implementationWithBlock(answer))
     }
 }
 

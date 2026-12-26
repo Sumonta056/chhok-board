@@ -269,7 +269,7 @@ private enum Move: CaseIterable, Sendable {
         await model.resolve(key, choosing: [.description: .mine])
         #expect(model.actionError?.isEmpty == false)
         #expect(model.conflicts[key]?.mine.description == "Mine\n")
-        #expect(board.names(in: "") == [])
+        #expect(board.names(in: "") == guideFiles)
     }
 
     @Test("T10-50 The version on disk is the newest text of the Agent after a reload", arguments: fields)

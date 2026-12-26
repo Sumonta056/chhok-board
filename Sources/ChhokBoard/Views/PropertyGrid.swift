@@ -100,7 +100,7 @@ struct ChoiceMenu<Option: Hashable>: View {
     }
 }
 
-private struct PropertyButtonStyle: ButtonStyle {
+struct PropertyButtonStyle: ButtonStyle {
     var ink = Color.ink
     var fill = Color.field
 
