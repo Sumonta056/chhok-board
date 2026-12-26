@@ -59,3 +59,7 @@ Ticket: [10-keep-history-and-solve-conflicts](../../docs/tickets/10-keep-history
 | T10-53 | auto | Panel with a conflict in each kind of field: Title, Description, Status, Priority, Tags, Due Date, Reminder and Checklist | The field in the conflict is locked, also for the keyboard, a drag and Undo. All other fields work |
 | T10-54 | auto | The person moves the card by drag or changes the Status on the Board during a conflict in `status` | The conflict and both versions stay |
 | T10-55 | auto | Two very long versions in a small window | Both sides scroll, and the buttons stay visible |
+| T10-56 | auto | A letter is not finished, for example in Bangla, when a conflict locks its field | The letter is in the version of the person |
+| T10-57 | auto | The Task goes to the Trash while the question is open, then Undo | The question closes, and the conflict comes back with both versions |
+| T10-58 | auto | The person selects their Status, and an Agent removed this Status from `project.md` | An error, and the conflict stays |
+| T10-59 | auto | Quit while an answer cannot be written | The app asks with a correct text, and the version of the person is in the history |
