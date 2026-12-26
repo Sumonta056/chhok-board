@@ -4,7 +4,7 @@
 
 **Blocked by:** 09: Change projects and statuses
 
-**Status:** review
+**Status:** done
 
 **Test cases:** [14-connect-agents-to-the-board](../../.claude/test-cases/14-connect-agents-to-the-board.md)
 
@@ -12,15 +12,15 @@
 
 ## Done when
 
-- [ ] The Central Folder has an Agent Guide that the app keeps current
-- [ ] The guide explains the file format, the search for the correct Project, and the rules. Its examples load in the app without a problem
-- [ ] The guide tells Agents not to delete Tasks and not to move them to a closed Status
-- [ ] Settings shows each file, the exact text of the note, and a button to add or remove it
-- [ ] The app changes no Agent file before the click
-- [ ] The person can add an optional note to one Linked Repository and sees that the team can see it
-- [ ] A note changes only the text between its own markers. Removal gives the original text
-- [ ] Symbolic links and file permissions stay the same
-- [ ] Tests and snapshots never change the real Agent files of the person
+- [x] The Central Folder has an Agent Guide that the app keeps current
+- [x] The guide explains the file format, the search for the correct Project, and the rules. Its examples load in the app without a problem
+- [x] The guide tells Agents not to delete Tasks and not to move them to a closed Status
+- [x] Settings shows each file, the exact text of the note, and a button to add or remove it
+- [x] The app changes no Agent file before the click
+- [x] The person can add an optional note to one Linked Repository and sees that the team can see it
+- [x] A note changes only the text between its own markers. Removal gives the original text
+- [x] Symbolic links and file permissions stay the same
+- [x] Tests and snapshots never change the real Agent files of the person
 
 ## Stages
 
