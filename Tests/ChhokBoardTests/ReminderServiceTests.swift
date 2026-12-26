@@ -901,6 +901,41 @@ extension ViewTests {
             #expect(change == "date" ? saved?.due?.day == newDay : saved?.status == "Done")
         }
 
+        @Test("T15-43 A Task that the person moves to the Trash while the quit waits for the notification service has no old Reminder")
+        func trashDuringTheQuit() async throws {
+            _ = try #require(TestApplication.start())
+            let delegate = AppDelegate()
+            let trash = ViewTrash()
+            try trash.replaceSystemTrash(below: AppPaths.root)
+            defer { ViewTrash.bringBackSystemTrash() }
+            let center = FakeCenter()
+            delegate.reminders = service(delegate.model, center, delay: .seconds(600))
+            let panel = try await Panel(delegate: delegate)
+            defer { panel.close() }
+            for name in ["t1", "t2"] { try panel.write(file: task(due: "2099-01-01"), to: "\(name).md") }
+            await delegate.model.reload()
+            delegate.reminders.start()
+            await delegate.reminders.finish()
+            try #require(planned(center) == ["home/t1", "home/t2"])
+
+            trash.hold()
+            var isMoved = false
+            center.work = {
+                guard !isMoved else { return }
+                isMoved = true
+                Task { await delegate.model.trash(key) }
+                Task {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    trash.release()
+                }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            #expect(try await panel.quit(delegate), "The app does not close")
+            #expect(panel.app.alerts == 0, "\(panel.app.alertTexts)")
+            #expect(isMoved && delegate.model.tasks[key] == nil)
+            #expect(planned(center) == ["home/t2"], "The old Reminder stays")
+        }
+
         private func typeNewTask(in project: String, of panel: Panel) async {
             panel.model.startQuickAdd(to: "To Do", in: project)
             panel.model.quickAdd?.title = "Typed task"
@@ -935,6 +970,121 @@ extension ViewTests {
             await panel.settle()
             #expect(panel.model.quickAdd == nil)
             #expect(panel.state.newStatus == nil)
+        }
+
+        @Test("T15-47 After a late answer to a change, a new plan makes the pending Reminders correct again",
+              arguments: ["date", "close"])
+        func planAfterALateAnswer(change: String) async throws {
+            _ = try #require(TestApplication.start())
+            let model = model()
+            try setDue("2099-01-01", in: model)
+            let center = FakeCenter()
+            defer { center.answerLate() }
+            center.silentCall = .change
+            var isAsked = false
+            center.changeWork = { isAsked = true }
+            let service = service(model, center)
+            service.start()
+            try #require(await waits { isAsked })
+            try await pause()
+            center.silentCall = nil
+            var expected = ["2099-02-01", "2099-03-01"]
+            var next = BoardTask(id: other.id, title: "Next", status: "To Do")
+            next.due = Due(day: try #require(Day("2099-03-01")), remind: .morning)
+            model.tasks[other] = next
+            if change == "date" {
+                try setDue("2099-02-01", in: model)
+            } else {
+                model.tasks[key]?.status = "Done"
+                expected = ["2099-03-01"]
+            }
+            try #require(await waits { center.lastDays == expected })
+            try await pause()
+
+            let count = center.plans.count
+            center.answerLate()
+            try #require(await waits { center.plans.count > count })
+            let old = try reminder()
+            try #require(center.plans[count].contains { $0.date == old.date }, "The late answer does not bring the old Reminder")
+            #expect(await waits { center.lastDays == expected }, "The old Reminder stays")
+        }
+
+        @Test("T15-47 A change without an answer is not done, so the end of the service makes the plan again")
+        func changeWithoutAnAnswerIsNotDone() async throws {
+            _ = try #require(TestApplication.start())
+            let model = model()
+            try setDue("2099-01-01", in: model)
+            let center = FakeCenter()
+            defer { center.answerLate() }
+            let service = service(model, center, delay: .seconds(600))
+            service.start()
+            await service.finish()
+            try #require(center.lastDays == ["2099-01-01"])
+            var changes = 0
+            center.changeWork = {
+                changes += 1
+                center.silentCall = changes == 1 ? .change : nil
+            }
+            model.tasks[key]?.status = "Done"
+            await service.finish(within: .seconds(30))
+            #expect(changes == 2)
+            #expect(center.lastDays == [], "The old Reminder stays")
+        }
+
+        @Test("T15-48 A letter that is not finished while the quit waits for the notification service is saved",
+              arguments: Field.allCases, [true, false])
+        func letterDuringTheQuit(field: Field, serviceAnswers: Bool) async throws {
+            _ = try #require(TestApplication.start())
+            let delegate = AppDelegate()
+            let center = FakeCenter()
+            defer { center.answerLate() }
+            delegate.reminders = service(delegate.model, center, delay: .seconds(600))
+            let panel = try await Panel(delegate: delegate)
+            defer { panel.close() }
+            delegate.reminders.start()
+            await delegate.reminders.finish()
+            let editor = try await panel.editor(of: field)
+            await panel.putCursor(after: field.word, in: editor)
+            var hasLetter = false
+            center.work = {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard !hasLetter else { return }
+                hasLetter = true
+                editor.startLetter("কি")
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            if !serviceAnswers { center.silentCall = .pending }
+            delegate.model.setDue(try #require(Day("2099-01-01")), for: key)
+            #expect(try await panel.quit(delegate), "The app does not close")
+            #expect(panel.app.alerts == 0, "\(panel.app.alertTexts)")
+            #expect(hasLetter)
+            let saved = try #require(try await panel.fileTasks()[key])
+            #expect(field.text(of: saved).contains(field.word + "কি"))
+        }
+
+        @Test("T15-49 When the person allows notifications in System Settings, a new plan follows without a change on the board")
+        func planAfterThePermission() async throws {
+            _ = try #require(TestApplication.start())
+            let delegate = AppDelegate()
+            let center = FakeCenter()
+            center.state = .off
+            delegate.reminders = service(delegate.model, center)
+            let panel = try await Panel(delegate: delegate)
+            defer { panel.close() }
+            try panel.write(file: task(due: "2099-01-01"), to: "t1.md")
+            await delegate.model.reload()
+            delegate.reminders.start()
+            try #require(await waits { delegate.reminders.isOff && center.lastDays == ["2099-01-01"] })
+            try await pause()
+            center.requests = [:]
+            try await pause()
+            try #require(center.requests.isEmpty)
+
+            center.state = .on
+            delegate.applicationDidBecomeActive(Notification(name: NSApplication.didBecomeActiveNotification))
+            #expect(await waits { center.lastDays == ["2099-01-01"] }, "No new plan follows")
+            #expect(!delegate.reminders.isOff)
+            #expect(center.questions == 0)
         }
     }
 }
