@@ -83,3 +83,4 @@ Ticket: [10-keep-history-and-solve-conflicts](../../docs/tickets/10-keep-history
 | T10-77 | auto | An answer through VoiceOver or the keyboard directly after a double click with the mouse | The answer counts |
 | T10-78 | auto | A second click directly after the last answer | It does nothing in the window behind the question |
 | T10-79 | auto | A cherry-pick of two commits that waits between the commits, and a `.git` with an empty `HEAD` after a full disk | No commit during the cherry-pick. The app repairs `.git` |
+| T10-80 | auto | The person types in a field when a conflict locks it | The field loses the cursor and the red ring, and the next letters go to no other field |
