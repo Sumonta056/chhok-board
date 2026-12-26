@@ -19,8 +19,6 @@ Ticket: [11-add-checklists-and-attachments](../../docs/tickets/11-add-checklists
 | T11-13 | auto | Agent adds a file to the Attachments folder | It shows in the panel |
 | T11-14 | snapshot | Checklist with a long item, and 0, 1 and 7 Attachments | Nothing is cut off |
 | T11-15 | manual | Paste with Control-Shift-Command-4 | The image is in the panel |
-| T11-16 | manual | Drop an image and a PDF at the same time | Both are stored |
-| T11-17 | manual | Click on an image, then Escape | It opens large and closes |
 | T11-18 | manual | Return and Delete in the checklist | A new item, and an empty item goes away |
 | T11-19 | auto | Name longer than 255 characters or bytes, also in Bangla | Shortened, the type stays, and equal long names stay unique |
 | T11-20 | auto | Bangla name with a hidden joiner (U+200C or U+200D) | The joiner goes away, and no `-` splits the word |
@@ -58,7 +56,6 @@ Ticket: [11-add-checklists-and-attachments](../../docs/tickets/11-add-checklists
 | T11-52 | auto | Names for VoiceOver after an item is added, moved or removed | `Checklist item 1`, `Checklist item 2` and so on, in the order on screen |
 | T11-53 | auto | Name of the check box of an item for VoiceOver | The text of the item, one time |
 | T11-54 | auto | An Agent adds an item at the top while the person drags an item | The item goes to the place of the pointer, and the item of the Agent stays |
-| T11-55 | manual | Drag the first item of three with the mouse. An Agent adds an item at the top during the drag. Release below the last item | The dragged item is last, and the item of the Agent stays at the top |
 | T11-56 | auto | An Agent changes 1 item or all items of a checklist with 500 items while the panel is open | The match of the items runs one time for each change, and its time grows in line with the number of items |
 | T11-57 | auto | An Agent removes an item, and before this shows the person types only a space in it, or cancels a letter that is not finished | The screen, the model and the file have the same items, and the removed item does not come back later |
 | T11-58 | auto | An Agent replaces an item with a different one, and before this shows the person removes, ticks or moves the old item | The new item of the Agent stays in the file, with its own tick |
@@ -67,3 +64,5 @@ Ticket: [11-add-checklists-and-attachments](../../docs/tickets/11-add-checklists
 | T11-61 | auto | An Agent removes the item with the cursor, the app keeps it with the typed letters, and then the person erases these letters or uses Undo and types again | The item stays with the new text |
 | T11-62 | auto | Paste or drop of a file while a sheet is open | No Attachment is stored |
 | T11-63 | auto | An Agent makes two changes of the checklist before the first one shows | The screen, the model and the file have the second change |
+
+T11-16, T11-17 and T11-55 are not checked. On 2026-12-26 the person decided to merge without them. They are in `.claude/test-cases/open-manual-checks.md`.
