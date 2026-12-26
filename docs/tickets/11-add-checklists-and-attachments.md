@@ -4,7 +4,7 @@
 
 **Blocked by:** 07: Move tasks to the Trash with undo
 
-**Status:** review
+**Status:** done
 
 **Test cases:** [11-add-checklists-and-attachments](../../.claude/test-cases/11-add-checklists-and-attachments.md)
 
@@ -12,13 +12,13 @@
 
 ## Done when
 
-- [ ] The person can add, edit, tick, reorder and remove a Checklist Item
-- [ ] The card shows the number of done items and all items
-- [ ] The person can choose an image, paste a screenshot, and drop a file from Finder
-- [ ] The files are in the Central Folder, next to the Tasks of the Project
-- [ ] Equal names and names with unsafe characters get a safe and unique name. Bangla names stay readable
-- [ ] An image opens large with a click, and another file opens in its default app
-- [ ] A removed Attachment goes to the Trash, and Undo brings it back
+- [x] The person can add, edit, tick, reorder and remove a Checklist Item
+- [x] The card shows the number of done items and all items
+- [x] The person can choose an image, paste a screenshot, and drop a file from Finder
+- [x] The files are in the Central Folder, next to the Tasks of the Project
+- [x] Equal names and names with unsafe characters get a safe and unique name. Bangla names stay readable
+- [x] An image opens large with a click, and another file opens in its default app
+- [x] A removed Attachment goes to the Trash, and Undo brings it back
 
 ## Stages
 
