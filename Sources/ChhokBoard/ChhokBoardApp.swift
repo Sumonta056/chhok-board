@@ -33,6 +33,7 @@ struct ChhokBoardApp: App {
         .restorationBehavior(AppPaths.isTest ? .disabled : .automatic)
         .commands { ProjectCommands(window: delegate.window, model: delegate.model) }
         .commands { TrashCommands(model: delegate.model) }
+        Settings { SettingsView() }
     }
 }
 
@@ -48,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         UserDefaults.standard.register(defaults: [
             "NSAutomaticQuoteSubstitutionEnabled": false, "NSAutomaticDashSubstitutionEnabled": false,
         ])
+        if AppPaths.isTest { NSWindow.forgetFrames() }
         if Snapshot.folder != nil { NSApp.setActivationPolicy(.accessory) }
     }
 
@@ -109,6 +111,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: "Close").hasDestructiveAction = true
         NSApp.activate()
         return alert.runModal() == .alertSecondButtonReturn
+    }
+}
+
+private extension NSWindow {
+    static func forgetFrames() {
+        let answer: @convention(block) (NSWindow, NSString) -> Bool = { _, _ in true }
+        guard let method = class_getInstanceMethod(NSWindow.self, #selector(NSWindow.setFrameAutosaveName)) else { return }
+        method_setImplementation(method, imp_implementationWithBlock(answer))
     }
 }
 

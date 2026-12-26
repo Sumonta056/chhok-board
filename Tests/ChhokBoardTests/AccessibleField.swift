@@ -32,7 +32,7 @@ extension Panel {
         }
     }
 
-    private static func ask(_ element: NSObject, _ name: String) -> Bool {
+    static func ask(_ element: NSObject, _ name: String) -> Bool {
         typealias Question = @convention(c) (NSObject, Selector) -> Bool
         let selector = NSSelectorFromString(name)
         guard element.responds(to: selector) else { return false }
@@ -90,12 +90,12 @@ extension Panel {
         #expect(unsafeBitCast(button.method(for: press), to: Press.self)(button, press))
     }
 
-    private static func elements(in element: NSObject) -> [NSObject] {
+    static func elements(in element: NSObject) -> [NSObject] {
         let children = attribute(element, "Children") as? [NSObject] ?? []
         return [element] + children.flatMap(elements)
     }
 
-    private static func text(_ element: NSObject, _ name: String) -> String? {
+    static func text(_ element: NSObject, _ name: String) -> String? {
         let value = attribute(element, name)
         return value as? String ?? (value as? NSAttributedString)?.string
     }

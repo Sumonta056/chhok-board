@@ -22,5 +22,6 @@ struct ErrorNote: View {
         .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentInk) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([title, message].compactMap(\.self).joined(separator: ". "))
+        .accessibilityAddTraits(.isStaticText)
     }
 }

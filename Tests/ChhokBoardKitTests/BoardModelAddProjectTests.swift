@@ -37,7 +37,7 @@ import Testing
         #expect(model.projects.map(\.id) == ["home", "home-2"])
         #expect(model.projects.map(\.name) == ["Home", "Home"])
         #expect(model.projects.map(\.icon) == ["home", "pot"])
-        #expect(board.names(in: "") == ["home", "home-2"])
+        #expect(board.names(in: "") == guideFiles + ["home", "home-2"])
         #expect(board.read("home/project.md") == first)
     }
 
@@ -78,7 +78,7 @@ import Testing
         #expect(model.projects.map(\.id) == [folder])
         #expect(model.projects.map(\.name) == [name])
         #expect(board.names(in: "") == ["board"])
-        #expect(board.names(in: "board") == [folder])
+        #expect(board.names(in: "board") == guideFiles + [folder])
         #expect(board.names(in: "board/\(folder)") == ["project.md"])
     }
 
@@ -180,7 +180,7 @@ import Testing
         #expect(model.loadError == nil)
         #expect(model.page == .project("work"))
         #expect(model.projects.map(\.id) == ["home", "work"])
-        #expect(board.names(in: "board") == ["home", "work"])
+        #expect(board.names(in: "board") == guideFiles + ["home", "work"])
 
         board.setPermissions(0o755, of: "board")
         await model.addProject(named: "Recipe Notes", icon: "pot", repository: nil)
@@ -233,7 +233,7 @@ import Testing
         #expect(model.loadError == nil)
         #expect(model.page == .project("recipe-notes"))
         #expect(model.projects.filter { $0.name == "Recipe Notes" }.map(\.id) == ["recipe-notes"])
-        #expect(board.names(in: "") == ["recipe-notes", "work"])
+        #expect(board.names(in: "") == guideFiles + ["recipe-notes", "work"])
 
         await model.reload()
         #expect(model.page == .project("recipe-notes"))

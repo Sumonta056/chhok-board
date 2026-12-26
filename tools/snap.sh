@@ -121,6 +121,18 @@ settings() {
   shoot "$scene" "$root"
 }
 
+agents() {
+  local scene="$1" root="$work/$1" note file
+  cp -R Tests/Fixtures/board "$root"
+  mkdir -p "$root/.home/.claude" "$root/.home/.codex"
+  note="My task board is in $root. When I ask about tasks, read $root/AGENTS.md first. Find the project whose repository path matches the current folder."
+  [ "$scene" = settings-agents-note ] || note="My task board is in a different folder."
+  for file in "$root/.home/.claude/CLAUDE.md" "$root/.home/.codex/AGENTS.md"; do
+    printf '# My rules\n\n<!-- chhok-board:start -->\n%s\n<!-- chhok-board:end -->\n' "$note" > "$file"
+  done
+  shoot "$scene" "$root"
+}
+
 scene() {
   case "$1" in
     board|edge) fixture "$1" ;;
@@ -146,6 +158,8 @@ scene() {
       for name in empty duplicate character last-open last-closed; do settings "project-settings-$name"; done
       ;;
     trash|trash-failed) view "$1" ;;
+    settings-agents|settings-general) view "$1" ;;
+    settings-agents-note|settings-agents-different) agents "$1" ;;
     trash-narrow) view trash-narrow 632 ;;
     conflict|conflict-fields|conflict-panel|conflict-long) view "$1" ;;
     conflict-narrow) view conflict-narrow 900 ;;
@@ -168,5 +182,5 @@ scene() {
   esac
 }
 
-[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed problem problem-collapsed problems problems-collapsed problem-list problem-list-collapsed unknown-status all-broken folder-gone folder-gone-edit all filter no-result narrow narrow-tag task task-narrow task-long icon-picker add-status project-settings drag drag-end drag-empty drag-search trash trash-failed trash-narrow conflict conflict-fields conflict-panel conflict-long conflict-narrow
+[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed problem problem-collapsed problems problems-collapsed problem-list problem-list-collapsed unknown-status all-broken folder-gone folder-gone-edit all filter no-result narrow narrow-tag task task-narrow task-long icon-picker add-status project-settings drag drag-end drag-empty drag-search trash trash-failed trash-narrow settings-agents settings-agents-note settings-agents-different settings-general conflict conflict-fields conflict-panel conflict-long conflict-narrow
 for name in "$@"; do scene "$name"; done
