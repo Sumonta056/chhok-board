@@ -48,6 +48,7 @@ final class ReminderService {
     @ObservationIgnored private let model: BoardModel
     @ObservationIgnored private let isTest: Bool
     @ObservationIgnored private let delay: Duration
+    @ObservationIgnored private let retryDelay: TimeInterval
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let makeCenter: () -> any ReminderCenter
     @ObservationIgnored private lazy var center = isTest ? nil : makeCenter()
@@ -60,12 +61,13 @@ final class ReminderService {
     @ObservationIgnored private var nextReminder: Task<Void, Never>?
 
     init(
-        model: BoardModel, isTest: Bool = AppPaths.isTest, delay: Duration = .seconds(1),
+        model: BoardModel, isTest: Bool = AppPaths.isTest, delay: Duration = .seconds(1), retryDelay: TimeInterval = 60,
         now: @escaping () -> Date = { .now }, center: @escaping () -> any ReminderCenter = { SystemReminderCenter() }
     ) {
         self.model = model
         self.isTest = isTest
         self.delay = delay
+        self.retryDelay = retryDelay
         self.now = now
         makeCenter = center
     }
@@ -154,7 +156,7 @@ final class ReminderService {
 
     private func changeRequests() async {
         guard model.canPlanReminders, let center else { return }
-        guard let pending = await answer(from: { await center.pending() }) else { return planAgain(in: 60) }
+        guard let pending = await answer(from: { await center.pending() }) else { return planAgain(in: retryDelay) }
         guard model.canPlanReminders else { return }
         let time = now(), board = PlannedBoard(model)
         let changes = ReminderPlan.changes(
@@ -166,7 +168,7 @@ final class ReminderService {
                 await center.change(removing: changes.removed, adding: changes.added)
                 return true
             }
-            guard isChanged != nil else { return planAgain(in: 60) }
+            guard isChanged != nil else { return planAgain(in: retryDelay) }
         }
         plannedBoard = board
         let dates = (pending.values.compactMap(\.self) + changes.added).map(\.date)
