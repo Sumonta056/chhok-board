@@ -2,7 +2,7 @@
 
 `tools/ticket.py` writes this file. Do not edit it by hand.
 
-`###############-----` 12 of 16 tickets done, 695 of 768 test cases proved
+`################----` 13 of 16 tickets done, 730 of 786 test cases proved
 
 | No. | Ticket | State | Waits for | Test cases proved |
 |---|---|---|---|---|
@@ -17,8 +17,8 @@
 | 09 | [Change projects and statuses](tickets/09-change-projects-and-statuses.md) | done | - | 82 / 82 |
 | 10 | [Keep history and solve conflicts](tickets/10-keep-history-and-solve-conflicts.md) | done | - | 81 / 81 |
 | 11 | [Add checklists and attachments](tickets/11-add-checklists-and-attachments.md) | done | - | 60 / 60 |
-| 12 | [Write Markdown with images](tickets/12-write-markdown-with-images.md) | ready | - | 0 / 21 |
+| 12 | [Write Markdown with images](tickets/12-write-markdown-with-images.md) | in-progress | - | 0 / 21 |
 | 13 | [Preview Markdown](tickets/13-preview-markdown.md) | todo | 12 | 0 / 23 |
 | 14 | [Connect agents to the board](tickets/14-connect-agents-to-the-board.md) | done | - | 44 / 44 |
-| 15 | [Show reminders](tickets/15-show-reminders.md) | review | - | 0 / 17 |
-| 16 | [Check version 1](tickets/16-check-version-1.md) | todo | 13, 15 | 0 / 12 |
+| 15 | [Show reminders](tickets/15-show-reminders.md) | done | - | 35 / 35 |
+| 16 | [Check version 1](tickets/16-check-version-1.md) | todo | 13 | 0 / 12 |

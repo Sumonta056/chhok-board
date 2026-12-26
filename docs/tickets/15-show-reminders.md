@@ -4,7 +4,7 @@
 
 **Blocked by:** 02: Test macOS notifications, 04: Edit a task safely
 
-**Status:** review
+**Status:** done
 
 **Test cases:** [15-show-reminders](../../.claude/test-cases/15-show-reminders.md)
 
@@ -12,14 +12,14 @@
 
 ## Done when
 
-- [ ] A Reminder shows at 09:00 on the Due Date, or at the time that the person sets
-- [ ] It also shows while the app is closed
-- [ ] A click opens the app on the correct Task
-- [ ] A Task that is closed, deleted or has a new date gives no old Reminder
-- [ ] A past time gives no notification
-- [ ] With more than 64 Reminders, the nearest ones are planned first
-- [ ] The app asks for permission only at the first Due Date
-- [ ] When notifications are off, the app says so and opens System Settings on request
+- [x] A Reminder shows at 09:00 on the Due Date, or at the time that the person sets
+- [x] It also shows while the app is closed
+- [x] A click opens the app on the correct Task
+- [x] A Task that is closed, deleted or has a new date gives no old Reminder
+- [x] A past time gives no notification
+- [x] With more than 64 Reminders, the nearest ones are planned first
+- [x] The app asks for permission only at the first Due Date
+- [x] When notifications are off, the app says so and opens System Settings on request
 
 ## Stages
 
