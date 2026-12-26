@@ -892,7 +892,7 @@ extension ViewTests {
                 try? await Task.sleep(for: .milliseconds(100))
             }
             if call == .pending { center.work = slowAnswer } else { center.changeWork = slowAnswer }
-            delegate.model.setDue(try #require(Day("2099-03-01")), for: other)
+            delegate.model.setDue(Day("2099-03-01"), for: other)
             #expect(try await panel.quit(delegate), "The app does not close")
             #expect(panel.app.alerts == 0, "\(panel.app.alertTexts)")
             #expect(isChanged)
@@ -1054,7 +1054,7 @@ extension ViewTests {
                 try? await Task.sleep(for: .milliseconds(100))
             }
             if !serviceAnswers { center.silentCall = .pending }
-            delegate.model.setDue(try #require(Day("2099-01-01")), for: key)
+            delegate.model.setDue(Day("2099-01-01"), for: key)
             #expect(try await panel.quit(delegate), "The app does not close")
             #expect(panel.app.alerts == 0, "\(panel.app.alertTexts)")
             #expect(hasLetter)
@@ -1085,6 +1085,35 @@ extension ViewTests {
             #expect(await waits { center.lastDays == ["2099-01-01"] }, "No new plan follows")
             #expect(!delegate.reminders.isOff)
             #expect(center.questions == 0)
+        }
+
+        @Test("T15-46 Without an answer and without a change, a new plan follows after each wait, and not sooner",
+              arguments: FakeCenter.Call.allCases)
+        private func planAfterASilentAnswer(call: FakeCenter.Call) async throws {
+            _ = try #require(TestApplication.start())
+            let model = model()
+            try setDue("2099-01-01", in: model)
+            let center = FakeCenter()
+            defer { center.answerLate() }
+            center.silentCall = call
+            var times: [ContinuousClock.Instant] = []
+            center.work = {
+                times.append(.now)
+                if times.count == 3 { center.silentCall = nil }
+            }
+            let service = ReminderService(model: model, isTest: false, delay: .milliseconds(200), retryDelay: 3, center: { center })
+            service.start()
+            #expect(await waits { center.lastDays == ["2099-01-01"] }, "No new plan follows")
+            try await pause(.seconds(5))
+            try #require(times.count == 3)
+            #expect(zip(times, times.dropFirst()).allSatisfy { $1 - $0 >= .seconds(3) }, "A new plan comes too soon")
+        }
+
+        @Test("T15-46 The app waits 60 seconds before the new plan")
+        func waitsForAMinute() throws {
+            let service = ReminderService(model: model())
+            let wait = try #require(Mirror(reflecting: service).children.first { $0.label == "retryDelay" })
+            #expect(wait.value as? TimeInterval == 60)
         }
     }
 }
