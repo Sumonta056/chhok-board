@@ -1,7 +1,7 @@
 import AppKit
 import ChhokBoardKit
 
-final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegate {
+class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegate {
     private static weak var unfinished: LiveTextView?
 
     static func finishLetter() {
@@ -43,10 +43,11 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
 
     private let content = NSTextContentStorage()
     private let undoSteps = UndoManager()
-    private var kind = LiveTextKind.editor
+    private(set) var kind = LiveTextKind.editor
     private var typed = TypedText("")
     private var first = ""
     private var cursorToShow: Int?
+    private var measured: (width: Double, height: Double)?
 
     convenience init(_ text: String, name: String, kind: LiveTextKind) {
         let layout = NSTextLayoutManager()
@@ -73,13 +74,17 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
         defaultParagraphStyle = kind.paragraph
         typingAttributes = kind.attributes
         setAccessibilityLabel(name)
+        isAutomaticQuoteSubstitutionEnabled = false
+        isAutomaticDashSubstitutionEnabled = false
         if let hint = kind.hint {
-            isAutomaticQuoteSubstitutionEnabled = false
-            isAutomaticDashSubstitutionEnabled = false
             writingToolsBehavior = .limited
             setAccessibilityRole(.textField)
             setAccessibilityPlaceholderValue(hint.string)
         } else {
+            isAutomaticTextReplacementEnabled = false
+            isAutomaticSpellingCorrectionEnabled = false
+            isAutomaticLinkDetectionEnabled = false
+            isAutomaticDataDetectionEnabled = false
             usesFindBar = true
             isIncrementalSearchingEnabled = true
         }
@@ -122,10 +127,11 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
     }
 
     func showNewest() {
-        guard let new = typed.show(newest() ?? typed.text, over: string, isUnfinished: hasMarkedText()) else { return }
+        let shown = fastText
+        guard let new = typed.show(newest() ?? typed.text, over: shown, isUnfinished: hasMarkedText()) else { return }
         first = new
         let selected = selectedRange()
-        let place = isFocused ? TextPlace.moved(selected.location..<NSMaxRange(selected), from: string, to: new) : 0..<0
+        let place = isFocused ? TextPlace.moved(selected.location..<NSMaxRange(selected), from: shown, to: new) : 0..<0
         write(new)
         setSelectedRange(NSRange(location: place.lowerBound, length: place.count))
         if cursorToShow != nil { showCursor(at: place.upperBound) }
@@ -133,22 +139,35 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
     }
 
     func height(width: Double) -> Double {
+        if let measured, measured.width == width { return measured.height }
         guard let container = textContainer, let layout = textLayoutManager else { return 0 }
         if container.size.width != width { container.size.width = width }
         defer { if bounds.width > 0, width != bounds.width { container.size.width = bounds.width } }
         layout.ensureLayout(for: layout.documentRange)
-        return max(layout.usageBoundsForTextContainer.maxY.rounded(.up), kind.minHeight)
+        let height = max(layout.usageBoundsForTextContainer.maxY.rounded(.up), kind.minHeight)
+        measured = (width, height)
+        return height
     }
+
+    override func invalidateIntrinsicContentSize() {
+        measured = nil
+        super.invalidateIntrinsicContentSize()
+    }
+
+    func style() {}
 
     func finishLetter() {
         guard hasMarkedText() else { return }
         unmarkText()
+        style()
+        invalidateIntrinsicContentSize()
         type()
         inputContext?.discardMarkedText()
     }
 
     override func didChangeText() {
         super.didChangeText()
+        if !hasMarkedText() { style() }
         invalidateIntrinsicContentSize()
         needsDisplay = true
         if !hasMarkedText() { type() }
@@ -276,9 +295,17 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
         needsLayout = true
     }
 
+    private var fastText: String {
+        let text = string as NSString
+        var units = [unichar](repeating: 0, count: text.length)
+        text.getCharacters(&units, range: NSRange(location: 0, length: units.count))
+        return String(decoding: units, as: UTF16.self)
+    }
+
     private func type() {
-        guard string != typed.text else { return }
-        typed.type(string, newest: newest() ?? typed.text) {
+        let text = fastText
+        guard text != typed.text else { return }
+        typed.type(text, newest: newest() ?? typed.text) {
             send($0, first)
             return newest()
         }
@@ -299,7 +326,7 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
         kind.attributes.merging([.foregroundColor: NSColor(isMuted ? .muted : .ink)]) { $1 }
     }
 
-    private func fileDrop(of drag: any NSDraggingInfo) -> FileDrop? {
+    func fileDrop(of drag: any NSDraggingInfo) -> FileDrop? {
         PastedContent.hasFiles(on: drag.draggingPasteboard) ? fileDrop : nil
     }
 
@@ -314,6 +341,7 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
 
     private func write(_ text: String) {
         textStorage?.setAttributedString(NSAttributedString(string: text, attributes: attributes))
+        style()
         invalidateIntrinsicContentSize()
         needsDisplay = true
     }

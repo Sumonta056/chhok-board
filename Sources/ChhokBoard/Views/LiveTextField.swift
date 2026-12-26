@@ -61,7 +61,7 @@ struct LiveTextField: NSViewRepresentable {
     var handles: (Selector) -> Bool = { _ in false }
 
     func makeNSView(context: Context) -> LiveTextView {
-        LiveTextView(value, name: name, kind: kind)
+        kind == .editor ? MarkdownTextView(value, name: name, kind: kind) : LiveTextView(value, name: name, kind: kind)
     }
 
     func updateNSView(_ view: LiveTextView, context: Context) {

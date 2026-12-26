@@ -23,7 +23,12 @@ extension AppDelegate: NSMenuItemValidation {
 
     @objc func paste(_ sender: Any?) {
         guard let key = pasteTarget, let content = PastedContent(.general) else { return }
-        Task { _ = await model.paste(content, to: key) }
+        let editor = sender as? MarkdownTextView
+        let selection = editor?.selectedRange()
+        Task {
+            let files = await model.paste(content, to: key)
+            editor?.addLinks(to: files, of: key, over: selection)
+        }
     }
 
     private var pasteTarget: TaskKey? {
