@@ -518,6 +518,54 @@ extension ViewTests {
             try await panel.expectSaved(expected.map { ChecklistItem(text: $0, done: false) })
         }
 
+        @Test("T10-53 A conflict in the checklist takes the cursor out of the item and locks tick, remove, add, move and drag until the answer")
+        func lockedChecklist() async throws {
+            let panel = try await opened(["[ ] One", "[ ] Two"])
+            defer {
+                panel.app.setAccessibility(false)
+                panel.close()
+            }
+            let field = panel.checklistFields[0]
+            try panel.moveFocus(to: field)
+            await panel.settle()
+            let works = [
+                try panel.preparedPress("Two"), try panel.preparedPress("Remove One"),
+                try panel.preparedPress("Add an item"), try panel.preparedPress("Move One", action: "Move down"),
+            ]
+            field.type("X")
+            try panel.write(file: taskFile(["[ ] Theirs", "[ ] Two"]))
+            await panel.model.flush()
+            await panel.settle()
+            let conflict = try #require(panel.model.conflicts[key])
+            try #require(conflict.fields == [.checklist])
+            #expect(conflict.mine.checklist.map(\.text) == ["OneX", "Two"])
+            #expect(!(panel.window.firstResponder is NSText), "The locked item keeps the cursor")
+            #expect(panel.checklistFields.allSatisfy { !$0.isEditable })
+
+            let items = ["Theirs", "Two"].map { ChecklistItem(text: $0, done: false) }
+            for work in works { _ = work() }
+            await panel.settle()
+            #expect(try await panel.savedTasks()[key]?.checklist == items)
+            #expect(panel.checklist == items)
+            #expect(panel.checklistFields.map(\.string) == items.map(\.text))
+            #expect(panel.model.conflicts[key] == conflict)
+
+            let state = ChecklistState(items, key: key)
+            let ids = state.draft.rows.map(\.id)
+            state.middles = Dictionary(uniqueKeysWithValues: zip(ids, [10.0, 40]))
+            state.drag(ids[0], from: .zero, to: 60, in: panel.model)
+            #expect(state.draft.rows.map(\.id) == ids)
+
+            await panel.model.resolve(key, choosing: [.checklist: .mine])
+            await panel.settle()
+            #expect(panel.checklistFields.map(\.string) == ["OneX", "Two"])
+            try panel.moveFocus(to: panel.checklistFields[1])
+            await panel.settle()
+            try panel.pressButton("Remove Two")
+            await panel.settle()
+            #expect(try await panel.savedTasks()[key]?.checklist.map(\.text) == ["OneX"])
+        }
+
         @Test("T11-61 An item that an Agent removed stays when the person erases the typed letter and types again",
               arguments: [false, true], [false, true])
         func erasedLetterInARemovedItem(isLetterUnfinished: Bool, usesUndo: Bool) async throws {

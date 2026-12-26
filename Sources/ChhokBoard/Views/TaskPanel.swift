@@ -14,13 +14,20 @@ struct TaskPanel: View {
                 top
                     .padding(.trailing, -Space.sm)
                     .padding(.bottom, Space.md)
+                if let conflict = model.conflicts[key] {
+                    ConflictBanner(conflict: conflict)
+                        .padding(.bottom, Space.lg)
+                }
                 TitleField(key: key, task: task)
+                    .locked(.title, of: key)
                 PropertyGrid(key: key, task: task)
                     .padding(.top, Space.xl)
                     .padding(.bottom, Space.xxl)
                 PanelHeading("Description")
                 DescriptionField(key: key, task: task)
+                    .locked(.description, of: key)
                 ChecklistView(key: key, items: task.checklist)
+                    .locked(.checklist, of: key)
                     .padding(.top, Space.xxl)
                 AttachmentGrid(key: key)
                     .padding(.top, Space.xxl)
@@ -35,6 +42,11 @@ struct TaskPanel: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Task")
         .disabled(model.isMovingToTrash(key))
+        .onAppear {
+            model.leaveFields = { [key] locked, fields in
+                if locked == key { BoardFocus.shared.leave(fields) }
+            }
+        }
     }
 
     private var top: some View {

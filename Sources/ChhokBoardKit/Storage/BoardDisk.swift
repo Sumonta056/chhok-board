@@ -104,24 +104,27 @@ public actor BoardDisk {
         guard !mine.title.singleLine.isEmpty else { throw DiskError.emptyTaskTitle }
         guard mine.order?.isFinite != false else { throw DiskError.orderIsNotFinite }
         let folder = try projectFolder(project)
-        let file = try DiskItem.list(folder) {
-            $0.lowercased().hasSuffix(".md") && $0.dropLast(3) == mine.id
-        }.first
-        guard file != nil || !draft.changesOnlyOrder
-        else { return DraftOutcome(saved: SaveOutcome(task: mine, conflict: nil, isRemoved: true)) }
-        let text = try file?.text()
-        let statuses = (try? readProject(project, in: folder).statuses.map(\.name)) ?? []
+        return try rewrite(find: { try taskFile(mine.id, in: folder) }, creating: folder.appending(component: "\(mine.id).md")) { text in
+            guard text != nil || !draft.changesOnlyOrder
+            else { return (nil, DraftOutcome(saved: SaveOutcome(task: mine, conflict: nil, isRemoved: true))) }
+            let statuses = (try? readProject(project, in: folder).statuses.map(\.name)) ?? []
+            return try merge(draft, into: text, statuses: statuses, project: project)
+        }
+    }
+
+    private func merge(
+        _ draft: TaskDraft, into text: String?, statuses: [String], project: String
+    ) throws -> (text: String?, result: DraftOutcome) {
+        let mine = draft.mine
         let defaultStatus = statuses.first ?? draft.base.status
         let mineText = try TaskFile.encode(mine, over: text)
         let mineOnDisk = try TaskFile.decode(mineText, id: mine.id, defaultStatus: defaultStatus)
-        guard let file, let text else {
-            try writeNewFile(mineText, to: folder.appending(component: "\(mine.id).md"))
-            return DraftOutcome(saved: SaveOutcome(task: mineOnDisk, conflict: nil))
-        }
+        guard let text else { return (mineText, DraftOutcome(saved: SaveOutcome(task: mineOnDisk, conflict: nil))) }
 
         let onDisk = try TaskFile.decode(text, id: mine.id, defaultStatus: defaultStatus)
+        let hasStatus = try TaskFile.hasStatus(text)
         var theirs = onDisk
-        let isUnchanged = draft.isUnchanged(theirs.status, in: statuses)
+        let isUnchanged = draft.isUnchanged(theirs.status, hasStatus: hasStatus, in: statuses)
         if isUnchanged { theirs.status = mineOnDisk.status }
         let hasStatusOfAgent = !isUnchanged && (!draft.isMoved || theirs.status != mineOnDisk.status)
         let result = TaskMerge.merge(
@@ -132,19 +135,17 @@ public actor BoardDisk {
             key: TaskKey(project: project, id: mine.id), mine: mine, theirs: theirs,
             fields: result.conflicts, mineText: mineText
         )
-        guard result.merged != onDisk else {
-            return DraftOutcome(
-                saved: SaveOutcome(task: onDisk, conflict: conflict), hasStatusOfAgent: hasStatusOfAgent
-            )
+        func outcome(_ task: BoardTask) -> DraftOutcome {
+            DraftOutcome(saved: SaveOutcome(task: task, conflict: conflict), hasStatusOfAgent: hasStatusOfAgent)
         }
-
+        guard result.merged != onDisk || draft.fillsMissingStatus(hasStatus: hasStatus)
+        else { return (nil, outcome(onDisk)) }
         let mergedText = try TaskFile.encode(result.merged, over: text)
-        let merged = try TaskFile.decode(mergedText, id: mine.id, defaultStatus: defaultStatus)
-        guard FileManager.default.isWritableFile(atPath: file.url.path) else { throw DiskError.readOnlyFile }
-        try Data(mergedText.utf8).write(to: file.url, options: .atomic)
-        return DraftOutcome(
-            saved: SaveOutcome(task: merged, conflict: conflict), hasStatusOfAgent: hasStatusOfAgent
-        )
+        return (mergedText, outcome(try TaskFile.decode(mergedText, id: mine.id, defaultStatus: defaultStatus)))
+    }
+
+    func taskFile(_ id: String, in folder: URL) throws -> DiskItem? {
+        try DiskItem.list(folder) { $0.lowercased().hasSuffix(".md") && $0.dropLast(3) == id }.first
     }
 
     func projectFolder(_ project: String) throws -> URL {
@@ -163,7 +164,7 @@ public actor BoardDisk {
         return file
     }
 
-    private func writeNewFile(_ text: String, to url: URL) throws {
+    func writeNewFile(_ text: String, to url: URL) throws {
         try Data().write(to: url, options: .withoutOverwriting)
         do {
             try Data(text.utf8).write(to: url, options: .atomic)
@@ -221,10 +222,13 @@ public actor BoardDisk {
         let attachments = attachmentFolders(in: items, of: id, into: &snapshot)
         for item in items where item.isTaskFile {
             let key = TaskKey(project: id, id: String(item.name.dropLast(3)))
-            guard let task = snapshot.attempt("\(id)/\(item.name)", {
-                try TaskFile.decode(item.text(), id: key.id, defaultStatus: project.statuses[0].name)
+            guard let (task, hasStatus) = snapshot.attempt("\(id)/\(item.name)", {
+                let text = try item.text()
+                let task = try TaskFile.decode(text, id: key.id, defaultStatus: project.statuses[0].name)
+                return (task, try TaskFile.hasStatus(text))
             }) else { continue }
             snapshot.tasks[key] = task
+            if !hasStatus { snapshot.tasksWithoutStatus.insert(key) }
 
             guard let folder = attachments[key.id.lowercased()] else { continue }
             let path = "\(id)/\(folder.url.pathComponents.suffix(2).joined(separator: "/"))"
@@ -268,13 +272,16 @@ struct DiskItem {
     static func list(_ folder: URL, where isIncluded: (String) -> Bool = { _ in true }) throws -> [DiskItem] {
         try FileManager.default.contentsOfDirectory(atPath: folder.path).compactMap { name in
             guard !name.hasPrefix("."), isIncluded(name) else { return nil }
-            let url = folder.appending(component: name)
-            do {
-                let type = try url.resourceValues(forKeys: [.fileResourceTypeKey]).fileResourceType
-                return DiskItem(name: name, url: url, type: type)
-            } catch let error as CocoaError where (error.underlying as? POSIXError)?.code == .ENOENT {
-                return nil
-            }
+            return try item(named: name, at: folder.appending(component: name))
+        }
+    }
+
+    static func item(named name: String, at url: URL) throws -> DiskItem? {
+        do {
+            let type = try url.resourceValues(forKeys: [.fileResourceTypeKey]).fileResourceType
+            return DiskItem(name: name, url: url, type: type)
+        } catch let error as CocoaError where (error.underlying as? POSIXError)?.code == .ENOENT {
+            return nil
         }
     }
 
@@ -293,7 +300,7 @@ private extension [DiskItem] {
 
 enum DiskError: LocalizedError {
     case rootIsNotAFolder(String), rootIsABrokenLink(String), missingRoot(String), emptyProjectName, linkedFile, notUTF8
-    case readOnlyFile
+    case readOnlyFile, fileKeepsChanging
     case emptyTaskTitle, orderIsNotFinite, unknownProject(String), missingProjectFile(String), unknownStatus(String)
 
     var errorDescription: String? {
@@ -305,6 +312,7 @@ enum DiskError: LocalizedError {
         case .linkedFile: "This file is a link. The app does not open links."
         case .notUTF8: "The text of this file is not UTF-8."
         case .readOnlyFile: "This file is read-only."
+        case .fileKeepsChanging: "A different program changes this file again and again. Try again later."
         case .emptyTaskTitle: "The Task needs a title."
         case .orderIsNotFinite: "The position of the Task is not a correct number."
         case .unknownProject(let project): "The Central Folder has no Project folder “\(project)”."

@@ -73,6 +73,7 @@ final class ChecklistState {
         take(model, keeping: id ?? LiveTextView.unfinishedItem)
         var next = draft
         let result = action(&next)
+        guard !model.isLocked(.checklist, of: key) else { return result }
         let isChanged = next.items != draft.items || next.rows.count < draft.rows.count
         if next != draft { draft = next }
         if isChanged {

@@ -24,7 +24,7 @@ struct TrashCommands: Commands {
     private func moveToTrash() {
         let window = NSApp.keyWindow
         let press = NSApp.currentEvent.flatMap { $0.type == .keyDown ? $0 : nil }
-        guard !BoardFocus.isOutsideBoard(window) else {
+        guard !BoardFocus.shared.isOff(in: window) else {
             if let press { (window?.firstResponder as? NSText)?.keyDown(with: press) }
             return
         }
@@ -47,6 +47,38 @@ final class BoardFocus {
     var card: TaskKey?
     private(set) var isOutsideBoard = true
     @ObservationIgnored private var responder: NSKeyValueObservation?
+    @ObservationIgnored private var clicks: Any?
+    @ObservationIgnored private var isPaused = false
+
+    func leave(_ fields: [TaskField]) {
+        for window in NSApp.windows {
+            let field = (window.firstResponder as? LiveTextView)?.field ?? (window.firstResponder is NSDatePicker ? .due : nil)
+            guard let field, fields.contains(field) else { continue }
+            pause()
+            window.makeFirstResponder(nil)
+        }
+    }
+
+    private func pause() {
+        isPaused = true
+        isOutsideBoard = true
+        guard clicks == nil else { return }
+        clicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { click in
+            MainActor.assumeIsolated { self.resume() }
+            return click
+        }
+    }
+
+    func isOff(in window: NSWindow?) -> Bool {
+        isPaused || Self.isOutsideBoard(window)
+    }
+
+    private func resume() {
+        isPaused = false
+        clicks.map(NSEvent.removeMonitor)
+        clicks = nil
+        if let window = NSApp.keyWindow { update(window) }
+    }
 
     func start() {
         NotificationCenter.default.addObserver(
@@ -68,7 +100,8 @@ final class BoardFocus {
     }
 
     private func update(_ window: NSWindow) {
-        let isOutside = Self.isOutsideBoard(window)
+        if isPaused, window.identifier?.rawValue == "main", window.firstResponder !== window { return resume() }
+        let isOutside = isOff(in: window)
         if isOutsideBoard != isOutside { isOutsideBoard = isOutside }
     }
 }

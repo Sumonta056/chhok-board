@@ -12,6 +12,7 @@ final class TestApplication: NSApplication {
     var alertTexts: [String] = []
     var nextEvents: [NSEvent] = []
     var heldEvent: NSEvent?
+    var sentEvent: NSEvent?
 
     static func start() -> TestApplication? {
         setenv("APP_ROOT", root.path, 1)
@@ -25,7 +26,7 @@ final class TestApplication: NSApplication {
         return app
     }
 
-    override var currentEvent: NSEvent? { heldEvent ?? super.currentEvent }
+    override var currentEvent: NSEvent? { heldEvent ?? sentEvent ?? super.currentEvent }
 
     override var keyWindow: NSWindow? { testWindow }
 

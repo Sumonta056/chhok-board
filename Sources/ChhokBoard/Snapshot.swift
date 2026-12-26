@@ -28,6 +28,7 @@ enum Snapshot {
             await model.start()
             arrange(model, for: name)
             try await breakFiles(of: model, for: name)
+            try await startConflict(in: model, state: state, for: name)
             if name == "drag-search" {
                 for search in ["no such task", ""] {
                     try await Task.sleep(for: .milliseconds(500))
@@ -51,7 +52,7 @@ enum Snapshot {
                 state.showsProblems = showsList
                 let data = try await settledImage(of: window)
                 if notice(for: name) != nil, model.notice == nil { throw Failure(description: "no notice") }
-                if state.showsNewProject || state.showsProjectSettings, window.attachedSheet == nil { throw Failure(description: "no sheet") }
+                if state.showsNewProject || state.showsProjectSettings || state.comparedTask != nil, window.attachedSheet == nil { throw Failure(description: "no sheet") }
                 if state.showsIconPicker, popover(of: window) == nil { throw Failure(description: "no popover") }
                 if showsList, popover(of: window) == nil { throw Failure(description: "no list") }
                 try data.write(to: folder.appending(path: "\(name)-\(appearance.rawValue).png"))
@@ -159,6 +160,26 @@ enum Snapshot {
         default:
             break
         }
+    }
+
+    private static func startConflict(in model: BoardModel, state: WindowState, for scene: String) async throws {
+        guard scene.hasPrefix("conflict") else { return }
+        let key = TaskKey(project: "chhok-board", id: "b5n8")
+        guard let task = model.tasks[key] else { throw Failure(description: "no task") }
+        let isShort = scene == "conflict"
+        let more = scene == "conflict-long" ? String(repeating: "\nRead the file again before each write.\n", count: 40) : ""
+        var theirs = task
+        theirs.description = "Compare each field with the last git commit.\n\nAsk when the same field changed on **both** sides. Add a test for `updated` times.\n" + more
+        if !isShort, more.isEmpty { theirs.title = "Merge the changes of two agents" }
+        _ = try await BoardDisk(root: AppPaths.root).save(theirs, base: task, in: key.project)
+        model.edit(key) {
+            if !isShort, more.isEmpty { $0.title = "Merge changes from you and an agent" }
+            $0.description = task.description + "\nShow both versions side by side.\n" + more
+        }
+        await model.flush()
+        guard model.conflicts[key] != nil else { throw Failure(description: "no conflict") }
+        model.openTask = key
+        if scene != "conflict-panel" { state.comparedTask = key }
     }
 
     private static func arrange(_ drag: CardDrag, for scene: String) {
