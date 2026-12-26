@@ -64,3 +64,6 @@ Ticket: [11-add-checklists-and-attachments](../../docs/tickets/11-add-checklists
 | T11-58 | auto | An Agent replaces an item with a different one, and before this shows the person removes, ticks or moves the old item | The new item of the Agent stays in the file, with its own tick |
 | T11-59 | auto | Certificates and keychains, such as `.der`, `.pem`, `.keychain` and `.keychain-db` | They show in Finder and do not open |
 | T11-60 | auto | An Agent removes an item and the item before it while the person types in the item | The item stays between the same items as before |
+| T11-61 | auto | An Agent removes the item with the cursor, the app keeps it with the typed letters, and then the person erases these letters or uses Undo and types again | The item stays with the new text |
+| T11-62 | auto | Paste or drop of a file while a sheet is open | No Attachment is stored |
+| T11-63 | auto | An Agent makes two changes of the checklist before the first one shows | The screen, the model and the file have the second change |
