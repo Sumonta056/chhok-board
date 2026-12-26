@@ -47,11 +47,21 @@ struct AttachmentGrid: View {
     private var files: [Attachment] { model.attachments[key] ?? [] }
 
     private func open(_ file: Attachment) {
-        switch file.opening {
-        case .image: zoomed = file
-        case .app where NSWorkspace.shared.open(file.url): break
-        case .app, .finder: NSWorkspace.shared.activateFileViewerSelecting([file.url])
+        Task {
+            switch await Self.openInApp(file) {
+            case .image: zoomed = file
+            case .app: break
+            case .finder: NSWorkspace.shared.activateFileViewerSelecting([file.url])
+            }
         }
+    }
+
+    @concurrent
+    private static func openInApp(_ file: Attachment) async -> AttachmentOpening {
+        let opening = file.opening
+        guard opening == .app else { return opening }
+        let app = try? await NSWorkspace.shared.open(file.url, configuration: NSWorkspace.OpenConfiguration())
+        return app == nil ? .finder : .app
     }
 
     private func choose() {
@@ -148,8 +158,10 @@ struct FileDrop: DropDelegate {
     let model: BoardModel
     @Binding var isTarget: Bool
 
+    private var isFree: Bool { !model.isMovingToTrash(key) && !AttachmentPaste.hasSheet }
+
     func enter() -> NSDragOperation {
-        guard !model.isMovingToTrash(key) else { return [] }
+        guard isFree else { return [] }
         if !isTarget { isTarget = true }
         return .copy
     }
@@ -158,13 +170,13 @@ struct FileDrop: DropDelegate {
 
     func take(from pasteboard: NSPasteboard) -> Bool {
         isTarget = false
-        guard !model.isMovingToTrash(key), let content = PastedContent(pasteboard), case .files = content else { return false }
+        guard isFree, let content = PastedContent(pasteboard), case .files = content else { return false }
         Task { _ = await model.paste(content, to: key) }
         return true
     }
 
     func validateDrop(info: DropInfo) -> Bool {
-        info.hasItemsConforming(to: [.fileURL]) && !model.isMovingToTrash(key)
+        info.hasItemsConforming(to: [.fileURL]) && isFree
     }
 
     func dropEntered(info: DropInfo) { _ = enter() }

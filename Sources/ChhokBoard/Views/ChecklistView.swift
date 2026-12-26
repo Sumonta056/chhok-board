@@ -4,11 +4,29 @@ import SwiftUI
 
 @Observable
 private final class ChecklistState {
-    private(set) var draft: ChecklistDraft
+    private struct Newest {
+        let draft: ChecklistDraft
+        let texts: [UUID: String]
+
+        init(_ draft: ChecklistDraft) {
+            self.draft = draft
+            texts = Dictionary(uniqueKeysWithValues: draft.rows.map { ($0.id, $0.text) })
+        }
+    }
+
+    private(set) var draft: ChecklistDraft {
+        didSet {
+            shown = nil
+            newest = nil
+        }
+    }
     var wantedFocus: UUID?
     @ObservationIgnored var middles: [UUID: Double] = [:]
     @ObservationIgnored var ignoresHeldDelete = false
+    @ObservationIgnored private var dragged: (start: CGPoint, id: UUID, text: String)?
     @ObservationIgnored private var seen: [ChecklistItem]
+    @ObservationIgnored private var shown: Newest?
+    @ObservationIgnored private var newest: (items: [ChecklistItem], match: Newest)?
     @ObservationIgnored private let key: TaskKey
 
     init(_ items: [ChecklistItem], key: TaskKey) {
@@ -18,20 +36,34 @@ private final class ChecklistState {
     }
 
     func text(of id: UUID, in model: BoardModel) -> String? {
-        newest(in: model, keeping: id).rows.first { $0.id == id }?.text
+        let current = shown ?? Newest(draft)
+        shown = current
+        return newest(in: model)?.texts[id] ?? current.texts[id]
     }
 
     func showNewest(of model: BoardModel) {
-        let letter = LiveTextView.unfinishedItem
-        let isLetterInRemovedItem = letter.map { id in
-            has(id, in: draft) && !has(id, in: newest(in: model, keeping: nil))
-        } ?? false
-        take(model, keeping: letter)
-        guard isLetterInRemovedItem else { return }
-        LiveTextView.finishLetter()
-        var next = draft
-        next.update(from: seen)
-        if next != draft { draft = next }
+        let hadRemovedItem = draft.hasRemovedItem
+        take(model, keeping: LiveTextView.unfinishedItem)
+        if !hadRemovedItem, draft.hasRemovedItem { LiveTextView.finishLetter() }
+        dropRemovedItems()
+    }
+
+    func dropRemovedItems() {
+        if draft.hasRemovedItem { draft.dropRemovedItems(except: LiveTextView.unfinishedItem) }
+    }
+
+    func drag(_ id: UUID, from start: CGPoint, to y: Double, in model: BoardModel) {
+        if dragged?.start != start || dragged?.id != id { dragged = (start, id, text(of: id) ?? "") }
+        change(id, seen: dragged?.text, in: model) { $0.drag(id, to: y, middles: middles) }
+    }
+
+    func endDrag() { dragged = nil }
+
+    func change(_ id: UUID, seen text: String? = nil, in model: BoardModel, _ action: (inout ChecklistDraft) -> Void) {
+        let text = text ?? self.text(of: id)
+        change(in: model) { draft in
+            if let text, !draft.hasDifferentItem(id, than: text) { action(&draft) }
+        }
     }
 
     @discardableResult
@@ -45,25 +77,35 @@ private final class ChecklistState {
         if next != draft { draft = next }
         if isChanged {
             model.setChecklist(next.items, for: key)
-            take(model, keeping: nil)
+            take(model, keeping: LiveTextView.unfinishedItem)
         }
+        dropRemovedItems()
         return result
     }
 
-    private func has(_ id: UUID, in draft: ChecklistDraft) -> Bool {
-        draft.rows.contains { $0.id == id }
+    private func text(of id: UUID) -> String? {
+        draft.rows.first { $0.id == id }?.text
     }
 
-    private func newest(in model: BoardModel, keeping id: UUID?) -> ChecklistDraft {
-        guard let items = model.tasks[key]?.checklist, items != seen else { return draft }
+    private func newest(in model: BoardModel) -> Newest? {
+        guard let items = model.tasks[key]?.checklist else { return nil }
+        if let newest, newest.items == items { return newest.match }
+        guard items != seen else {
+            seen = items
+            return nil
+        }
         var next = draft
-        next.update(from: items, keeping: id)
-        return next
+        next.update(from: items)
+        let match = Newest(next)
+        newest = (items, match)
+        return match
     }
 
     private func take(_ model: BoardModel, keeping id: UUID?) {
-        let next = newest(in: model, keeping: id)
+        guard var next = newest(in: model)?.draft else { return }
+        if let id { next.keep(id, of: draft) }
         if next != draft { draft = next }
+        newest = nil
         if let items = model.tasks[key]?.checklist { seen = items }
     }
 }
@@ -160,7 +202,7 @@ private struct ChecklistRow: View {
     }
 
     private func change(_ action: (inout ChecklistDraft) -> Void) {
-        state.change(in: model, action)
+        state.change(row.id, in: model, action)
     }
 
     private func move(by step: Int) {
@@ -177,15 +219,13 @@ private struct ChecklistRow: View {
             newest: { state.text(of: row.id, in: model) },
             send: { text, _ in state.change(in: model, keeping: row.id) { $0.setText(text, of: row.id) } },
             isMuted: row.done, wantsFocus: state.wantedFocus == row.id,
-            focusTaken: { state.wantedFocus = nil }, item: row.id, handles: { press($0, row.id) }
+            focusTaken: { state.wantedFocus = nil }, item: row.id, letterEnded: { state.dropRemovedItems() },
+            handles: { press($0, row.id) }
         )
         .padding(.horizontal, -2)
         .focusRing(radius: 4, isShown: isFocused)
         .onChange(of: isFocused) {
-            guard !isFocused else { return }
-            change { draft in
-                if let text = draft.rows.first(where: { $0.id == row.id })?.text { draft.setText(text.singleLine, of: row.id) }
-            }
+            if !isFocused { state.change(in: model) { $0.finishText(of: row.id) } }
         }
     }
 
@@ -198,7 +238,8 @@ private struct ChecklistRow: View {
             .gesture(
                 DragGesture(minimumDistance: 2, coordinateSpace: .named(space))
                     .updating($isDragged) { _, isDragged, _ in isDragged = true }
-                    .onChanged { drag in change { $0.drag(row.id, to: drag.location.y, middles: state.middles) } }
+                    .onChanged { state.drag(row.id, from: $0.startLocation, to: $0.location.y, in: model) }
+                    .onEnded { _ in state.endDrag() }
             )
             .help("Drag to move this item")
             .accessibilityLabel("Move \(name)")

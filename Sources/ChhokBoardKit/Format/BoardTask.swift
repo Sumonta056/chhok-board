@@ -16,7 +16,7 @@ public enum Priority: String, CaseIterable, Comparable, Sendable {
     }
 }
 
-public struct ChecklistItem: Equatable, Sendable {
+public struct ChecklistItem: Hashable, Sendable {
     public var text: String
     public var done: Bool
 

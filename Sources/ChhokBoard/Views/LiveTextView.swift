@@ -13,6 +13,7 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
     }
 
     var item: UUID?
+    var letterEnded: () -> Void = {}
     var fileDrop: FileDrop?
     var focusTaken: () -> Void = {}
     var newest: () -> String? = { nil }
@@ -150,7 +151,10 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
         needsDisplay = true
         if !hasMarkedText() { type() }
         showCursor(at: NSMaxRange(selectedRange()))
-        DispatchQueue.main.async { self.showNewest() }
+        DispatchQueue.main.async {
+            if !self.hasMarkedText() { self.letterEnded() }
+            self.showNewest()
+        }
     }
 
     override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {

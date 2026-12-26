@@ -171,7 +171,8 @@ extension Attachment {
     ]
 
     private static let unsafeTypes = [UTType.executable, .script, .application, .diskImage, .internetLocation]
-        + ["com.apple.installer-package-archive", "public.stored-url"].compactMap { UTType($0) }
+        + ["com.apple.installer-package-archive", "public.stored-url", "public.x509-certificate", "com.apple.keychain"]
+        .compactMap { UTType($0) }
 
     private static let readableImages = Set(CGImageSourceCopyTypeIdentifiers() as? [String] ?? [])
 }

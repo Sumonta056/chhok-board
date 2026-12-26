@@ -2,6 +2,10 @@ import AppKit
 import ChhokBoardKit
 
 enum AttachmentPaste {
+    static var hasSheet: Bool {
+        NSApp.windows.contains { $0.identifier?.rawValue == "main" && $0.attachedSheet != nil }
+    }
+
     static var isAvailable: Bool {
         PastedContent.hasFiles(on: .general) || PastedContent.hasImage(on: .general)
     }
@@ -23,7 +27,7 @@ extension AppDelegate: NSMenuItemValidation {
     }
 
     private var pasteTarget: TaskKey? {
-        guard let window = NSApp.keyWindow, window.identifier?.rawValue == "main", window.attachedSheet == nil,
+        guard let window = NSApp.keyWindow, window.identifier?.rawValue == "main", !AttachmentPaste.hasSheet,
               let key = model.openTask, model.tasks[key] != nil, !model.isMovingToTrash(key) else { return nil }
         return key
     }

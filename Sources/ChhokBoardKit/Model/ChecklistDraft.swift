@@ -5,6 +5,7 @@ public struct ChecklistDraft: Equatable, Sendable {
         public let id: UUID
         public fileprivate(set) var text: String
         public fileprivate(set) var done: Bool
+        fileprivate var removedText: String?
 
         fileprivate init(_ item: ChecklistItem) {
             id = UUID()
@@ -14,6 +15,7 @@ public struct ChecklistDraft: Equatable, Sendable {
 
         fileprivate var item: ChecklistItem { ChecklistItem(text: text.singleLine, done: done) }
         fileprivate var isEmpty: Bool { item.isEmpty }
+        fileprivate var isRemoved: Bool { removedText.map { $0 == text.singleLine } ?? false }
     }
 
     public private(set) var rows: [Row]
@@ -22,7 +24,7 @@ public struct ChecklistDraft: Equatable, Sendable {
         rows = items.map(Row.init)
     }
 
-    public var items: [ChecklistItem] { rows.map(\.item).withoutEmptyItems }
+    public var items: [ChecklistItem] { rows.filter { !$0.isRemoved }.map(\.item).withoutEmptyItems }
 
     public mutating func setText(_ text: String, of id: UUID) {
         if let index = index(of: id) { rows[index].text = text }
@@ -67,88 +69,86 @@ public struct ChecklistDraft: Equatable, Sendable {
         rows.insert(row, at: before.map { $0 + 1 } ?? 0)
     }
 
+    public mutating func finishText(of id: UUID) {
+        guard let index = index(of: id), !rows[index].isRemoved else { return }
+        rows[index].text = rows[index].text.singleLine
+        rows[index].removedText = nil
+    }
+
+    public var hasRemovedItem: Bool { rows.contains(where: \.isRemoved) }
+
+    public mutating func dropRemovedItems(except kept: UUID?) {
+        rows.removeAll { $0.isRemoved && $0.id != kept }
+    }
+
+    public func hasDifferentItem(_ id: UUID, than seen: String) -> Bool {
+        guard let index = index(of: id) else { return false }
+        let old = Array(seen.singleLine), new = Array(rows[index].item.text)
+        return old != new && 2 * old.likeness(to: new) < min(old.count, new.count)
+    }
+
     public mutating func update(from items: [ChecklistItem], keeping kept: UUID? = nil) {
-        guard items.cleaned != self.items else { return }
-        let old = rows
-        rows = Self.matched(items.filter { !$0.isEmpty }, with: old.filter { !$0.isEmpty })
-        putBackEmptyRows(of: old)
-        if !old.contains(where: \.isEmpty) { putEmptyItems(of: items) }
-        if let kept, let index = old.firstIndex(where: { $0.id == kept }), self.index(of: kept) == nil {
-            put(old[index], after: index > 0 ? old[index - 1].id : nil, isFirst: index == 0)
+        let filled = items.filter { !$0.isEmpty }
+        guard filled.map(\.cleaned) != self.items else { return }
+        let old = self
+        rows = Self.matched(filled, with: old.rows.filter { !$0.isEmpty })
+        if old.rows.contains(where: \.isEmpty) {
+            putBackEmptyRows(of: old.rows)
+        } else if filled.count < items.count {
+            var next = rows.makeIterator()
+            rows = items.compactMap { $0.isEmpty ? Row($0) : next.next() }
         }
+        if let kept { keep(kept, of: old) }
+    }
+
+    public mutating func keep(_ id: UUID, of old: ChecklistDraft) {
+        guard index(of: id) == nil, let index = old.index(of: id) else { return }
+        var row = old.rows[index]
+        row.removedText = row.item.text
+        let earlier = old.rows[..<index], later = old.rows[(index + 1)...]
+        let places = Dictionary(uniqueKeysWithValues: rows.enumerated().map { ($1.id, $0) })
+        let before = earlier.last { !$0.isEmpty && places[$0.id] != nil }.flatMap { places[$0.id] }
+        let after = later.first { !$0.isEmpty && places[$0.id] != nil }.flatMap { places[$0.id] }
+        var place = before.map { $0 + 1 } ?? after ?? 0
+        let emptyRows = Set(earlier.filter(\.isEmpty).map(\.id))
+        while place < rows.count, emptyRows.contains(rows[place].id) { place += 1 }
+        rows.insert(row, at: place)
     }
 
     private static func matched(_ items: [ChecklistItem], with old: [Row]) -> [Row] {
-        let new = items.map(\.cleaned)
-        var next = [Int?](repeating: nil, count: new.count)
-        var unused = IndexSet(old.indices)
-        func match(_ index: Int, _ row: Int) {
-            next[index] = row
-            unused.remove(row)
-        }
-
-        let shorter = min(old.count, new.count)
-        let start = (0..<shorter).first { old[$0].item != new[$0] } ?? shorter
-        let end = (0..<shorter - start).first { old[old.count - 1 - $0].item != new[new.count - 1 - $0] } ?? shorter - start
-        for index in 0..<start { match(index, index) }
-        for index in 0..<end { match(new.count - 1 - index, old.count - 1 - index) }
-        for index in new.indices where next[index] == nil {
-            if let row = unused.first(where: { old[$0].item == new[index] }) { match(index, row) }
-        }
-        for index in new.indices where next[index] == nil {
-            if let row = unused.first(where: { old[$0].item.text == new[index].text }) { match(index, row) }
-        }
-
-        let sameText = next
-        for pair in changedPairs(new, sameText, old, unused) where next[pair.index] == nil && unused.contains(pair.row) {
-            match(pair.index, pair.row)
-        }
-        return new.indices.map { index in
-            guard let place = next[index] else { return Row(items[index]) }
+        var match = ChecklistMatch(old: old.map(\.item), new: items.map(\.cleaned))
+        match.pairEqualEnds()
+        match.pairEqual(by: \.self)
+        match.pairEqual(by: \.text)
+        let sameText = match.oldPlaces
+        match.pairSimilar()
+        return items.indices.map { index in
+            guard let place = match.oldPlaces[index] else { return Row(items[index]) }
             var row = old[place]
             row.done = items[index].done
+            row.removedText = nil
             if sameText[index] == nil { row.text = items[index].text }
             return row
         }
     }
 
-    private static func changedPairs(
-        _ new: [ChecklistItem], _ matches: [Int?], _ old: [Row], _ unused: IndexSet
-    ) -> [(index: Int, row: Int)] {
-        let places = Set(matches.compactMap(\.self))
-        var rowsBetween: [[Int?]: [Int]] = [:]
-        for row in unused {
-            let neighbours = [(0..<row).last(where: places.contains), (row..<old.count).first(where: places.contains)]
-            rowsBetween[neighbours, default: []].append(row)
-        }
-        var pairs: [(index: Int, row: Int, likeness: Int)] = []
-        for index in new.indices where matches[index] == nil {
-            let neighbours = [matches[..<index].last { $0 != nil } ?? nil, matches[index...].first { $0 != nil } ?? nil]
-            for row in rowsBetween[neighbours] ?? [] {
-                pairs.append((index, row, old[row].item.text.likeness(to: new[index].text)))
-            }
-        }
-        return pairs
-            .sorted { ($1.likeness, $0.row, $0.index) < ($0.likeness, $1.row, $1.index) }
-            .map { ($0.index, $0.row) }
-    }
-
     private mutating func putBackEmptyRows(of old: [Row]) {
         let end = old.lastIndex { !$0.isEmpty } ?? -1
-        for (index, row) in old.enumerated() where row.isEmpty {
-            let before = index > end ? rows.last?.id : old[..<index].last { !$0.isEmpty }?.id
-            put(row, after: before, isFirst: before == nil && index < end)
+        let ids = Set(rows.map(\.id))
+        var first: [Row] = [], last: [Row] = [], homeless: [Row] = [], following: [UUID: [Row]] = [:]
+        var before: UUID?
+        for (index, row) in old.enumerated() {
+            if !row.isEmpty {
+                before = row.id
+            } else if index > end {
+                last.append(row)
+            } else if let before {
+                if ids.contains(before) { following[before, default: []].append(row) } else { homeless.append(row) }
+            } else {
+                first.append(row)
+            }
         }
-    }
-
-    private mutating func putEmptyItems(of items: [ChecklistItem]) {
-        for (index, item) in items.enumerated() where item.isEmpty { rows.insert(Row(item), at: min(index, rows.count)) }
-    }
-
-    private mutating func put(_ row: Row, after id: UUID?, isFirst: Bool) {
-        var place = isFirst ? 0 : id.flatMap(index).map { $0 + 1 } ?? rows.count
-        while place < rows.count, rows[place].isEmpty { place += 1 }
-        rows.insert(row, at: place)
+        rows = first + rows.flatMap { [$0] + (following[$0.id] ?? []) } + homeless + last
     }
 
     private func index(of id: UUID) -> Int? {
@@ -165,12 +165,4 @@ extension [ChecklistItem] {
 private extension ChecklistItem {
     var cleaned: ChecklistItem { ChecklistItem(text: text.singleLine, done: done) }
     var isEmpty: Bool { text.singleLine.cleanName.isEmpty }
-}
-
-private extension String {
-    func likeness(to other: String) -> Int {
-        let start = zip(self, other).prefix { $0 == $1 }.count
-        let end = zip(dropFirst(start).reversed(), other.dropFirst(start).reversed()).prefix { $0 == $1 }.count
-        return start + end
-    }
 }
