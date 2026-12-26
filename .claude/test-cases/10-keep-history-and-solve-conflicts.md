@@ -77,3 +77,9 @@ Ticket: [10-keep-history-and-solve-conflicts](../../docs/tickets/10-keep-history
 | T10-71 | auto | The person has an open merge or rebase in the Central Folder | The app does not commit the open files. After the end of the merge, the next commit has all changes. A version of the person is still kept |
 | T10-72 | auto | An answer replaces a text of an Agent | The last commit has the text on disk |
 | T10-73 | auto | An inner repository that a `.gitignore` leaves out | No error |
+| T10-74 | auto | Changes of the person and of an Agent while a merge, a rebase, a cherry-pick or a revert is open, then `--abort` | `git log --all` has each saved text, also when `git rebase --abort` removes it from the disk. For a rebase, the message warns about this |
+| T10-75 | auto | An Agent writes the old name of a renamed Status and removes the new name from `project.md`. The person selects the version on disk | The file has the Status that the question shows |
+| T10-76 | auto | A file changes while git reads it (`short read while indexing`) | The app tries again, and no message shows |
+| T10-77 | auto | An answer through VoiceOver or the keyboard directly after a double click with the mouse | The answer counts |
+| T10-78 | auto | A second click directly after the last answer | It does nothing in the window behind the question |
+| T10-79 | auto | A cherry-pick of two commits that waits between the commits, and a `.git` with an empty `HEAD` after a full disk | No commit during the cherry-pick. The app repairs `.git` |
