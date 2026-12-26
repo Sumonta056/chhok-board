@@ -3,7 +3,7 @@ import ChhokBoardKit
 import SwiftUI
 
 @Observable
-private final class ChecklistState {
+final class ChecklistState {
     private struct Newest {
         let draft: ChecklistDraft
         let texts: [UUID: String]

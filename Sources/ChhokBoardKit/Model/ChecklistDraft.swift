@@ -27,7 +27,9 @@ public struct ChecklistDraft: Equatable, Sendable {
     public var items: [ChecklistItem] { rows.filter { !$0.isRemoved }.map(\.item).withoutEmptyItems }
 
     public mutating func setText(_ text: String, of id: UUID) {
-        if let index = index(of: id) { rows[index].text = text }
+        guard let index = index(of: id) else { return }
+        rows[index].text = text
+        if rows[index].removedText != text.singleLine { rows[index].removedText = nil }
     }
 
     public mutating func setDone(_ done: Bool, of id: UUID) {
