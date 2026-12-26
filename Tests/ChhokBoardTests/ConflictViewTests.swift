@@ -24,6 +24,27 @@ private nonisolated enum Place: String, CaseIterable, CustomTestStringConvertibl
     }
 }
 
+private nonisolated struct Versions: Sendable, CustomTestStringConvertible {
+    let mine: String, theirs: String
+    var looksTheSame = false
+    var hasEmpty = false
+
+    var testDescription: String { "\(mine.debugDescription) and \(theirs.debugDescription)" }
+}
+
+private nonisolated let versions = [
+    Versions(mine: "Mine\n", theirs: "Mine \n", looksTheSame: true),
+    Versions(mine: "Mine\n\n\n", theirs: "Mine\n", looksTheSame: true),
+    Versions(mine: "Mine\n", theirs: "\nMine\n", looksTheSame: true),
+    Versions(mine: "First\nSecond\n", theirs: "First  \nSecond\n", looksTheSame: true),
+    Versions(mine: "", theirs: "  \n", looksTheSame: true),
+    Versions(mine: "", theirs: "\n\n", looksTheSame: true, hasEmpty: true),
+    Versions(mine: "", theirs: "Theirs\n", hasEmpty: true),
+    Versions(mine: "Mine\n", theirs: "", hasEmpty: true),
+    Versions(mine: "No description\n", theirs: "", hasEmpty: true),
+    Versions(mine: "Mine\n", theirs: "Theirs\n"),
+]
+
 extension ViewTests {
     @Suite(.serialized, .timeLimit(.minutes(2))) struct ConflictViewTests {
         private func makeConflict(in panel: Panel, _ places: [Place] = [.description]) async throws {
@@ -355,6 +376,156 @@ extension ViewTests {
             #expect(try panel.files() == before)
             let log = try historyLog(in: AppPaths.root)
             #expect(log.contains("+Mine\n") && log.contains("Theirs\n"))
+        }
+
+        private func answersAfterTwoClicks(gap: Int, on side: String) async throws -> (fields: [TaskField]?, time: Duration) {
+            let panel = try await Panel()
+            defer { panel.close() }
+            try await makeConflict(in: panel, [.title, .status, .priority, .description])
+            await show(in: panel, height: 560)
+            panel.window.showOutsideTheScreens()
+            await panel.settle()
+            let button = try #require(panel.frame(ofButton: "Keep \(side) version of the title"))
+            let place = NSPoint(x: button.midX, y: button.midY)
+            try panel.click(at: place)
+            let start = ContinuousClock.now
+            try #require(await panel.waits { panel.model.conflicts[key]?.fields == [.status, .priority, .description] }, "The first click gives no answer")
+            await panel.draws()
+            try await Task.sleep(until: start + .milliseconds(gap), clock: .continuous)
+            let time = ContinuousClock.now - start
+            try panel.click(at: place, count: 2)
+            await panel.settle()
+            await panel.settle()
+            await panel.model.finishWork()
+            return (panel.model.conflicts[key]?.fields, time)
+        }
+
+        @Test("T10-61 A double click answers only one field", arguments: [120, 250], ["my", "this"])
+        func doubleClick(_ gap: Int, _ side: String) async throws {
+            var isDoubleClick = false
+            for _ in 0..<5 where !isDoubleClick {
+                let (fields, time) = try await answersAfterTwoClicks(gap: gap, on: side)
+                isDoubleClick = time < .seconds(NSEvent.doubleClickInterval)
+                if isDoubleClick { #expect(fields == [.status, .priority, .description], "The second click answers a different field") }
+            }
+            try #require(isDoubleClick, "The Mac is too busy for a double click")
+        }
+
+        @Test("T10-61 Slow clicks answer one field after the other")
+        func slowClicks() async throws {
+            let panel = try await Panel()
+            defer { panel.close() }
+            let places = [Place.title, .status, .priority, .description]
+            try await makeConflict(in: panel, places)
+            await show(in: panel, height: 560)
+            panel.window.showOutsideTheScreens()
+            await panel.settle()
+            for (number, place) in places.enumerated().dropLast() {
+                let button = try #require(panel.frame(ofButton: "Keep my version of the \(place.rawValue)"))
+                try panel.click(at: NSPoint(x: button.midX, y: button.midY))
+                let rest = places.dropFirst(number + 1).map(\.field)
+                #expect(await panel.waits { panel.model.conflicts[key]?.fields == rest }, "The click on the \(place) gives no answer")
+                try await Task.sleep(for: .seconds(NSEvent.doubleClickInterval + 0.2))
+                await panel.settle()
+            }
+            let task = try #require(try await panel.fileTasks()[key])
+            #expect(task.title == "Mine" && task.status == "Done" && task.priority == .high)
+            #expect(task.description == "Theirs\n")
+        }
+
+        @Test("T10-63 The question says when two versions look the same, and it marks an empty version", arguments: versions)
+        private func versionsThatLookTheSame(_ versions: Versions) async throws {
+            let panel = try await Panel()
+            defer { panel.close() }
+            panel.model.edit(key) { $0.description = versions.mine }
+            try panel.write(versions.theirs)
+            await panel.model.flush()
+            try #require(panel.model.conflicts[key]?.fields == [.description])
+            await show(in: panel)
+            let texts = panel.shownTexts().components(separatedBy: "\n")
+            #expect(texts.contains("The versions differ only in spaces or line breaks.") == versions.looksTheSame)
+            if versions.hasEmpty { #expect(texts.contains("Empty"), "An empty version has no sign") }
+            if !versions.mine.isEmpty, !versions.theirs.isEmpty { #expect(!texts.contains("Empty")) }
+        }
+
+        @Test("T10-63 A question with two fields also says when two versions look the same, and it marks empty Tags")
+        func fieldsThatLookTheSame() async throws {
+            let panel = try await Panel()
+            defer { panel.close() }
+            panel.model.edit(key) { task in
+                task.tags = ["Mine"]
+                task.description = "Text\n"
+            }
+            try panel.write("Text \n", tags: "")
+            await panel.model.flush()
+            try #require(panel.model.conflicts[key]?.fields == [.tags, .description])
+            await show(in: panel)
+            let texts = panel.shownTexts().components(separatedBy: "\n")
+            #expect(texts.contains("The versions differ only in spaces or line breaks."))
+            #expect(texts.contains("Empty"))
+            await panel.model.resolve(key, choosing: [.description: .mine])
+            await panel.settle()
+            #expect(!panel.shownTexts().contains("The versions differ only in spaces or line breaks."))
+        }
+
+        @Test("T10-65 The question with two very long versions stays inside the real window, also when the window gets smaller")
+        func longVersionsInTheWindow() async throws {
+            let panel = try await Panel(showsBoard: true)
+            defer { panel.close() }
+            panel.window.showOutsideTheScreens()
+            panel.window.setContentSize(NSSize(width: 900, height: 560))
+            let lines = (1...400).map { "Line \($0) of a long text that needs more than one line in a small window" }.joined(separator: "\n")
+            panel.model.edit(key) { $0.description = "Mine\n\(lines)\n" }
+            try panel.write("Theirs\n\(lines)\n")
+            await panel.model.flush()
+            try #require(panel.model.conflicts[key]?.fields == [.description])
+            await panel.settle()
+            panel.state.comparedTask = key
+            try #require(await panel.waits { panel.window.openSheet != nil }, "The question does not open")
+            let sheet = try #require(panel.window.openSheet)
+            for height in [560.0, 900, 560] {
+                panel.window.setContentSize(NSSize(width: 900, height: height))
+                await panel.settle()
+                #expect(await panel.waits { sheet.frame.height <= height }, "The question is higher than the window")
+                #expect(sheet.frame.height > 400 && sheet.frame.width <= 900)
+                for name in ["Keep my version of the description", "Keep this version of the description"] {
+                    let button = try #require(panel.frame(ofButton: name, in: sheet))
+                    #expect(sheet.frame.contains(button), "The button is outside the question")
+                }
+            }
+        }
+
+        @Test("T10-67 VoiceOver can read the title and the message of an error", arguments: [nil, "Your answer was not saved"])
+        func errorNote(_ title: String?) async throws {
+            let panel = try await Panel()
+            defer { panel.close() }
+            panel.window.contentView = NSHostingView(rootView: ErrorNote(title: title, message: "The disk is full."))
+            panel.window.contentView?.layoutSubtreeIfNeeded()
+            await panel.settle()
+            #expect(panel.shownTexts().contains("The disk is full."), "The message is missing")
+            if let title { #expect(panel.shownTexts().contains(title), "The title is missing") }
+        }
+
+        @Test("T10-67 VoiceOver can read why an answer or a change is not saved")
+        func errorsOfTheApp() async throws {
+            let panel = try await Panel(showsBoard: true)
+            defer { panel.close() }
+            try await makeConflict(in: panel)
+            try panel.setReadOnly(true)
+            defer { try? panel.setReadOnly(false) }
+            panel.model.edit(key) { $0.title = "Typed" }
+            await panel.model.flush()
+            await panel.settle()
+            let saveError = try #require(panel.model.saveError)
+            #expect(panel.shownTexts().contains("Your last changes are not saved"))
+            #expect(panel.shownTexts().contains(saveError), "The message about the save is missing")
+
+            await show(in: panel)
+            await panel.model.resolve(key, choosing: [.description: .mine])
+            await panel.settle()
+            let actionError = try #require(panel.model.actionError)
+            #expect(panel.shownTexts().contains("Your answer was not saved"))
+            #expect(panel.shownTexts().contains(actionError), "The message about the answer is missing")
         }
 
         @Test("T10-55 All rows of a question with four fields can be reached in the smallest window", arguments: [false, true])

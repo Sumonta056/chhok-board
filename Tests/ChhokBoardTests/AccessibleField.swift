@@ -26,8 +26,8 @@ extension Panel {
         button(name).map { Self.ask($0, "accessibilityPerformPress") } ?? false
     }
 
-    private func button(_ name: String) -> NSObject? {
-        window.contentView.flatMap { content in
+    private func button(_ name: String, in shown: NSWindow? = nil) -> NSObject? {
+        (shown ?? window).contentView.flatMap { content in
             Self.elements(in: content).first { Self.text($0, "Role") == "AXButton" && [Self.text($0, "Label"), Self.text($0, "Title")].contains(name) }
         }
     }
@@ -70,12 +70,12 @@ extension Panel {
             .joined(separator: "\n")
     }
 
-    func frame(ofButton label: String) -> NSRect? {
+    func frame(ofButton label: String, in shown: NSWindow? = nil) -> NSRect? {
         typealias Question = @convention(c) (NSObject, Selector) -> NSRect
         app.setAccessibility(true)
         defer { app.setAccessibility(false) }
         let selector = NSSelectorFromString("accessibilityFrame")
-        guard let button = button(label), button.responds(to: selector) else { return nil }
+        guard let button = button(label, in: shown), button.responds(to: selector) else { return nil }
         return unsafeBitCast(button.method(for: selector), to: Question.self)(button, selector)
     }
 

@@ -280,6 +280,39 @@ private let changes = [
         #expect(!model.hasUnsavedEdits)
     }
 
+    @Test("T10-60 A Status that gets a new name or goes away while the Task is in the Trash is the same in the question, the file and the panel",
+          arguments: [false, true], [Side.mine, .theirs])
+    func answerAfterTheStatusChangedInTheTrash(isRemoved: Bool, _ side: Side) async throws {
+        let model = try await makeModel(board, disk: trash.disk)
+        board.write("home/t1.md", text("In Progress"))
+        model.setStatus("Done", for: key)
+        await model.flush()
+        try #require(model.conflicts[key]?.fields == [.status])
+        await model.trash(key)
+        try #require(model.tasks[key] == nil)
+        if isRemoved {
+            try await model.removeStatus("In Progress", movingTasksTo: "To Do", in: "home")
+        } else {
+            try await model.renameStatus("In Progress", to: "Doing", in: "home")
+        }
+        try await undo(in: model)
+        let conflict = try #require(model.conflicts[key])
+        #expect(conflict.mine.status == "Done")
+        #expect(conflict.theirs.status == (isRemoved ? "To Do" : "Doing"))
+
+        await model.resolve(key, choosing: [.status: side])
+        let shown = side == .mine ? conflict.mine.status : conflict.theirs.status
+        for _ in 0..<2 {
+            #expect(board.read("home/t1.md").contains("status: \(shown)\n"), "The file has a different Status than the question")
+            #expect(model.tasks[key]?.status == shown)
+            #expect(!model.hasUnknownStatus(key))
+            #expect(model.actionError == nil)
+            expectClean(model)
+            await model.flush()
+            await model.reload()
+        }
+    }
+
     private func textWithoutOrder(_ extra: String = "") -> String {
         "---\ntitle: Task t1\nstatus: To Do\n\(extra)---\n"
     }

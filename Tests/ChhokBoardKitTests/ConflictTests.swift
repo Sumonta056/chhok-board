@@ -477,6 +477,54 @@ private enum Move: CaseIterable, Sendable {
         try expectAnswered(model)
     }
 
+    @Test("T10-60 The question shows the Status of the file, also when the Project does not have it, and the answer gives this Status",
+          arguments: [["Review"], ["In Progress", "Review"], ["Review", "Testing"], ["In Progress", "Review", "To Do"]],
+          [Side.mine, .theirs])
+    func unknownStatusOfAnAgent(_ statuses: [String], _ side: Side) async throws {
+        let model = try await makeModel(board)
+        model.setStatus("Done", for: key)
+        for (number, status) in statuses.enumerated() {
+            try agentChanges { $0.status = status }
+            if number == 0 { await model.flush() }
+            await model.reload()
+            try #require(model.conflicts[key]?.fields == [.status])
+            #expect(model.conflicts[key]?.theirs.status == status, "The question shows a different Status than the file")
+            #expect(model.tasks[key]?.status == status)
+        }
+        #expect(model.conflicts[key]?.mine.status == "Done")
+
+        let last = try #require(statuses.last), before = board.items()
+        await model.resolve(key, choosing: [.status: side])
+        #expect(try onDisk().status == (side == .mine ? "Done" : last))
+        #expect(model.hasUnknownStatus(key) == (side == .theirs && last != "To Do"))
+        if side == .theirs { #expect(board.items() == before) }
+        try expectAnswered(model)
+    }
+
+    @Test("T10-64 A saved Title is in the new file when the file is removed during the question",
+          arguments: [Side.mine, .theirs], [(false, false), (false, true), (true, false), (true, true)])
+    func savedTitleStays(_ side: Side, _ time: (isTypedDuringTheQuestion: Bool, isReloaded: Bool)) async throws {
+        let model = try await makeModel(board)
+        if !time.isTypedDuringTheQuestion { model.edit(key) { $0.title = "Saved title" } }
+        model.edit(key) { $0.description = "Mine\n" }
+        try agentChanges { $0.description = "Theirs\n" }
+        await model.flush()
+        if time.isTypedDuringTheQuestion {
+            model.edit(key) { $0.title = "Saved title" }
+            await model.flush()
+        }
+        try #require(model.conflicts[key]?.fields == [.description])
+        try #require(try onDisk().title == "Saved title")
+
+        try FileManager.default.removeItem(at: board.root.appending(path: path))
+        if time.isReloaded { await model.reload() }
+        await model.resolve(key, choosing: [.description: side])
+        #expect(try onDisk().title == "Saved title", "The new file has the old Title")
+        #expect(try onDisk().description == (side == .mine ? "Mine\n" : "Theirs\n"))
+        #expect(try onDisk().order == 1000)
+        try expectAnswered(model)
+    }
+
     @Test("T10-19 The names of the fields in a conflict are one short text")
     func fieldNames() async throws {
         let names: [([TaskField], String)] = [
@@ -554,6 +602,19 @@ private enum Move: CaseIterable, Sendable {
             #expect(board.read(path) == text("Theirs 3"))
             #expect(model.conflicts[key]?.mine.description == "Mine\n")
         }
+    }
+
+    @Test("T10-72 The last commit has the text on disk after an answer replaces a text of an Agent", arguments: [false, true])
+    func lastCommitAfterAnAnswer(isReloaded: Bool) async throws {
+        let model = try await modelWithConflict()
+        board.write(path, text("Theirs 2"))
+        if isReloaded { await model.reload() }
+        await model.resolve(key, choosing: [.description: .mine])
+        await model.finishWork()
+        #expect(!model.hasUnfinishedWork)
+        try expectInTheHistory(["Theirs 2"])
+        #expect(board.read(path) == text("Mine"))
+        #expect(String(decoding: try gitData(board.root, ["show", "HEAD:\(path)"]), as: UTF8.self) == text("Mine"))
     }
 
     @Test("T10-16 The answer does not wait for git, and the replaced text is in the history later")

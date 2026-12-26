@@ -27,6 +27,15 @@ private let reasons = [
     Reason(testDescription: "empty", output: "", part: "git"),
 ]
 
+private let missingFileErrors = [
+    "fatal: unable to stat 'home/t2.md.sb-86c8b704-00cW0F': No such file or directory",
+    """
+    error: open("home/t2.md.sb-86c8b704-00cW0F"): No such file or directory
+    error: unable to index file 'home/t2.md.sb-86c8b704-00cW0F'
+    fatal: adding files failed
+    """,
+]
+
 private enum Message: String, Sendable {
     case plain = "The file of this task was removed"
     case other = "The task could not be restored"
@@ -701,6 +710,136 @@ private final class ChangeCounter: Sendable {
         #expect(shown.first == open.first.rawValue)
         #expect(Set(shown) == open.shown.union(["git"]))
         if open.after.isEmpty { #expect(shown.last == "git") }
+    }
+
+    @Test("T10-66 A temporary file that disappears while git reads the folder shows no message, and the next commit has all changes",
+          arguments: missingFileErrors)
+    func temporaryFileDisappears(_ error: String) async throws {
+        let model = try await startWithHistory(short, changes: FolderWatcher.changes(in:))
+        fake.failOnce("add", with: error)
+        board.write("home/t1.md", text("t1", "Agent 1"))
+        try #require(try await waits { fake.hasFailedOnce("add") })
+        board.write("home/t2.md", text("t2", "Agent 2"))
+        #expect(try await waits { content().contains("Agent 1\n") && content("home/t2.md").contains("Agent 2\n") })
+        #expect(model.notice == nil)
+
+        fake.fail("add", with: "fatal: the disk is full")
+        board.write("home/t3.md", text("t3", "Agent 3"))
+        #expect(try await waits { model.notice != nil }, "The one message of the session is not available")
+        #expect(model.notice?.text.contains("fatal: the disk is full") == true)
+    }
+
+    @Test("T10-66 Both versions of a conflict are in the history when a temporary file disappears at its start",
+          arguments: missingFileErrors)
+    func temporaryFileDisappearsDuringAConflict(_ error: String) async throws {
+        let model = try await startWithHistory(never)
+        fake.failOnce("add", with: error)
+        makeConflict(in: model)
+        await model.flush()
+        await model.finishWork()
+        try #require(fake.hasFailedOnce("add"))
+        #expect(model.notice == nil)
+        #expect(!model.hasUnfinishedWork)
+        #expect(versions().map(\.text) == [model.conflicts[key]?.mineText])
+        #expect(try allTexts().contains("+Theirs"), "The version on disk is not in the history")
+    }
+
+    @Test("T10-66 The message shows when a file is missing again and again", arguments: missingFileErrors)
+    func fileIsAlwaysMissing(_ error: String) async throws {
+        let model = try await startWithHistory(short, changes: FolderWatcher.changes(in:))
+        fake.fail("add", with: error)
+        var number = 0
+        #expect(try await waits {
+            number += 1
+            if number % 20 == 1 { board.write("home/t2.md", text("t2", "Agent \(number)")) }
+            return model.notice != nil
+        }, "The person does not know that there is no history")
+        #expect(model.notice?.text.localizedCaseInsensitiveContains("history") == true)
+        #expect(messages() == ["Before"])
+        model.edit(key) { $0.title = "Mine" }
+        await model.flush()
+        #expect(board.read("home/t1.md").contains("title: Mine\n"))
+    }
+
+    @Test("T10-66 A different error of git shows its message the first time")
+    func differentErrorOneTime() async throws {
+        let model = try await startWithHistory(short, changes: FolderWatcher.changes(in:))
+        fake.failOnce("add", with: "fatal: the disk is full")
+        board.write("home/t2.md", text("t2", "Agent"))
+        #expect(try await waits { model.notice != nil })
+        #expect(model.notice?.text.contains("fatal: the disk is full") == true)
+    }
+
+    @Test("T10-70 Both versions of a conflict are in the history when a different file cannot be read, and one message names the file")
+    func conflictWithAnUnreadableFile() async throws {
+        let model = try await startWithHistory(never)
+        let path = "home/attachments/t2/photo.png"
+        board.write(path, "photo")
+        board.setPermissions(0, of: path)
+        makeConflict(in: model)
+        await model.flush()
+        await model.finishWork()
+        #expect(!model.hasUnfinishedWork)
+        #expect(versions().map(\.text) == [model.conflicts[key]?.mineText])
+        #expect(try allTexts().contains("+Theirs"), "The version of the Agent is not in the history")
+        #expect(model.notice?.text.contains(path) == true)
+    }
+
+    @Test("T10-71 During a merge of the person one message shows, a conflict keeps the version, and the next commit has all changes",
+          arguments: OpenWork.allCases)
+    func conflictDuringAMerge(_ work: OpenWork) async throws {
+        writeBoard()
+        try await GitHistory(root: board.root).commitAll("Before")
+        try work.start(in: board.root, "home/t3.md") { text("t3", $0) }
+        let model = try await start(short, changes: FolderWatcher.changes(in:))
+        #expect(try await waits { model.notice != nil })
+        let notice = try #require(model.notice)
+        #expect(notice.text.localizedCaseInsensitiveContains(work.rawValue), "The message does not name the \(work)")
+        #expect(notice.text.localizedCaseInsensitiveContains("history"))
+        model.closeNotice(notice)
+
+        makeConflict(in: model)
+        await model.flush()
+        try #require(model.conflicts[key]?.fields == [.description])
+        await model.finishWork()
+        #expect(!model.hasUnfinishedWork, "The app cannot close during the \(work)")
+        #expect(model.notice == nil)
+        #expect(try !git(board.root, "log", "--all", "-p", "--format=").contains("+<<<<<<<"))
+
+        try work.abort(in: board.root)
+        if work.needsACleanFolder { board.write("home/t1.md", text("t1", "Theirs")) }
+        #expect(board.read("home/t1.md") == text("t1", "Theirs"))
+        #expect(board.read("home/t3.md") == text("t3", "Ours"))
+        board.write("home/t2.md", text("t2", "Agent"))
+        #expect(try await waits { content("home/t2.md").contains("Agent\n") })
+        #expect(content() == text("t1", "Theirs"))
+        #expect(content("home/t3.md") == text("t3", "Ours"))
+        #expect(messages().contains("Ours"))
+        #expect(try git(board.root, "log", "--all", "-p", "--format=", "--", "home/t1.md").contains("+Mine"))
+        #expect(model.notice == nil)
+    }
+
+    @Test("T10-73 The versions of one Task stay in their order after an error of git", arguments: ["hash-object", "update-ref"])
+    func orderAfterAnError(_ command: String) async throws {
+        let model = try await startWithHistory(never)
+        fake.fail()
+        for number in 1...3 {
+            makeConflict(in: model, mine: "Mine \(number)", theirs: "Theirs \(number)")
+            await model.flush()
+            try #require(model.conflicts[key]?.fields == [.description])
+            if number < 3 { await model.resolve(key, choosing: [.description: .theirs]) }
+        }
+        await model.finishWork()
+        try fake.work()
+        fake.failOnce(command, with: "fatal: no git today")
+        await model.finishWork()
+        try #require(fake.hasFailedOnce(command))
+        #expect(model.hasUnfinishedWork)
+        await model.finishWork()
+        #expect(!model.hasUnfinishedWork)
+        let texts = versions().map(\.text)
+        try #require(texts.count == 3)
+        for (text, number) in zip(texts, [3, 2, 1]) { #expect(text.contains("Mine \(number)\n"), "The versions have a different order") }
     }
 
     @Test("T10-49 The app does not remove an old index.lock and shows one message, and the next commit after the lock has all changes")

@@ -177,6 +177,20 @@ final class Panel {
         await settle()
     }
 
+    func click(at place: NSPoint, count: Int = 1) throws {
+        try #require(window.isOutsideTheScreens)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = try #require(NSEvent.mouseEvent(
+                with: type, location: window.convertPoint(fromScreen: place), modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 1, clickCount: count, pressure: type == .leftMouseDown ? 1 : 0
+            ))
+            app.sentEvent = event
+            window.sendEvent(event)
+        }
+        app.sentEvent = nil
+    }
+
     func takesFirstClick(_ field: Field) throws -> Bool {
         let view = try self.view(of: field)
         let frame = view.convert(view.bounds, to: nil)
@@ -476,9 +490,11 @@ final class HiddenWindow: NSWindow {
     }
 
     private(set) var sheetCount = 0
+    private(set) weak var openSheet: NSWindow?
 
     override func beginSheet(_ sheet: NSWindow, completionHandler: ((NSApplication.ModalResponse) -> Void)? = nil) {
         sheetCount += 1
+        openSheet = sheet
     }
 
     override func orderFrontRegardless() {}

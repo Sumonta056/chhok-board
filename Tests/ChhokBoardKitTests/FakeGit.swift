@@ -16,6 +16,10 @@ final class FakeGit: Sendable {
       cat "$folder/message" >&2
       exit 128
     fi
+    if rm "$folder/once-$command" 2>/dev/null; then
+      cat "$folder/message" >&2
+      exit 128
+    fi
     if [ -e "$folder/hold-$command" ]; then
       touch "$folder/held-$command"
       rounds=0
@@ -47,6 +51,13 @@ final class FakeGit: Sendable {
         folder.write("message", message)
         folder.write(command.map { "fail-\($0)" } ?? "fail", "")
     }
+
+    func failOnce(_ command: String, with message: String) {
+        folder.write("message", message)
+        folder.write("once-\(command)", "")
+    }
+
+    func hasFailedOnce(_ command: String) -> Bool { !folder.names(in: "").contains("once-\(command)") }
 
     func work() throws {
         for name in folder.names(in: "") where name.hasPrefix("fail") { try remove(name) }

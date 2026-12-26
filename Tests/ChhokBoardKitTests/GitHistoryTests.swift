@@ -564,6 +564,254 @@ private enum Call: CaseIterable, Sendable {
         #expect(try files() == Set(paths))
     }
 
+    @Test("T10-66 Temporary files of a save do not go into the history, and files with a similar name do",
+          arguments: [false, true])
+    func temporaryFilesOfASave(hasInnerRepository: Bool) async throws {
+        let kept = ["home/t2.md", "home/attachments/t1/notes.sb-draft.txt", "home/attachments/t1/t2.md.sb-old", "sb-list.md"]
+        let temporary = ["home/t2.md", "home/project.md", "home/attachments/t1/a photo.png", "list.md"].map { "\($0).sb-86c8b704-00cW0F" }
+        for path in kept + temporary { board.write(path, "one") }
+        if hasInnerRepository {
+            board.write("home/attachments/t1/repo/a.txt", "one")
+            try git(board.root.appending(path: "home/attachments/t1/repo"), "init", "-q")
+        }
+        let before = filesOnDisk()
+        let error = try await gitError { try await history.commitAll("Save") }
+        #expect(error?.contains("home/attachments/t1/repo") == (hasInnerRepository ? true : nil))
+        #expect(try files() == Set(kept))
+        #expect(filesOnDisk() == before)
+
+        for path in temporary { try FileManager.default.removeItem(at: board.root.appending(path: path)) }
+        _ = try await gitError { try await history.commitAll("Nothing changed") }
+        #expect(try messages() == ["Save"])
+    }
+
+    @Test("T10-66 A folder with only a temporary file of a save makes no commit and no error")
+    func onlyATemporaryFile() async throws {
+        board.write("home/t2.md.sb-86c8b704-00cW0F", "one")
+        try await history.commitAll("Save")
+        #expect(throws: GitCommandError.self) { try git(board.root, "rev-parse", "--verify", "--quiet", "HEAD") }
+        board.write("home/t2.md", "one")
+        try await history.commitAll("First")
+        #expect(try files() == ["home/t2.md"])
+    }
+
+    private func gitFolder() -> [String: Data] {
+        board.items().filter { $0.key.hasPrefix(".git/") && $0.key != ".git/index" }.compactMapValues(\.content)
+    }
+
+    @Test("T10-69 A repository that git did not finish is repaired, and the history works", arguments: [
+        [], ["objects/", "refs/"], ["objects/", "info/exclude"], ["HEAD"], ["objects/", "HEAD"],
+    ], Call.allCases)
+    fileprivate func unfinishedRepository(_ parts: [String], _ first: Call) async throws {
+        board.write("home/a.md", "one")
+        board.makeFolder(".git")
+        for part in parts {
+            if part.hasSuffix("/") {
+                board.makeFolder(".git/\(part)")
+            } else {
+                board.write(".git/\(part)", part == "HEAD" ? "ref: refs/heads/main\n" : "")
+            }
+        }
+        try await first.run(history, "First")
+        board.write("home/a.md", "two")
+        try await history.commitAll("Second")
+        #expect(try messages() == ["Second", "First"])
+        #expect(try content("home/a.md") == "two")
+        #expect(try content("home/a.md", in: "HEAD~1") == (first == .record ? "mine" : "one"))
+        #expect(board.read("home/a.md") == "two")
+    }
+
+    @Test("T10-69 The next commit works after the first git init stopped halfway")
+    func initStopsHalfway() async throws {
+        board.write("home/a.md", "one")
+        let broken = history(git: "for a in \"$@\"; do if [ \"$a\" = init ]; then mkdir -p \"$2/.git/objects\"; echo \"fatal: No space left on device\" >&2; exit 128; fi; done")
+        await expectGitError { try await broken.commitAll("First") }
+        try #require(board.names(in: ".git") == ["objects"])
+        let sameApp = history
+        try await sameApp.commitAll("Second")
+        #expect(try messages() == ["Second"])
+        #expect(try files() == ["home/a.md"])
+    }
+
+    @Test("T10-69 The repair does not change a repository of the person", arguments: [false, true])
+    func repositoryOfThePerson(isDamaged: Bool) async throws {
+        board.write("home/a.md", "one")
+        try git(board.root, "init", "-q", "-b", "mine")
+        for name in ["description", "hooks", "info"] { try FileManager.default.removeItem(at: board.root.appending(path: ".git/\(name)")) }
+        try await history.commitAll("First")
+        if isDamaged { try FileManager.default.removeItem(at: board.root.appending(path: ".git/HEAD")) }
+        let before = gitFolder()
+        if isDamaged {
+            board.write("home/a.md", "two")
+            for call in Call.allCases { await expectGitError { try await call.run(history, "Second") } }
+        } else {
+            try await history.commitAll("Nothing changed")
+        }
+        #expect(gitFolder() == before)
+    }
+
+    @Test("T10-69 The history works in a linked worktree, and a link to a missing repository gives an error")
+    func linkedWorktree() async throws {
+        board.write("home/a.md", "one")
+        try await history.commitAll("First")
+        let place = elsewhere.root.appending(path: "linked")
+        try git(board.root, "worktree", "add", "-q", place.path, "-b", "linked")
+        let link = try Data(contentsOf: place.appending(path: ".git"))
+        let linked = GitHistory(root: place, environment: environment)
+        try Data("two".utf8).write(to: place.appending(path: "home/a.md"))
+        try await linked.commitAll("Second")
+        try await linked.record("mine", at: "home/a.md", message: "Keep")
+        #expect(try git(place, "log", "--format=%s") == "Keep\nSecond\nFirst")
+        #expect(try messages() == ["First"])
+
+        try FileManager.default.removeItem(at: board.root.appending(path: ".git"))
+        await expectGitError { try await linked.commitAll("Third") }
+        #expect(try Data(contentsOf: place.appending(path: ".git")) == link)
+        #expect(board.names(in: "") == ["home"])
+    }
+
+    @Test("T10-70 A file that cannot be read gives an error with its name, and all other changes are committed",
+          arguments: ["home/attachments/t1/a photo [1] ছবি.png", "home/t2.md"], [false, true])
+    func unreadableFile(_ path: String, isKnownBefore: Bool) async throws {
+        for name in ["home/a.md", "home/b.md"] { board.write(name, "one") }
+        if isKnownBefore { board.write(path, "one") }
+        try await history.commitAll("First")
+        board.write(path, "two")
+        board.write("home/a.md", "two")
+        board.write("home/z.md", "new")
+        try FileManager.default.removeItem(at: board.root.appending(path: "home/b.md"))
+        board.setPermissions(0, of: path)
+
+        let error = try await gitError { try await history.commitAll("Second") }
+        #expect(error?.contains(path) == true, "The error does not name the file")
+        #expect(try messages() == ["Second", "First"])
+        #expect(try content("home/a.md") == "two")
+        #expect(try files() == Set(["home/a.md", "home/z.md"] + (isKnownBefore ? [path] : [])))
+        if isKnownBefore { #expect(try content(path) == "one") }
+
+        board.setPermissions(0o644, of: path)
+        try await history.commitAll("Third")
+        #expect(try content(path) == "two")
+    }
+
+    @Test("T10-70 The error names all files that cannot be read, and a file that .gitignore leaves out gives no error")
+    func manyUnreadableFiles() async throws {
+        board.write(".gitignore", "*.tmp\n")
+        let paths = ["home/t1.md", "home/t2.md", "home/x.tmp"]
+        for path in paths + ["home/a.md"] { board.write(path, "one") }
+        for path in paths { board.setPermissions(0, of: path) }
+        let error = try #require(try await gitError { try await history.commitAll("First") })
+        #expect(error.contains(paths[0]) && error.contains(paths[1]) && !error.contains(paths[2]))
+        #expect(try files() == [".gitignore", "home/a.md"])
+        for path in paths[..<2] { board.setPermissions(0o644, of: path) }
+        try await history.commitAll("Second")
+        #expect(try files() == [".gitignore", "home/a.md", "home/t1.md", "home/t2.md"])
+    }
+
+    private func start(_ work: OpenWork) async throws -> String {
+        for name in ["a", "b", "c"] { board.write("home/\(name).md", "one") }
+        try await history.commitAll("First")
+        try work.start(in: board.root, "home/a.md") { "\($0)\n" }
+        return try git(board.root, "rev-parse", "HEAD")
+    }
+
+    @Test("T10-71 The app does not commit during a merge of the person, the person can stop it, and the next commit has all changes",
+          arguments: OpenWork.allCases)
+    func stoppedWork(_ work: OpenWork) async throws {
+        let head = try await start(work)
+        let index = try git(board.root, "ls-files", "--stage")
+        board.write("home/c.md", "two")
+        let error = try #require(try await gitError { try await history.commitAll("Update") }, "There is no error")
+        #expect(error.localizedCaseInsensitiveContains(work.rawValue), "The error does not name the \(work)")
+        #expect(try git(board.root, "rev-parse", "HEAD") == head)
+        #expect(try git(board.root, "ls-files", "--stage") == index)
+
+        try work.abort(in: board.root)
+        #expect(board.read("home/a.md") == "Ours\n")
+        if work.needsACleanFolder { board.write("home/c.md", "two") }
+        #expect(board.read("home/c.md") == "two")
+        #expect(try git(board.root, "rev-parse", "HEAD") == (work == .rebase ? git(board.root, "rev-parse", "ORIG_HEAD") : head))
+        try await history.commitAll("Update")
+        #expect(try messages() == ["Update"] + (work == .revert ? ["Ours", "Middle"] : ["Ours"]) + ["Base", "First"])
+        #expect(try content("home/c.md") == "two")
+    }
+
+    @Test("T10-71 The next commit after the end of the merge has all changes", arguments: OpenWork.allCases)
+    func finishedWork(_ work: OpenWork) async throws {
+        _ = try await start(work)
+        board.write("home/c.md", "two")
+        await expectGitError { try await history.commitAll("Update") }
+        board.write("home/a.md", "Solved\n")
+        try git(board.root, "add", "home/a.md")
+        await expectGitError { try await history.commitAll("Update") }
+        if work.needsACleanFolder { board.write("home/c.md", "one") }
+        try work.finish(in: board.root)
+        board.write("home/c.md", "two")
+        try await history.commitAll("Update")
+        #expect(try messages().first == "Update")
+        #expect(try content("home/a.md") == "Solved\n")
+        #expect(try content("home/c.md") == "two")
+        if work == .merge { #expect(try git(board.root, "log", "--merges", "--format=%H").isEmpty == false) }
+    }
+
+    @Test("T10-71 A version of the person during a merge is kept, and the merge can still be stopped",
+          arguments: OpenWork.allCases, ["home/a.md", "home/b.md"])
+    func versionDuringTheWork(_ work: OpenWork, _ path: String) async throws {
+        _ = try await start(work)
+        board.write("home/b.md", "theirs")
+        let index = try git(board.root, "ls-files", "--stage"), before = filesOnDisk()
+        for number in 1...2 { try await history.record("mine \(number)", at: path, message: "Keep \(number)") }
+        func expectKept() throws {
+            let all = try git(board.root, "log", "--all", "-p", "--format=", "--", path)
+            for number in 1...2 { #expect(all.contains("+mine \(number)"), "The version \(number) is lost") }
+        }
+        try expectKept()
+        #expect(try git(board.root, "ls-files", "--stage") == index)
+        #expect(filesOnDisk() == before)
+
+        #expect(throws: Never.self, "The person cannot stop the \(work)") { try work.abort(in: board.root) }
+        try expectKept()
+        #expect(board.read("home/a.md") == "Ours\n", "The end of the \(work) writes a different text")
+        if work.needsACleanFolder { board.write("home/b.md", "theirs") }
+        #expect(board.read("home/b.md") == "theirs", "The text of the Agent is lost")
+        try await history.commitAll("Update")
+        try expectKept()
+        #expect(try content("home/a.md") == "Ours\n")
+        #expect(try content("home/b.md") == "theirs")
+    }
+
+    @Test("T10-71 The app does not commit during a merge in a linked worktree")
+    func mergeInALinkedWorktree() async throws {
+        board.write("home/a.md", "one")
+        try await history.commitAll("First")
+        let place = elsewhere.root.appending(path: "linked")
+        try git(board.root, "worktree", "add", "-q", place.path, "-b", "linked")
+        try OpenWork.merge.start(in: place, "home/a.md") { "\($0)\n" }
+        let linked = GitHistory(root: place, environment: environment)
+        await expectGitError { try await linked.commitAll("Update") }
+        #expect(try git(place, "log", "-1", "--format=%s") == "Ours")
+        try OpenWork.merge.abort(in: place)
+        board.write("home/a.md", "two")
+        try await history.commitAll("Second")
+        #expect(try messages() == ["Second", "First"])
+    }
+
+    @Test("T10-73 A repository that .gitignore leaves out gives no error, and all other files are committed",
+          arguments: [(".gitignore", "repo/\n"), (".gitignore", "/home/attachments/\n"), ("home/attachments/t1/.gitignore", "*\n")])
+    func ignoredRepository(_ file: String, _ rule: String) async throws {
+        board.write(file, rule)
+        let folder = "home/attachments/t1/repo"
+        board.write("\(folder)/x.txt", "one")
+        try git(board.root.appending(path: folder), "init", "-q")
+        board.write("home/a.md", "one")
+        try await history.commitAll("First")
+        board.write("home/a.md", "two")
+        try await history.commitAll("Second")
+        #expect(try messages() == ["Second", "First"])
+        #expect(try content("home/a.md") == "two")
+        #expect(try files().allSatisfy { !$0.hasPrefix(folder) })
+    }
+
     @Test("T10-42 A commit follows .gitignore in the Central Folder, and a version of an ignored file is still in the history")
     func ignoreFileOfTheBoard() async throws {
         board.write(".gitignore", "*.log\nprivate/\n")
