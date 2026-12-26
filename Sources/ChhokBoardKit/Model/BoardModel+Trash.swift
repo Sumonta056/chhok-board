@@ -6,7 +6,7 @@ extension BoardModel {
     }
 
     public var hasUnfinishedWork: Bool {
-        hasUnsavedEdits || !trashWork.isEmpty || isChangingProject || !unkeptVersions.isEmpty
+        hasUnsavedEdits || !trashWork.isEmpty || isChangingProject || isAnswering || !unkeptVersions.isEmpty
     }
 
     public var isChangingProject: Bool { projectChanges > 0 }
@@ -22,7 +22,7 @@ extension BoardModel {
         repeat {
             while let work = trashWork.values.first { await work.value }
             await flush()
-        } while !trashWork.isEmpty || isChangingProject
+        } while !trashWork.isEmpty || isChangingProject || isAnswering
     }
 
     public func trash(_ key: TaskKey) async {

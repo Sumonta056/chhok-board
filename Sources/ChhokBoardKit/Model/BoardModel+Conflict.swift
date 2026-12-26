@@ -1,3 +1,5 @@
+public enum Side: Sendable { case mine, theirs }
+
 struct StatusChange: Sendable {
     let project: String, old: String, new: String
     let isRemoved: Bool
@@ -26,7 +28,79 @@ extension BoardModel {
     }
 }
 
+extension BoardModel {
+    public var isAnswering: Bool { answers > 0 }
+
+    public func isLocked(_ field: TaskField, of key: TaskKey) -> Bool {
+        conflicts[key]?.fields.contains(field) == true
+    }
+
+    public func resolve(_ key: TaskKey, choosing choices: [TaskField: Side]) async {
+        guard choices.keys.contains(where: { isLocked($0, of: key) }), !trashing.contains(key) else { return }
+        answers += 1
+        defer { answers -= 1 }
+        await afterSaves {
+            let choices = choices.filter { isLocked($0.key, of: key) }
+            guard let conflict = conflicts[key], !choices.isEmpty else { return }
+            do {
+                finish(choices, with: try await disk.write(choices, for: conflict), for: conflict)
+                actionError = nil
+            } catch {
+                actionError = error.localizedDescription
+            }
+            await reloadAfterChange()
+        }
+    }
+
+    func followFiles(in snapshot: BoardSnapshot) {
+        for (key, conflict) in conflicts where !isBroken(key) {
+            guard var theirs = snapshot.tasks[key] else { continue }
+            let project = snapshot.projects.first { $0.id == key.project }
+            if project?.status(named: theirs.status) == nil { theirs.status = conflict.theirs.status }
+            let next = conflict.following(theirs)
+            if next != conflict { conflicts[key] = next }
+        }
+    }
+
+    private func finish(_ choices: [TaskField: Side], with answer: AnswerOutcome, for conflict: TaskConflict) {
+        let key = conflict.key
+        conflicts[key] = conflicts[key]?.answered(Set(choices.keys), with: answer.task)
+        drafts[key]?.take(Set(choices.keys), from: answer.task)
+        tasks[key] = drafts[key]?.mine ?? answer.task
+        if let text = answer.replacedText { keepReplacedText(text, of: conflict) }
+    }
+}
+
+extension TaskField {
+    public var name: String {
+        self == .due ? "due date" : rawValue
+    }
+}
+
 extension TaskConflict {
+    public var fieldNames: String {
+        let names = fields.map { "the \($0.name)" }
+        guard names.count > 1 else { return names.first ?? "" }
+        return "\(names.dropLast().joined(separator: ", ")) and \(names[names.count - 1])"
+    }
+
+    func following(_ theirs: BoardTask) -> TaskConflict? {
+        let mineOnDisk = (try? TaskFile.decode(mineText, id: key.id, defaultStatus: mine.status)) ?? mine
+        return with(theirs, fields: fields.filter { field in
+            ![mine, mineOnDisk].contains { TaskMerge.same(field, $0, theirs) }
+        })
+    }
+
+    func answered(_ answered: Set<TaskField>, with task: BoardTask) -> TaskConflict? {
+        var theirs = theirs
+        for field in answered { TaskMerge.copy(field, from: task, to: &theirs) }
+        return with(theirs, fields: fields.filter { !answered.contains($0) })
+    }
+
+    private func with(_ theirs: BoardTask, fields: [TaskField]) -> TaskConflict? {
+        fields.isEmpty ? nil : TaskConflict(key: key, mine: mine, theirs: theirs, fields: fields, mineText: mineText)
+    }
+
     func replacingStatuses(_ changes: some Sequence<StatusChange>) -> TaskConflict? {
         changes.filter { $0.project == key.project }.reduce(self) { $0?.replacingStatus($1) }
     }

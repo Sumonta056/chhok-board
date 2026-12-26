@@ -27,6 +27,7 @@ extension BoardModel {
             task = old
             task.order = order
         }
+        for field in conflicts[key]?.fields ?? [] { TaskMerge.copy(field, from: old, to: &task) }
         guard task != old else { return }
         if drafts[key] == nil { drafts[key] = skippedDrafts.removeValue(forKey: key) ?? TaskDraft(base: old, mine: old) }
         drafts[key]?.edit(task, oldNamesOfStatus: oldNames(of: task.status, in: key.project))
@@ -64,7 +65,7 @@ extension BoardModel {
     }
 
     public func setStatus(_ name: String, for key: TaskKey) {
-        guard !trashing.contains(key), let task = tasks[key], task.status != name,
+        guard !trashing.contains(key), !isLocked(.status, of: key), let task = tasks[key], task.status != name,
               project(key.project)?.status(named: name) != nil else { return }
         let column = cards(in: name, of: key.project)
         var orders = BoardOrder.place(key.id, before: nil, in: column.filter { $0.id == key.id || $0.status == name })
@@ -144,6 +145,8 @@ extension BoardModel {
     }
 
     private func finish(_ sent: TaskDraft, with outcome: DraftOutcome, for key: TaskKey) {
+        let newFields = (outcome.saved.conflict?.fields ?? []).filter { !isLocked($0, of: key) }
+        if !newFields.isEmpty { finishLetter(key, newFields) }
         if let draft = drafts[key], draft.mine != sent.mine {
             let next = draft.rebased(after: sent.mine, outcome: outcome)
             drafts[key] = next

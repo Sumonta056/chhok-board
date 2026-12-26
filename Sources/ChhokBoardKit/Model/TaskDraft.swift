@@ -1,5 +1,5 @@
 struct TaskDraft: Sendable {
-    let base: BoardTask
+    private(set) var base: BoardTask
     private(set) var mine: BoardTask
     private(set) var isMoved: Bool
     private(set) var fileStatus: String?
@@ -34,6 +34,19 @@ struct TaskDraft: Sendable {
             oldNamesOfMine = oldNamesOfStatus
         }
         mine = task
+    }
+
+    mutating func take(_ fields: Set<TaskField>, from file: BoardTask) {
+        for field in fields {
+            TaskMerge.copy(field, from: file, to: &base)
+            TaskMerge.copy(field, from: file, to: &mine)
+        }
+        guard fields.contains(.status) else { return }
+        isMoved = false
+        fileStatus = file.status
+        oldFileStatuses = []
+        oldNamesOfMine = []
+        isMissingStatusReplaced = false
     }
 
     mutating func replaceStatus(_ change: StatusChange, isFirst: Bool, isFileChanged: Bool) {

@@ -40,6 +40,8 @@ public final class BoardModel {
     let disk: BoardDisk
     let saveDelay: Duration
     var projectChanges = 0
+    var answers = 0
+    @ObservationIgnored public var finishLetter: (TaskKey, [TaskField]) -> Void = { _, _ in }
     var trashing: Set<TaskKey> = []
     var trashWork: [UUID: Task<Void, Never>] = [:]
     var drafts: [TaskKey: TaskDraft] = [:]
@@ -135,6 +137,7 @@ public final class BoardModel {
             var snapshot = try await loadAfterSaves()
             retryFailedSaves(after: snapshot)
             problems = snapshot.problems
+            followFiles(in: snapshot)
             dropMovesOfRemovedFiles(in: snapshot)
             keepOpenWork(in: &snapshot)
             projects = snapshot.projects

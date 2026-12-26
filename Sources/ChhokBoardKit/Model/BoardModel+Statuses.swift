@@ -62,23 +62,29 @@ extension BoardModel {
     private func changeDisk<Result>(_ change: () async throws -> Result) async throws -> Result {
         projectChanges += 1
         defer { projectChanges -= 1 }
+        return try await afterSaves {
+            do {
+                let result = try await change()
+                await reloadAfterChange()
+                return result
+            } catch {
+                await reloadAfterChange()
+                throw error
+            }
+        }
+    }
+
+    func afterSaves<Result>(_ work: () async throws -> Result) async rethrows -> Result {
         let previous = lastFlush
         let (isBusy, end) = AsyncStream<Never>.makeStream()
         lastFlush = Task { for await _ in isBusy {} }
         defer { end.finish() }
         await previous?.value
         await saveDrafts()
-        do {
-            let result = try await change()
-            await reloadAfterChange()
-            return result
-        } catch {
-            await reloadAfterChange()
-            throw error
-        }
+        return try await work()
     }
 
-    private func reloadAfterChange() async {
+    func reloadAfterChange() async {
         saveCount += 1
         await reload()
     }

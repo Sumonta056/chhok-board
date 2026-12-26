@@ -14,7 +14,12 @@ struct TaskPanel: View {
                 top
                     .padding(.trailing, -Space.sm)
                     .padding(.bottom, Space.md)
+                if let conflict = model.conflicts[key] {
+                    ConflictBanner(conflict: conflict)
+                        .padding(.bottom, Space.lg)
+                }
                 TitleField(key: key, task: task)
+                    .locked(.title, of: key)
                 PropertyGrid(key: key, task: task)
                     .padding(.top, Space.xl)
                     .padding(.bottom, Space.xxl)
@@ -24,6 +29,7 @@ struct TaskPanel: View {
                     .accessibilityAddTraits(.isHeader)
                     .padding(.bottom, Space.sm)
                 DescriptionField(key: key, task: task)
+                    .locked(.description, of: key)
             }
             .padding(.horizontal, Space.xxl)
             .padding(.top, Space.md)
@@ -34,6 +40,11 @@ struct TaskPanel: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Task")
         .disabled(model.isMovingToTrash(key))
+        .onAppear {
+            model.finishLetter = { [key] locked, fields in
+                if locked == key { LiveTextView.finishLetter(in: fields) }
+            }
+        }
     }
 
     private var top: some View {

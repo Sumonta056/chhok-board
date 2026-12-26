@@ -17,6 +17,7 @@ struct PropertyGrid: View {
                     options: model.project(key.project)?.statuses.map(\.name) ?? [], selection: statusName,
                     ink: status?.color.ink ?? (model.hasUnknownStatus(key) ? .accentInk : .ink), fill: status?.color.tint ?? .field
                 ) { $0 }
+                    .locked(.status, of: key)
             }
             GridRow {
                 FieldLabel("Priority", width: 96)
@@ -24,20 +25,24 @@ struct PropertyGrid: View {
                     name: "Priority", value: task.priority.rawValue.capitalized,
                     options: Priority.allCases, selection: priority
                 ) { $0.rawValue.capitalized }
+                    .locked(.priority, of: key)
             }
             GridRow {
                 FieldLabel("Due date", width: 96)
                 DueField(key: key, due: task.due)
+                    .locked(.due, of: key)
             }
             if let due = task.due {
                 GridRow {
                     FieldLabel("Reminder", width: 96)
                     ReminderField(key: key, due: due)
+                        .locked(.due, of: key)
                 }
             }
             GridRow {
                 FieldLabel("Tags", width: 96)
                 TagsField(key: key, task: task)
+                    .locked(.tags, of: key)
             }
         }
     }
@@ -198,6 +203,7 @@ private struct PlainDatePicker: NSViewRepresentable {
     func updateNSView(_ picker: NSDatePicker, context: Context) {
         context.coordinator.date = $date
         picker.locale = context.environment.locale
+        picker.isEnabled = context.environment.isEnabled
         if picker.dateValue != date { picker.dateValue = date }
     }
 

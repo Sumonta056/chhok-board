@@ -1,0 +1,26 @@
+struct AnswerOutcome: Sendable {
+    let task: BoardTask
+    let replacedText: String?
+}
+
+extension BoardDisk {
+    func write(_ choices: [TaskField: Side], for conflict: TaskConflict) throws -> AnswerOutcome {
+        let key = conflict.key
+        let folder = try projectFolder(key.project)
+        let mine = choices.filter { $0.value == .mine }.keys
+        return try rewrite(
+            find: { try taskFile(key.id, in: folder) }, creating: folder.appending(component: "\(key.id).md")
+        ) { text in
+            let statuses = try? readProject(key.project, in: folder).statuses.map(\.name)
+            let defaultStatus = statuses?.first ?? conflict.theirs.status
+            let onDisk = try text.map { try TaskFile.decode($0, id: key.id, defaultStatus: defaultStatus) }
+            var task = onDisk ?? conflict.theirs
+            for field in mine { TaskMerge.copy(field, from: conflict.mine, to: &task) }
+            if mine.contains(.status), statuses?.contains(task.status) != true { throw DiskError.unknownStatus(task.status) }
+            if let onDisk, onDisk == task { return (nil, AnswerOutcome(task: onDisk, replacedText: nil)) }
+            let newText = try TaskFile.encode(task, over: text ?? conflict.mineText)
+            let saved = try TaskFile.decode(newText, id: key.id, defaultStatus: defaultStatus)
+            return (newText, AnswerOutcome(task: saved, replacedText: text))
+        }
+    }
+}

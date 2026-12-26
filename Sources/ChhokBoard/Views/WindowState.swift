@@ -9,6 +9,7 @@ final class WindowState {
     var newStatus: NewStatus?
     var statusRemoval = StatusRemoval()
     var showsProblems = false
+    var comparedTask: TaskKey?
     let drag = CardDrag()
 
     func startQuickAdd(in model: BoardModel) {

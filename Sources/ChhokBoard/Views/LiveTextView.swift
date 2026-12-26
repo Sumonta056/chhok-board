@@ -8,6 +8,10 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
         unfinished?.finishLetter()
     }
 
+    static func finishLetter(in fields: [TaskField]) {
+        if let unfinished, fields.contains(unfinished.kind.field) { unfinished.finishLetter() }
+    }
+
     var newest: () -> String? = { nil }
     var send: (String, String) -> Void = { _, _ in }
     var focusChanged: (Bool) -> Void = { _ in }

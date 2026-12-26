@@ -101,10 +101,7 @@ public actor BoardDisk {
         guard !mine.title.singleLine.isEmpty else { throw DiskError.emptyTaskTitle }
         guard mine.order?.isFinite != false else { throw DiskError.orderIsNotFinite }
         let folder = try projectFolder(project)
-        func find() throws -> DiskItem? {
-            try DiskItem.list(folder) { $0.lowercased().hasSuffix(".md") && $0.dropLast(3) == mine.id }.first
-        }
-        return try rewrite(find: find, creating: folder.appending(component: "\(mine.id).md")) { text in
+        return try rewrite(find: { try taskFile(mine.id, in: folder) }, creating: folder.appending(component: "\(mine.id).md")) { text in
             guard text != nil || !draft.changesOnlyOrder
             else { return (nil, DraftOutcome(saved: SaveOutcome(task: mine, conflict: nil, isRemoved: true))) }
             let statuses = (try? readProject(project, in: folder).statuses.map(\.name)) ?? []
@@ -142,6 +139,10 @@ public actor BoardDisk {
         else { return (nil, outcome(onDisk)) }
         let mergedText = try TaskFile.encode(result.merged, over: text)
         return (mergedText, outcome(try TaskFile.decode(mergedText, id: mine.id, defaultStatus: defaultStatus)))
+    }
+
+    func taskFile(_ id: String, in folder: URL) throws -> DiskItem? {
+        try DiskItem.list(folder) { $0.lowercased().hasSuffix(".md") && $0.dropLast(3) == id }.first
     }
 
     func projectFolder(_ project: String) throws -> URL {
