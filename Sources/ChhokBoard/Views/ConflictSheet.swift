@@ -9,6 +9,7 @@ struct ConflictSheet: View {
     @Environment(WindowState.self) private var window
     @State private var last: TaskConflict?
     @State private var endOfDoubleClick: ContinuousClock.Instant?
+    @State private var lastClick: TimeInterval?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -18,6 +19,7 @@ struct ConflictSheet: View {
                     ConflictSides(conflict: conflict, field: conflict.fields[0], limit: .infinity, keep: keep)
                 } else {
                     ScrollView { rows(conflict) }
+                        .scrollIndicatorsFlash(onAppear: true)
                         .padding(.horizontal, -Space.xs)
                 }
                 if let error = model.actionError {
@@ -94,9 +96,11 @@ struct ConflictSheet: View {
     }
 
     private func keep(_ field: TaskField, _ side: Side) {
-        if let click = NSApp.currentEvent, [.leftMouseDown, .leftMouseUp].contains(click.type) {
-            guard click.clickCount < 2 else { return }
+        if let click = NSApp.currentEvent, [.leftMouseDown, .leftMouseUp].contains(click.type), click.timestamp != lastClick {
+            let isRepeated = click.clickCount > 1 && isInDoubleClick
+            lastClick = click.timestamp
             endOfDoubleClick = .now + .seconds(NSEvent.doubleClickInterval)
+            if isRepeated { return }
         }
         Task {
             await model.resolve(key, choosing: [field: side])
@@ -106,10 +110,14 @@ struct ConflictSheet: View {
         }
     }
 
+    private var isInDoubleClick: Bool {
+        endOfDoubleClick.map { .now < $0 } ?? false
+    }
+
     private func closeAfterDoubleClick() {
-        guard let endOfDoubleClick else { return close() }
+        guard isInDoubleClick else { return close() }
         Task {
-            try? await Task.sleep(until: endOfDoubleClick, clock: .continuous)
+            while isInDoubleClick, let endOfDoubleClick { try? await Task.sleep(until: endOfDoubleClick, clock: .continuous) }
             if model.conflicts[key] == nil { close() }
         }
     }

@@ -41,8 +41,8 @@ struct TaskPanel: View {
         .accessibilityLabel("Task")
         .disabled(model.isMovingToTrash(key))
         .onAppear {
-            model.finishLetter = { [key] locked, fields in
-                if locked == key { LiveTextView.finishLetter(in: fields) }
+            model.leaveFields = { [key] locked, fields in
+                if locked == key { BoardFocus.shared.leave(fields) }
             }
         }
     }

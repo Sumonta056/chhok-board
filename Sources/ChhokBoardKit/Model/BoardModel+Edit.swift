@@ -146,7 +146,7 @@ extension BoardModel {
 
     private func finish(_ sent: TaskDraft, with outcome: DraftOutcome, for key: TaskKey) {
         let newFields = (outcome.saved.conflict?.fields ?? []).filter { !isLocked($0, of: key) }
-        if !newFields.isEmpty { finishLetter(key, newFields) }
+        if !newFields.isEmpty { leaveFields(key, newFields) }
         if let draft = drafts[key], draft.mine != sent.mine {
             let next = draft.rebased(after: sent.mine, outcome: outcome)
             drafts[key] = next

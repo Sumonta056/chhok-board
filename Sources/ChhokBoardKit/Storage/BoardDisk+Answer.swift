@@ -17,7 +17,8 @@ extension BoardDisk {
             let defaultStatus = statuses?.first ?? newest.status
             let onDisk = try text.map { try TaskFile.decode($0, id: key.id, defaultStatus: defaultStatus) }
             var task = onDisk ?? newest
-            if choices[.status] == .theirs, statuses?.contains(task.status) == false, let name = newStatusNames[task.status] {
+            if choices[.status] == .theirs, statuses?.contains(task.status) == false, let name = newStatusNames[task.status],
+               statuses?.contains(name) == true {
                 task.status = name
             }
             for field in mine { TaskMerge.copy(field, from: conflict.mine, to: &task) }

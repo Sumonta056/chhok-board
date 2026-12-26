@@ -33,6 +33,7 @@ public actor GitHistory {
     private static let keptVersions = "refs/chhok-board/kept"
     private static let temporaryFiles = ":(exclude,glob)**/*.sb-????????-??????"
     private static let maximumTries = 4
+    private static let passingErrors = ["No such file or directory", "short read while indexing"]
 
     private let root: URL
     private let git: URL
@@ -54,11 +55,12 @@ public actor GitHistory {
 
     public func commitAll(_ message: String) throws {
         try prepare()
-        if let work = try openWork() {
-            throw GitError.failed("A \(work) is open in the folder of the board. Finish it, or stop it with git \(work) --abort.")
-        }
         let skipped = try skippedPlaces()
-        try add(["-A", "--", ".", Self.temporaryFiles] + skipped.all.map { ":(exclude,literal)\($0)" })
+        if let work = try openWork() {
+            try keepBoard(without: skipped.all, message: message)
+            throw GitError.failed(Self.text(about: work))
+        }
+        try addAll(without: skipped.all)
         if try run(["diff", "--cached", "--quiet"], accepting: [0, 1]).code == 1 {
             try run(["commit", "-q", "-m", message])
         }
@@ -73,6 +75,44 @@ public actor GitHistory {
         let parent = try last ?? object("HEAD")
         if let parent, try object("\(parent):\(path)") == blob { return }
 
+        try withTemporaryIndex { index in
+            if let parent { try run(["read-tree", parent], index: index) }
+            try run(["update-index", "--add", "--cacheinfo", "100644,\(blob),\(path)"], index: index)
+            try commitTree(of: index, to: ref, after: last, parent: parent, message: message)
+        }
+    }
+
+    private static func text(about work: String) -> String {
+        work == "rebase"
+            ? "A rebase is open. Finish it. git rebase --abort removes the changes since its start from the disk. The app keeps them in the history."
+            : "A \(work) is open in the folder of the board. Finish it, or stop it with git \(work) --abort."
+    }
+
+    private func keepBoard(without skipped: [String], message: String) throws {
+        let last = try object(Self.keptVersions)
+        let parent = try last ?? object("HEAD")
+        let realIndex = try gitFolder().appending(path: "index")
+        try withTemporaryIndex { index in
+            if (try? FileManager.default.copyItem(at: realIndex, to: URL(filePath: index))) == nil, let parent {
+                try run(["read-tree", parent], index: index)
+            }
+            if !skipped.isEmpty {
+                try run(["reset", "-q", "--"] + skipped.map { ":(literal)\($0)" }, index: index)
+            }
+            try addAll(without: skipped, index: index)
+            try commitTree(of: index, to: Self.keptVersions, after: last, parent: parent, message: message)
+        }
+    }
+
+    private func commitTree(of index: String, to ref: String, after last: String?, parent: String?, message: String) throws {
+        let tree = try run(["write-tree"], index: index).line
+        if let parent, try object("\(parent)^{tree}") == tree { return }
+        let parents = parent.map { ["-p", $0] } ?? []
+        let commit = try run(["commit-tree"] + parents + ["-m", message, tree]).line
+        try run(["update-ref", ref, commit, last ?? ""])
+    }
+
+    private func withTemporaryIndex(_ work: (String) throws -> Void) throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "ChhokBoard-\(UUID().uuidString)")
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -80,14 +120,7 @@ public actor GitHistory {
             throw GitError.failed(error.localizedDescription)
         }
         defer { try? FileManager.default.removeItem(at: folder) }
-        let index = folder.appending(path: "index").path
-
-        if let parent { try run(["read-tree", parent], index: index) }
-        try run(["update-index", "--add", "--cacheinfo", "100644,\(blob),\(path)"], index: index)
-        let tree = try run(["write-tree"], index: index).line
-        let parents = parent.map { ["-p", $0] } ?? []
-        let commit = try run(["commit-tree"] + parents + ["-m", message, tree]).line
-        try run(["update-ref", ref, commit, last ?? ""])
+        try work(folder.appending(path: "index").path)
     }
 
     private func prepare() throws {
@@ -121,12 +154,16 @@ public actor GitHistory {
         }
     }
 
+    private func gitFolder() throws -> URL {
+        let folder = root.appending(path: ".git")
+        var isFolder: ObjCBool = false
+        if FileManager.default.fileExists(atPath: folder.path, isDirectory: &isFolder), isFolder.boolValue { return folder }
+        return URL(filePath: try run(["rev-parse", "--absolute-git-dir"]).line)
+    }
+
     private func openWork() throws -> String? {
         let files = FileManager.default
-        var folder = root.appending(path: ".git").path, isFolder: ObjCBool = false
-        if !files.fileExists(atPath: folder, isDirectory: &isFolder) || !isFolder.boolValue {
-            folder = try run(["rev-parse", "--absolute-git-dir"]).line
-        }
+        let folder = try gitFolder().path
         let signs = [
             ("rebase-merge", "rebase"), ("rebase-apply", "rebase"), ("MERGE_HEAD", "merge"),
             ("CHERRY_PICK_HEAD", "cherry-pick"), ("REVERT_HEAD", "revert"),
@@ -136,12 +173,14 @@ public actor GitHistory {
         return steps.hasPrefix("revert") ? "revert" : "cherry-pick"
     }
 
-    private func add(_ arguments: [String]) throws {
+    private func addAll(without skipped: [String], index: String? = nil) throws {
+        let places = [".", Self.temporaryFiles] + skipped.map { ":(exclude,literal)\($0)" }
         for number in 1...Self.maximumTries {
             do {
-                try run(["add"] + arguments)
+                try run(["add", "-A", "--"] + places, index: index)
                 return
-            } catch GitError.failed(let message) where message.contains("No such file or directory") && number < Self.maximumTries {
+            } catch GitError.failed(let message)
+                where number < Self.maximumTries && Self.passingErrors.contains(where: message.contains) {
                 Thread.sleep(forTimeInterval: 0.1)
             }
         }

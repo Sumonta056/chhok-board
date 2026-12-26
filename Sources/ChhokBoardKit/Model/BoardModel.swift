@@ -41,7 +41,7 @@ public final class BoardModel {
     let saveDelay: Duration
     var projectChanges = 0
     var answers = 0
-    @ObservationIgnored public var finishLetter: (TaskKey, [TaskField]) -> Void = { _, _ in }
+    @ObservationIgnored public var leaveFields: (TaskKey, [TaskField]) -> Void = { _, _ in }
     var trashing: Set<TaskKey> = []
     var trashWork: [UUID: Task<Void, Never>] = [:]
     var drafts: [TaskKey: TaskDraft] = [:]
