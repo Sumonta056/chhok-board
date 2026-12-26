@@ -16,8 +16,12 @@ extension BoardModel {
         watchedPath = FolderWatcher.realPath(of: disk.root)
         let changes = changes(disk.root)
         watch = Task { [weak self] in
-            for await _ in changes { await self?.reload() }
+            for await _ in changes {
+                self?.commitWhenQuiet()
+                await self?.reload()
+            }
         }
+        if isReady { commitWhenQuiet() }
     }
 
     func closeRemovedTask(titled title: String?) {
@@ -45,7 +49,9 @@ extension BoardModel {
         for (key, draft) in skippedDrafts where !isBroken(key) {
             skippedDrafts[key] = nil
             guard drafts[key] == nil, let task = snapshot.tasks[key], let project = project(key.project),
-                  let repaired = draft.applied(to: task, in: project.statuses.map(\.name)) else { continue }
+                  let repaired = draft.applied(
+                      to: task, hasStatus: !snapshot.tasksWithoutStatus.contains(key), in: project.statuses.map(\.name)
+                  ) else { continue }
             drafts[key] = repaired
             startSaveTimer()
         }

@@ -26,8 +26,8 @@ extension Panel {
         button(name).map { Self.ask($0, "accessibilityPerformPress") } ?? false
     }
 
-    private func button(_ name: String) -> NSObject? {
-        window.contentView.flatMap { content in
+    private func button(_ name: String, in shown: NSWindow? = nil) -> NSObject? {
+        (shown ?? window).contentView.flatMap { content in
             Self.elements(in: content).first { Self.text($0, "Role") == "AXButton" && [Self.text($0, "Label"), Self.text($0, "Title")].contains(name) }
         }
     }
@@ -51,13 +51,41 @@ extension Panel {
             }
     }
 
-    func shownTexts() -> Set<String> {
+    func shownTextSet() -> Set<String> {
         app.setAccessibility(true)
         defer { app.setAccessibility(false) }
         guard let content = window.contentView else { return [] }
         return Set(Self.elements(in: content).flatMap { element in
             ["Label", "Title", "Value"].compactMap { Self.text(element, $0) }
         })
+    }
+
+    func isEnabled(_ label: String) -> [Bool] {
+        app.setAccessibility(true)
+        defer { app.setAccessibility(false) }
+        guard let content = window.contentView else { return [] }
+        return Self.elements(in: content)
+            .filter { [Self.text($0, "Label"), Self.text($0, "Title")].contains(label) && Self.text($0, "Role") != "AXStaticText" }
+            .map { Self.ask($0, "isAccessibilityEnabled") }
+    }
+
+    func shownTexts() -> String {
+        app.setAccessibility(true)
+        defer { app.setAccessibility(false) }
+        guard let content = window.contentView else { return "" }
+        return Self.elements(in: content)
+            .flatMap { [Self.text($0, "Label"), Self.text($0, "Value"), Self.text($0, "Title")] }
+            .compactMap(\.self)
+            .joined(separator: "\n")
+    }
+
+    func frame(ofButton label: String, in shown: NSWindow? = nil) -> NSRect? {
+        typealias Question = @convention(c) (NSObject, Selector) -> NSRect
+        app.setAccessibility(true)
+        defer { app.setAccessibility(false) }
+        let selector = NSSelectorFromString("accessibilityFrame")
+        guard let button = button(label, in: shown), button.responds(to: selector) else { return nil }
+        return unsafeBitCast(button.method(for: selector), to: Question.self)(button, selector)
     }
 
     func pressButton(_ label: String) throws {
@@ -76,7 +104,10 @@ extension Panel {
         return [element] + children.flatMap(elements)
     }
 
-    private static func text(_ element: NSObject, _ name: String) -> String? { attribute(element, name) as? String }
+    private static func text(_ element: NSObject, _ name: String) -> String? {
+        let value = attribute(element, name)
+        return value as? String ?? (value as? NSAttributedString)?.string
+    }
 
     private static func attribute(_ element: NSObject, _ name: String) -> Any? {
         let selector = NSSelectorFromString("accessibility\(name)")

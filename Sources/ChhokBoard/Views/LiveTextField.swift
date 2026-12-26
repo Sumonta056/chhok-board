@@ -1,8 +1,17 @@
 import AppKit
+import ChhokBoardKit
 import SwiftUI
 
 enum LiveTextKind {
     case title, tags, editor
+
+    var field: TaskField {
+        switch self {
+        case .title: .title
+        case .tags: .tags
+        case .editor: .description
+        }
+    }
 
     var isField: Bool { self != .editor }
     var padding: Double { isField ? 2 : 5 }

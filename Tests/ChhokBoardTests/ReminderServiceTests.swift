@@ -358,16 +358,16 @@ extension ViewTests {
             let service = service(panel.model, center)
             await service.updatePermission()
             await show(service, in: panel)
-            #expect(!panel.shownTexts().contains(sentence), "A Task without a Due Date has no Reminder field")
+            #expect(!panel.shownTextSet().contains(sentence), "A Task without a Due Date has no Reminder field")
 
             try await agentWrites(due: "2099-01-01", in: panel)
-            #expect(await waits { panel.shownTexts().isSuperset(of: [sentence, settingsButton]) })
+            #expect(await waits { panel.shownTextSet().isSuperset(of: [sentence, settingsButton]) })
 
             center.state = .on
             await service.updatePermission()
             await panel.settle()
-            #expect(await waits { panel.shownTexts().isDisjoint(with: [sentence, settingsButton]) })
-            #expect(panel.shownTexts().contains("Reminder"))
+            #expect(await waits { panel.shownTextSet().isDisjoint(with: [sentence, settingsButton]) })
+            #expect(panel.shownTextSet().contains("Reminder"))
         }
 
         private func picker(_ kind: DatePicker, in view: NSView?) -> NSDatePicker? {

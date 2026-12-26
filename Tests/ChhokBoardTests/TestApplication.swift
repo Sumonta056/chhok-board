@@ -11,6 +11,7 @@ final class TestApplication: NSApplication {
     var alertAnswer = "Close"
     var alertTexts: [String] = []
     var nextEvents: [NSEvent] = []
+    var sentEvent: NSEvent?
 
     static func start() -> TestApplication? {
         setenv("APP_ROOT", root.path, 1)
@@ -23,6 +24,8 @@ final class TestApplication: NSApplication {
         app.launched = delegate
         return app
     }
+
+    override var currentEvent: NSEvent? { sentEvent ?? super.currentEvent }
 
     override var keyWindow: NSWindow? { testWindow }
 

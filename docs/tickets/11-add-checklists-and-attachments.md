@@ -4,7 +4,7 @@
 
 **Blocked by:** 07: Move tasks to the Trash with undo
 
-**Status:** todo
+**Status:** review
 
 **Test cases:** [11-add-checklists-and-attachments](../../.claude/test-cases/11-add-checklists-and-attachments.md)
 

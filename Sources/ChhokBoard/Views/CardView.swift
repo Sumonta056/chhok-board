@@ -99,7 +99,16 @@ struct CardView: View {
                     .foregroundStyle(Color.accentInk)
                     .padding(.top, Space.sm)
             }
+            if let versions {
+                CardDetail(versions) { CardSymbol("doc.on.doc") }
+                    .foregroundStyle(Color.accentInk)
+                    .padding(.top, Space.sm)
+            }
         }
+    }
+
+    private var versions: String? {
+        model.conflicts[key].map { "Two versions of \($0.fieldNames)" }
     }
 
     private var tags: some View {
@@ -157,6 +166,7 @@ struct CardView: View {
         if !task.checklist.isEmpty {
             parts.append("\(doneCount) of \(task.checklist.count) checklist items done")
         }
+        if let versions { parts.append(versions) }
         return parts.joined(separator: ", ")
     }
 }
