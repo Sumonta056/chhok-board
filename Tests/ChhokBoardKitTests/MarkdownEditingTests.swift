@@ -124,15 +124,7 @@ import Testing
         #expect(wrap(marker, start) == expected)
     }
 
-    @Test("T12-13 An image link is on its own line", arguments: [
-        ("text^", "text\n![x](attachments/k7m2/x.png)\n"),
-        ("^", "![x](attachments/k7m2/x.png)\n"),
-        ("^text", "![x](attachments/k7m2/x.png)\ntext"),
-        ("one^two", "one\n![x](attachments/k7m2/x.png)\ntwo"),
-        ("ছক 😀^two", "ছক 😀\n![x](attachments/k7m2/x.png)\ntwo"),
-        ("one\n^", "one\n![x](attachments/k7m2/x.png)\n"),
-    ])
-    func imageLink(_ start: String, _ expected: String) throws {
+    private func expectImage(_ start: String, _ expected: String) throws {
         let start = Marked(start)
         let url = URL(filePath: "/tmp/board/home/attachments/k7m2/x.png")
         let edit = MarkdownEditing.image(
@@ -143,5 +135,63 @@ import Testing
         let link = (result as NSString).range(of: "![x](attachments/k7m2/x.png)")
         try #require(link.location != NSNotFound)
         #expect(edit.selection == NSRange(location: link.upperBound + 1, length: 0))
+    }
+
+    @Test("T12-13 An image link is on its own line", arguments: [
+        ("text^", "text\n![x](attachments/k7m2/x.png)\n"),
+        ("^", "![x](attachments/k7m2/x.png)\n"),
+        ("^text", "![x](attachments/k7m2/x.png)\ntext"),
+        ("one^two", "one\n![x](attachments/k7m2/x.png)\ntwo"),
+        ("ছক 😀^two", "ছক 😀\n![x](attachments/k7m2/x.png)\ntwo"),
+        ("one\n^", "one\n![x](attachments/k7m2/x.png)\n"),
+    ])
+    func imageLink(_ start: String, _ expected: String) throws {
+        try expectImage(start, expected)
+    }
+
+    @Test("T12-22 Return before the marker adds an empty line above and keeps the item", arguments: [
+        ("^- one", "\n^- one"),
+        ("^1. one", "\n^1. one"),
+        ("- one\n^- [x] two", "- one\n\n^- [x] two"),
+    ])
+    func beforeMarker(_ start: String, _ expected: String) {
+        #expect(newLine(start) == expected)
+    }
+
+    @Test("T12-23 Return with selected text replaces the text", arguments: [
+        ("- o^ne^", "- o\n- ^"),
+        ("- o^n^e", "- o\n- ^e"),
+        ("9. o^ne^", "9. o\n10. ^"),
+        ("- [x] o^ne^", "- [x] o\n- [ ] ^"),
+        ("pl^ai^n", "pl\n^n"),
+    ])
+    func replacesSelection(_ start: String, _ expected: String) {
+        #expect(newLine(start) == expected)
+    }
+
+    @Test("T12-24 Italic on a bold word keeps the bold", arguments: [
+        ("**^b^**", "***^b^***"),
+        ("a **^বোর্ড^** c", "a ***^বোর্ড^*** c"),
+    ])
+    func italicOnBold(_ start: String, _ expected: String) {
+        #expect(wrap("*", start) == expected)
+    }
+
+    @Test("T12-25 Bold and italic remove markers that are inside the selection", arguments: [
+        ("**", "^**b**^", "^b^"),
+        ("*", "^*b*^", "^b^"),
+        ("**", "a ^**বোর্ড**^ c", "a ^বোর্ড^ c"),
+    ])
+    func removesSelectedMarkers(_ marker: String, _ start: String, _ expected: String) {
+        #expect(wrap(marker, start) == expected)
+    }
+
+    @Test("T12-26 An image link replaces the selected text", arguments: [
+        ("one^old^two", "one\n![x](attachments/k7m2/x.png)\ntwo"),
+        ("^old^", "![x](attachments/k7m2/x.png)\n"),
+        ("one^ছক 😀^", "one\n![x](attachments/k7m2/x.png)\n"),
+    ])
+    func imageReplacesSelection(_ start: String, _ expected: String) throws {
+        try expectImage(start, expected)
     }
 }
