@@ -76,14 +76,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         closeTimer = timer
         RunLoop.main.add(timer, forMode: .common)
+        finishWork(for: attempt, until: .now + .seconds(3.5))
+        return .terminateLater
+    }
+
+    private func finishWork(for attempt: Int, until end: ContinuousClock.Instant) {
         Task {
             await model.finishWork()
-            await reminders.finish()
+            await reminders.finish(within: end - .now)
+            await model.finishWork()
             RunLoop.main.perform(inModes: [.common]) {
-                MainActor.assumeIsolated { self.finishClose(attempt) }
+                MainActor.assumeIsolated { self.closeOrContinue(attempt, until: end) }
             }
         }
-        return .terminateLater
+    }
+
+    private func closeOrContinue(_ attempt: Int, until end: ContinuousClock.Instant) {
+        guard attempt == closeAttempt, closeTimer?.isValid == true else { return }
+        LiveTextView.finishLetter()
+        let hasNewWork = model.hasUnfinishedWork && model.saveError == nil
+        if hasNewWork || (reminders.needsPlan && .now < end) {
+            finishWork(for: attempt, until: end)
+        } else {
+            finishClose(attempt)
+        }
     }
 
     private func finishClose(_ attempt: Int) {

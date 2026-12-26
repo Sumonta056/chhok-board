@@ -7,9 +7,7 @@ extension BoardModel {
     }
 
     public func keepsTypedText(leaving project: String) -> Bool {
-        guard projectLeftByReminder == project else { return false }
-        projectLeftByReminder = nil
-        return true
+        projectsLeftByReminder.remove(project) != nil
     }
 
     func openClickedReminder() {
@@ -21,7 +19,7 @@ extension BoardModel {
             return
         }
         if page != .project(key.project) {
-            if case .project(let id) = page { projectLeftByReminder = id }
+            if case .project(let id) = page { projectsLeftByReminder.insert(id) }
             page = .project(key.project)
         }
         openTask = key

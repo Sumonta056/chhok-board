@@ -226,7 +226,8 @@ enum Snapshot {
 }
 
 private final class BlockedReminderCenter: ReminderCenter {
-    func replaceAll(with reminders: [Reminder]) async {}
+    func pending() async -> [String: Reminder?] { [:] }
+    func change(removing ids: [String], adding reminders: [Reminder]) async {}
     func askForPermission() async {}
     func permission() async -> ReminderPermission { .off }
 }

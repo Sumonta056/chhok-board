@@ -25,6 +25,7 @@ public final class BoardModel {
     public var page = Page.all {
         didSet {
             hasOpenedPage = true
+            if case .project(let id) = page { projectsLeftByReminder.remove(id) }
             closeTaskOfOtherProject()
         }
     }
@@ -57,7 +58,7 @@ public final class BoardModel {
     var retriedSnapshot: BoardSnapshot?
     var brokenTasks: [TaskKey: BoardTask] = [:]
     var clickedReminder: TaskKey?
-    var projectLeftByReminder: String?
+    var projectsLeftByReminder: Set<String> = []
 
     public convenience init(disk: BoardDisk, saveDelay: Duration = .milliseconds(500)) {
         self.init(disk: disk, saveDelay: saveDelay, changes: FolderWatcher.changes(in:))

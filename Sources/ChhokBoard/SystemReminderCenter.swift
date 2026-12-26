@@ -18,12 +18,27 @@ final class SystemReminderCenter: NSObject, ReminderCenter, UNUserNotificationCe
         if let url = URL(string: link) { NSWorkspace.shared.open(url) }
     }
 
-    func replaceAll(with reminders: [Reminder]) async {
+    func pending() async -> [String: Reminder?] {
         let requests = await center.pendingNotificationRequests()
-        let pending = Dictionary(requests.map { ($0.identifier, Self.reminder(of: $0)) }) { first, _ in first }
-        let changes = ReminderPlan.changes(from: pending, to: reminders, now: .now)
-        center.removePendingNotificationRequests(withIdentifiers: changes.removed)
-        for reminder in changes.added { try? await center.add(Self.request(for: reminder)) }
+        return Dictionary(requests.map { ($0.identifier, Self.reminder(of: $0)) }) { first, _ in first }
+    }
+
+    func change(removing ids: [String], adding reminders: [Reminder]) async {
+        center.removePendingNotificationRequests(withIdentifiers: ids)
+        for request in reminders.map({ Self.request(for: $0) }) {
+            guard let trigger = request.trigger as? UNCalendarNotificationTrigger, trigger.nextTriggerDate() != nil else { continue }
+            try? await center.add(request)
+        }
+        await waitForRemoval(of: ids)
+    }
+
+    private func waitForRemoval(of ids: [String]) async {
+        guard !ids.isEmpty else { return }
+        for _ in 0..<20 {
+            let requests = await center.pendingNotificationRequests()
+            if Set(requests.map(\.identifier)).isDisjoint(with: ids) { return }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
     }
 
     func askForPermission() async {
@@ -54,22 +69,24 @@ final class SystemReminderCenter: NSObject, ReminderCenter, UNUserNotificationCe
         finish()
     }
 
-    private static func request(for reminder: Reminder) -> UNNotificationRequest {
+    static func request(for reminder: Reminder, in timeZone: TimeZone = .current) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
         content.title = reminder.title
         content.body = reminder.project
         content.sound = .default
         content.userInfo = ["date": reminder.date]
-        let calendar = Calendar(identifier: .gregorian)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
         var parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: reminder.date)
         parts.calendar = calendar
+        parts.timeZone = timeZone
         return UNNotificationRequest(
             identifier: reminder.id, content: content,
             trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
         )
     }
 
-    private static func reminder(of request: UNNotificationRequest) -> Reminder? {
+    static func reminder(of request: UNNotificationRequest) -> Reminder? {
         guard let key = Reminder.key(of: request.identifier), let date = request.content.userInfo["date"] as? Date else { return nil }
         return Reminder(key: key, title: request.content.title, project: request.content.body, date: date)
     }
