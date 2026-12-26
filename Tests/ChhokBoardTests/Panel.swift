@@ -91,7 +91,7 @@ final class Panel {
             model.openTask = key
             window.contentView = NSHostingView(rootView: BoardHost(model: model, state: state))
         } else {
-            window.contentView = NSHostingView(rootView: PanelHost(model: model).environment(model))
+            window.contentView = NSHostingView(rootView: PanelHost(model: model).environment(model).environment(state))
         }
         window.contentView?.layoutSubtreeIfNeeded()
         try #require(await waits { self.text(of: .description) == text })

@@ -312,6 +312,7 @@ private final class ChangeCounter: Sendable {
         let model = try await startWithHistory(never)
         if whileGitIsBusy { fake.hold("add") }
         for number in 1...2 {
+            await model.resolve(key, choosing: [.description: .theirs])
             makeConflict(in: model, mine: "Mine \(number)", theirs: "Theirs \(number)")
             await model.flush()
             if !whileGitIsBusy { await model.finishWork() }
@@ -588,6 +589,7 @@ private final class ChangeCounter: Sendable {
     func keepsManyVersionsLater() async throws {
         let model = try await startWithHistory(never)
         try await failToKeep(in: model)
+        await model.resolve(key, choosing: [.description: .theirs])
         makeConflict(in: model, mine: "Mine 2", theirs: "Theirs 2")
         makeConflict(in: model, "t2", mine: "Mine t2")
         await model.flush()
