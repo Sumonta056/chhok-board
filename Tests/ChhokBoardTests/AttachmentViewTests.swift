@@ -55,6 +55,55 @@ extension ViewTests {
             #expect(names == [.copy: ["a.png", "b.png"], .remove: [], .undo: ["a.png"]][work])
         }
 
+        private nonisolated enum Way: String, CaseIterable, CustomTestStringConvertible {
+            case paste, drop, dropOnText
+
+            var testDescription: String { rawValue }
+        }
+
+        @Test("T11-62 A pasted or dropped file is stored, but not while a sheet is open", arguments: Way.allCases, [false, true])
+        private func fileDuringASheet(way: Way, hasSheet: Bool) async throws {
+            _ = try #require(TestApplication.start())
+            let delegate = AppDelegate()
+            let panel = try await Panel(delegate: delegate)
+            let folder = FileManager.default.temporaryDirectory.appending(path: "ChhokBoardTests-\(UUID().uuidString)")
+            defer {
+                panel.window.openSheet = nil
+                panel.window.identifier = nil
+                panel.close()
+                try? FileManager.default.removeItem(at: folder)
+            }
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let url = folder.appending(path: "plan.pdf")
+            try Data("plan".utf8).write(to: url)
+            let item = NSPasteboardItem()
+            item.setString(url.absoluteString, forType: .fileURL)
+            panel.model.openTask = key
+            panel.window.identifier = NSUserInterfaceItemIdentifier("main")
+            try #require(NSApp.windows.contains { $0 === panel.window })
+            let title = try panel.view(of: .title)
+            try panel.moveFocus(to: way == .dropOnText ? title : panel.view(of: .description))
+            await panel.settle()
+            if hasSheet { panel.window.openSheet = NSPanel() }
+            try #require(AttachmentPaste.hasSheet == hasSheet)
+
+            if way == .paste {
+                let clipboard = try FakeClipboard(item)
+                defer { clipboard.end() }
+                let menuItem = NSMenuItem(title: "Paste", action: #selector(AppDelegate.paste), keyEquivalent: "")
+                #expect(delegate.validateMenuItem(menuItem) == !hasSheet)
+                delegate.paste(nil)
+            } else {
+                let drag = try FakeDrag(item, over: title)
+                defer { drag.end() }
+                try drag.drop()
+            }
+            if !hasSheet { _ = await panel.waits { panel.model.attachments[key]?.isEmpty == false } }
+            await panel.settle()
+            await panel.model.reload()
+            #expect(panel.model.attachments[key, default: []].map(\.name) == (hasSheet ? [] : ["plan.pdf"]))
+        }
+
         @Test("T11-35 An open panel shows the empty item of the file and does not change the file", arguments: [false, true])
         func openPanelKeepsTheFile(opensAfterTheChange: Bool) async throws {
             let panel = try await Panel(showsBoard: true)

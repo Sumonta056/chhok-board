@@ -499,6 +499,58 @@ extension ViewTests {
             #expect(panel.checklistFields.map(\.string) == saved)
         }
 
+        @Test("T11-61 An item that an Agent removed stays when the person erases the typed letter and types again",
+              arguments: [false, true], [false, true])
+        func erasedLetterInARemovedItem(isLetterUnfinished: Bool, usesUndo: Bool) async throws {
+            let panel = try await opened(["[ ] One", "[ ] Two"])
+            defer { panel.close() }
+            let field = panel.checklistFields[0]
+            try panel.moveFocus(to: field)
+            await panel.settle()
+            if isLetterUnfinished {
+                field.startLetter("ক")
+                try #require(field.hasMarkedText())
+                try await panel.change(checklist: ["[ ] Two"])
+            } else {
+                try await panel.changeUnseen(checklist: ["[ ] Two"])
+                field.type("x")
+            }
+            let two = ChecklistItem(text: "Two", done: false)
+            try await panel.expectSaved([ChecklistItem(text: isLetterUnfinished ? "Oneক" : "Onex", done: false), two])
+            try #require(panel.window.firstResponder === field)
+
+            if usesUndo {
+                #expect(await panel.chooseInEditMenu(.undo), "Undo is not available")
+            } else {
+                try await panel.pressDelete()
+            }
+            try await panel.expectSaved([ChecklistItem(text: "One", done: false), two])
+            #expect(panel.window.firstResponder === field, "The cursor leaves the item")
+            field.type("z")
+            try await panel.expectSaved([ChecklistItem(text: "Onez", done: false), two])
+        }
+
+        @Test("T11-63 The second of two changes of an Agent shows and is saved, also when the app already used the first one", arguments: [false, true])
+        func twoChangesBeforeOneShows(typesInTheOther: Bool) async throws {
+            let panel = try await opened(["[ ] One", "[ ] Two"])
+            defer { panel.close() }
+            let fields = panel.checklistFields
+            if typesInTheOther {
+                try panel.moveFocus(to: fields[1])
+                await panel.settle()
+            }
+            try panel.write(file: taskFile(["[ ] One, first", "[ ] Two", "[ ] First"]))
+            let first = try await panel.fileTasks()
+            try panel.write(file: taskFile(["[ ] One, second", "[ ] Two"]))
+            let second = try await panel.fileTasks()
+            panel.model.tasks = first
+            fields[0].showNewest()
+            try #require(fields[0].string == "One, first" && panel.checklistFields.count == 2)
+            panel.model.tasks = second
+            if typesInTheOther { fields[1].type("x") }
+            try await panel.expectSaved(["One, second", typesInTheOther ? "Twox" : "Two"].map { ChecklistItem(text: $0, done: false) })
+        }
+
         @Test("T11-60 An item that an Agent removes while the person types in it stays between the same items", arguments: [
             (1, ["Gamma", "Delta"], ["Beta", "Gamma", "Delta"]),
             (2, ["Alpha", "Delta"], ["Alpha", "Gamma", "Delta"]),

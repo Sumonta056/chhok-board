@@ -3,6 +3,37 @@ import AppKit
 import ObjectiveC
 import Testing
 
+final class FakeClipboard {
+    private typealias Make = @convention(c) (AnyClass, Selector) -> NSPasteboard
+
+    private static var current: NSPasteboard?
+
+    private static let isInstalled: Bool = {
+        let selector = NSSelectorFromString("generalPasteboard")
+        guard let method = class_getClassMethod(NSPasteboard.self, selector) else { return false }
+        let system = unsafeBitCast(method_getImplementation(method), to: Make.self)
+        let make: @convention(block) (AnyClass) -> NSPasteboard = { current ?? system($0, selector) }
+        let new = imp_implementationWithBlock(make)
+        method_setImplementation(method, new)
+        return method_getImplementation(method) == new
+    }()
+
+    private let pasteboard = NSPasteboard.withUniqueName()
+
+    init(_ item: NSPasteboardItem) throws {
+        try #require(Self.isInstalled)
+        Self.current = pasteboard
+        try #require(NSPasteboard.general.name == pasteboard.name, "The real clipboard is not replaced")
+        pasteboard.clearContents()
+        try #require(pasteboard.writeObjects([item]))
+    }
+
+    func end() {
+        Self.current = nil
+        pasteboard.releaseGlobally()
+    }
+}
+
 final class FakeDrag: NSObject, NSDraggingInfo {
     private typealias Make = @convention(c) (AnyClass, Selector, NSString) -> NSPasteboard
 

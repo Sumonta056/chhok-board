@@ -411,6 +411,26 @@ private func longList(_ count: Int) -> [ChecklistItem] {
         #expect(Array(draft.rows.map(\.id).dropFirst()) == ids)
     }
 
+    @Test("T11-61 An item that an Agent removed stays after the person changed its text, also with its old text", arguments: [
+        ("One", "Onez"), ("One ", "One z"), ("", "z"),
+    ])
+    func erasedLetterInARemovedItem(erased: String, typed: String) {
+        var draft = ChecklistDraft([item("One"), item("Two")])
+        let id = draft.rows[0].id
+        draft.update(from: [item("Two")], keeping: id)
+        draft.setText("One ", of: id)
+        #expect(draft.items == [item("Two")])
+        draft.setText("One ক", of: id)
+        #expect(draft.items == [item("One ক"), item("Two")])
+
+        draft.setText(erased, of: id)
+        #expect(draft.items.map(\.text) == [erased.trimmingCharacters(in: .whitespaces), "Two"].filter { !$0.isEmpty })
+        draft.dropRemovedItems(except: nil)
+        #expect(texts(draft) == [erased, "Two"])
+        draft.setText(typed, of: id)
+        #expect(draft.items == [item(typed), item("Two")])
+    }
+
     @Test("T11-60 An item that stays while an Agent removes it is between the same items as before", arguments: [
         ("Beta", ["Gamma", "Delta"], ["Beta", "Gamma", "Delta"]),
         ("Gamma", ["Delta"], ["Gamma", "Delta"]),
