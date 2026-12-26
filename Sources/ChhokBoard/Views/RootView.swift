@@ -5,7 +5,6 @@ struct RootView: View {
     @Environment(BoardModel.self) private var model
     @Environment(WindowState.self) private var window
     @AppStorage(PanelWidth.key) private var panelWidth = PanelWidth.standard
-    @State private var height = 0.0
 
     var body: some View {
         @Bindable var window = window
@@ -24,10 +23,7 @@ struct RootView: View {
             if shownProject == nil { window.showsProjectSettings = false }
         }
         .task { if Snapshot.folder == nil { await model.start() } }
-        .onGeometryChange(for: Double.self) { $0.size.height } action: { height = $0 }
-        .sheet(item: comparedTask) { task in
-            ConflictSheet(key: task.id, height: max(height - 32, ConflictSheet.smallestHeight))
-        }
+        .sheet(item: comparedTask) { ConflictSheet(key: $0.id, maximumHeight: .infinity) }
         .sheet(isPresented: $window.showsNewProject) { NewProjectSheet() }
         .sheet(isPresented: $window.showsProjectSettings) {
             if case .project(let id) = model.page { ProjectSettingsSheet(id: id) }

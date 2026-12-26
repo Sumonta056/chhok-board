@@ -30,6 +30,9 @@ private enum GitSettings {
 
 public actor GitHistory {
     private static let systemGit = "/usr/bin/git"
+    private static let keptVersions = "refs/chhok-board/kept"
+    private static let temporaryFiles = ":(exclude,glob)**/*.sb-????????-??????"
+    private static let maximumTries = 4
 
     private let root: URL
     private let git: URL
@@ -51,22 +54,23 @@ public actor GitHistory {
 
     public func commitAll(_ message: String) throws {
         try prepare()
-        let skipped = try innerRepositories()
-        let paths = skipped.isEmpty ? [] : ["--", "."] + skipped.map { ":(exclude,literal)\($0)" }
-        try run(["add", "-A"] + paths)
+        if let work = try openWork() {
+            throw GitError.failed("A \(work) is open in the folder of the board. Finish it, or stop it with git \(work) --abort.")
+        }
+        let skipped = try skippedPlaces()
+        try add(["-A", "--", ".", Self.temporaryFiles] + skipped.all.map { ":(exclude,literal)\($0)" })
         if try run(["diff", "--cached", "--quiet"], accepting: [0, 1]).code == 1 {
             try run(["commit", "-q", "-m", message])
         }
-        guard skipped.isEmpty else {
-            let names = skipped.map { "“\($0)”" }.joined(separator: ", ")
-            throw GitError.failed("The history does not have the changes in \(names), because it is a git repository itself.")
-        }
+        if let message = skipped.message { throw GitError.failed(message) }
     }
 
     public func record(_ text: String, at path: String, message: String) throws {
         try prepare()
         let blob = try run(["hash-object", "-w", "--stdin"], input: Data(text.utf8)).line
-        let parent = try object("HEAD")
+        let ref = try openWork() == nil ? "HEAD" : Self.keptVersions
+        let last = try object(ref)
+        let parent = try last ?? object("HEAD")
         if let parent, try object("\(parent):\(path)") == blob { return }
 
         let folder = FileManager.default.temporaryDirectory.appending(path: "ChhokBoard-\(UUID().uuidString)")
@@ -83,14 +87,63 @@ public actor GitHistory {
         let tree = try run(["write-tree"], index: index).line
         let parents = parent.map { ["-p", $0] } ?? []
         let commit = try run(["commit-tree"] + parents + ["-m", message, tree]).line
-        try run(["update-ref", "HEAD", commit, parent ?? ""])
+        try run(["update-ref", ref, commit, last ?? ""])
     }
 
     private func prepare() throws {
         if !hasGit { try findDeveloperTools() }
         hasGit = true
-        if !FileManager.default.fileExists(atPath: root.appending(path: ".git").path) {
-            try run(["init", "-q"])
+        guard isWithoutRepository else { return }
+        if hasEmptyHead { try? FileManager.default.removeItem(at: root.appending(path: ".git/HEAD")) }
+        try run(["init", "-q"])
+    }
+
+    private var hasEmptyHead: Bool {
+        let head = root.appending(path: ".git/HEAD").path
+        return (try? FileManager.default.attributesOfItem(atPath: head)[.size] as? Int) == 0
+    }
+
+    private var isWithoutRepository: Bool {
+        let files = FileManager.default
+        let folder = root.appending(path: ".git").path
+        guard let type = try? files.attributesOfItem(atPath: folder)[.type] as? FileAttributeType else { return true }
+        let isPartial = hasEmptyHead
+            || ["HEAD", "objects", "refs"].contains { !files.fileExists(atPath: "\(folder)/\($0)") }
+        guard type == .typeDirectory, isPartial else { return false }
+        return !["objects", "refs", "packed-refs"].contains { name in
+            var isFolder: ObjCBool = false
+            guard files.fileExists(atPath: "\(folder)/\(name)", isDirectory: &isFolder) else { return false }
+            guard isFolder.boolValue, let paths = files.enumerator(atPath: "\(folder)/\(name)") else { return true }
+            while paths.nextObject() != nil {
+                if paths.fileAttributes?[.type] as? FileAttributeType != .typeDirectory { return true }
+            }
+            return false
+        }
+    }
+
+    private func openWork() throws -> String? {
+        let files = FileManager.default
+        var folder = root.appending(path: ".git").path, isFolder: ObjCBool = false
+        if !files.fileExists(atPath: folder, isDirectory: &isFolder) || !isFolder.boolValue {
+            folder = try run(["rev-parse", "--absolute-git-dir"]).line
+        }
+        let signs = [
+            ("rebase-merge", "rebase"), ("rebase-apply", "rebase"), ("MERGE_HEAD", "merge"),
+            ("CHERRY_PICK_HEAD", "cherry-pick"), ("REVERT_HEAD", "revert"),
+        ]
+        if let sign = signs.first(where: { files.fileExists(atPath: "\(folder)/\($0.0)") }) { return sign.1 }
+        guard let steps = try? String(contentsOfFile: "\(folder)/sequencer/todo", encoding: .utf8) else { return nil }
+        return steps.hasPrefix("revert") ? "revert" : "cherry-pick"
+    }
+
+    private func add(_ arguments: [String]) throws {
+        for number in 1...Self.maximumTries {
+            do {
+                try run(["add"] + arguments)
+                return
+            } catch GitError.failed(let message) where message.contains("No such file or directory") && number < Self.maximumTries {
+                Thread.sleep(forTimeInterval: 0.1)
+            }
         }
     }
 
@@ -108,34 +161,37 @@ public actor GitHistory {
         return result.code == 0 ? result.line : nil
     }
 
-    private func innerRepositories() throws -> [String] {
-        let found = foldersWithGit()
-        guard !found.isEmpty else { return [] }
-        let outer = Set(found.filter { path in !found.contains { path.hasPrefix($0 + "/") } })
-        let input = Data(outer.map { $0 + "\0" }.joined().utf8)
+    private func skippedPlaces() throws -> SkippedPlaces {
+        let found = findPlaces()
+        guard !found.all.isEmpty else { return found }
+        let input = Data(found.all.map { $0 + "\0" }.joined().utf8)
         let ignored = try run(["check-ignore", "-z", "--stdin"], input: input, accepting: [0, 1])
-        return outer.subtracting(ignored.text.split(separator: "\0").map(String.init)).sorted()
+        return found.without(Set(ignored.text.split(separator: "\0").map(String.init)))
     }
 
-    private func foldersWithGit() -> [String] {
+    private func findPlaces() -> SkippedPlaces {
         let base = FolderWatcher.realPath(of: root)
         var start = [strdup(base), nil]
         defer { free(start[0]) }
-        guard let tree = fts_open(&start, FTS_PHYSICAL | FTS_NOCHDIR | FTS_NOSTAT, nil) else { return [] }
+        var found = SkippedPlaces()
+        guard let tree = fts_open(&start, FTS_PHYSICAL | FTS_NOCHDIR | FTS_NOSTAT, nil) else { return found }
         defer { fts_close(tree) }
-        var found: [String] = []
         while let entry = fts_read(tree) {
-            guard entry.pointee.fts_namelen == 4, entry.pointee.fts_info != FTS_DP else { continue }
-            let path = String(cString: entry.pointee.fts_path)
-            guard path.hasSuffix("/.git") else { continue }
-            fts_set(tree, entry, FTS_SKIP)
-            let folder = path.dropFirst(base.count + 1).dropLast("/.git".count)
-            let isFile = entry.pointee.fts_info != FTS_D
-            if entry.pointee.fts_level > 1, isFile || FileManager.default.fileExists(atPath: path + "/HEAD") {
-                found.append(String(folder))
+            let info = Int32(entry.pointee.fts_info), level = entry.pointee.fts_level
+            guard info != FTS_DP, level > 0 else { continue }
+            func path() -> String { String(String(cString: entry.pointee.fts_path).dropFirst(base.count + 1)) }
+            if entry.pointee.fts_namelen == 4, path().split(separator: "/").last == ".git" {
+                fts_set(tree, entry, FTS_SKIP)
+                if level > 1, info != FTS_D || FileManager.default.fileExists(atPath: "\(base)/\(path())/HEAD") {
+                    found.repositories.append(String(path().dropLast("/.git".count)))
+                }
+            } else if faccessat(AT_FDCWD, entry.pointee.fts_path, info == FTS_D ? R_OK | X_OK : R_OK, AT_SYMLINK_NOFOLLOW) != 0,
+                      errno == EACCES || errno == EPERM {
+                fts_set(tree, entry, FTS_SKIP)
+                found.unreadable.append(path())
             }
         }
-        return found
+        return found.withoutInnerPlaces
     }
 
     @discardableResult
@@ -152,6 +208,32 @@ public actor GitHistory {
             throw GitError.failed(message.isEmpty ? "git \(arguments[0]) stopped with code \(result.code)." : message)
         }
         return result
+    }
+}
+
+private struct SkippedPlaces {
+    var repositories: [String] = []
+    var unreadable: [String] = []
+
+    var all: [String] { repositories + unreadable }
+
+    var withoutInnerPlaces: SkippedPlaces {
+        without(Set(all.filter { path in repositories.contains { path.hasPrefix($0 + "/") } }))
+    }
+
+    var message: String? {
+        let parts = [
+            (repositories, "because it is a git repository itself"), (unreadable, "because the app cannot read it"),
+        ].filter { !$0.0.isEmpty }.map { places, reason in
+            "\(places.sorted().map { "“\($0)”" }.joined(separator: ", ")), \(reason)"
+        }
+        return parts.isEmpty ? nil : "The history does not have the changes in \(parts.joined(separator: ", and in "))."
+    }
+
+    func without(_ paths: Set<String>) -> SkippedPlaces {
+        SkippedPlaces(
+            repositories: repositories.filter { !paths.contains($0) }, unreadable: unreadable.filter { !paths.contains($0) }
+        )
     }
 }
 

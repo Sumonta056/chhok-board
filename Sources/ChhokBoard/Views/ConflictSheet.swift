@@ -2,14 +2,13 @@ import ChhokBoardKit
 import SwiftUI
 
 struct ConflictSheet: View {
-    static let smallestHeight = 528.0
-
     let key: TaskKey
-    var height = Self.smallestHeight
+    var maximumHeight = 528.0
 
     @Environment(BoardModel.self) private var model
     @Environment(WindowState.self) private var window
     @State private var last: TaskConflict?
+    @State private var endOfDoubleClick: ContinuousClock.Instant?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -37,12 +36,12 @@ struct ConflictSheet: View {
         }
         .padding(Space.xxl)
         .frame(width: 760)
-        .frame(maxHeight: height)
+        .frame(maxHeight: maximumHeight)
         .background(Color.card)
         .onAppear { model.actionError = nil }
         .onDisappear { model.actionError = nil }
         .onChange(of: model.conflicts[key], initial: true) { _, conflict in
-            if let conflict { last = conflict } else { close() }
+            if let conflict { last = conflict } else { closeAfterDoubleClick() }
         }
     }
 
@@ -95,11 +94,23 @@ struct ConflictSheet: View {
     }
 
     private func keep(_ field: TaskField, _ side: Side) {
+        if let click = NSApp.currentEvent, [.leftMouseDown, .leftMouseUp].contains(click.type) {
+            guard click.clickCount < 2 else { return }
+            endOfDoubleClick = .now + .seconds(NSEvent.doubleClickInterval)
+        }
         Task {
             await model.resolve(key, choosing: [field: side])
             if let error = model.actionError {
                 AccessibilityNotification.Announcement("Your answer was not saved. \(error)").post()
             }
+        }
+    }
+
+    private func closeAfterDoubleClick() {
+        guard let endOfDoubleClick else { return close() }
+        Task {
+            try? await Task.sleep(until: endOfDoubleClick, clock: .continuous)
+            if model.conflicts[key] == nil { close() }
         }
     }
 
@@ -117,22 +128,37 @@ private struct ConflictSides: View {
     @Environment(\.locale) private var locale
 
     var body: some View {
-        HStack(alignment: .top, spacing: Space.lg) {
-            side("Your version", of: conflict.mine, button: "Keep my version", .mine)
-            side("Version on disk", of: conflict.theirs, button: "Keep this version", .theirs)
+        VStack(alignment: .leading, spacing: Space.md) {
+            HStack(alignment: .top, spacing: Space.lg) {
+                side("Your version", of: conflict.mine, button: "Keep my version", .mine)
+                side("Version on disk", of: conflict.theirs, button: "Keep this version", .theirs)
+            }
+            if looksTheSame {
+                Text("The versions differ only in spaces or line breaks.")
+                    .text(13, line: 20)
+                    .foregroundStyle(Color.second)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
+    private var looksTheSame: Bool {
+        let texts = [conflict.mine, conflict.theirs].map { field.text(of: $0, locale: locale).filter { !$0.isWhitespace } }
+        return texts[0] == texts[1]
+    }
+
     private func side(_ name: String, of task: BoardTask, button: String, _ side: Side) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let text = field.text(of: task, locale: locale)
+        let isEmpty = text.allSatisfy(\.isWhitespace)
+        return VStack(alignment: .leading, spacing: 0) {
             Text(name)
                 .text(13, line: 20, .semibold)
                 .foregroundStyle(Color.ink)
                 .padding(.bottom, Space.sm)
             ScrollView {
-                Text(field.text(of: task, locale: locale))
+                Text(isEmpty ? "Empty" : text)
                     .text(14, line: 22)
-                    .foregroundStyle(Color.ink)
+                    .foregroundStyle(isEmpty ? Color.muted : .ink)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(Space.md)
@@ -154,7 +180,7 @@ private extension TaskField {
     var title: String { name.prefix(1).uppercased() + name.dropFirst() }
 
     func text(of task: BoardTask, locale: Locale) -> String {
-        let text = switch self {
+        switch self {
         case .title: task.title
         case .status: task.status
         case .priority: task.priority.rawValue.capitalized
@@ -167,6 +193,5 @@ private extension TaskField {
         case .description: task.description.trimmingCharacters(in: .newlines)
         case .order: ""
         }
-        return text.isEmpty ? "No \(name)" : text
     }
 }

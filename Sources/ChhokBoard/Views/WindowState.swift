@@ -13,6 +13,6 @@ final class WindowState {
     let drag = CardDrag()
 
     func startQuickAdd(in model: BoardModel) {
-        if !showsNewProject, !showsProjectSettings, model.startQuickAdd() == .needsProject { showsNewProject = true }
+        if comparedTask == nil, !showsNewProject, !showsProjectSettings, model.startQuickAdd() == .needsProject { showsNewProject = true }
     }
 }

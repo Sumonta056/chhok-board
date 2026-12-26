@@ -22,6 +22,11 @@ extension BoardModel {
         return Set(changes.map(\.old)).filter { $0 != status && currentName(of: $0, after: changes) == status }
     }
 
+    private func newStatusNames(in project: String) -> [String: String] {
+        let changes = statusChanges.filter { $0.project == project }
+        return Dictionary(changes.map { ($0.old, currentName(of: $0.old, after: changes)) }) { first, _ in first }
+    }
+
     private func currentName(of name: String, after changes: [StatusChange]) -> String {
         guard let start = changes.lastIndex(where: { $0.old == name }) else { return name }
         return changes[start...].reduce(name) { $1.old == $0 ? $1.new : $0 }
@@ -43,7 +48,10 @@ extension BoardModel {
             let choices = choices.filter { isLocked($0.key, of: key) }
             guard let conflict = conflicts[key], !choices.isEmpty else { return }
             do {
-                finish(choices, with: try await disk.write(choices, for: conflict), for: conflict)
+                let answer = try await disk.write(
+                    choices, for: conflict, over: tasks[key] ?? conflict.theirs, newStatusNames: newStatusNames(in: key.project)
+                )
+                finish(choices, with: answer, for: conflict)
                 actionError = nil
             } catch {
                 actionError = error.localizedDescription
@@ -54,9 +62,12 @@ extension BoardModel {
 
     func followFiles(in snapshot: BoardSnapshot) {
         for (key, conflict) in conflicts where !isBroken(key) {
-            guard var theirs = snapshot.tasks[key] else { continue }
+            guard var theirs = snapshot.tasks[key] ?? tasks[key] else { continue }
             let project = snapshot.projects.first { $0.id == key.project }
-            if project?.status(named: theirs.status) == nil { theirs.status = conflict.theirs.status }
+            if project?.status(named: theirs.status) == nil, let name = newStatusNames(in: key.project)[theirs.status],
+               project?.status(named: name) != nil {
+                theirs.status = name
+            }
             let next = conflict.following(theirs)
             if next != conflict { conflicts[key] = next }
         }
