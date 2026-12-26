@@ -499,6 +499,25 @@ extension ViewTests {
             #expect(panel.checklistFields.map(\.string) == saved)
         }
 
+        @Test("T11-58 A drag of an item that an Agent replaced does not move the new item", arguments: [
+            nil, "Pay the rent", "Order the tickets",
+        ])
+        func dragOfAReplacedItem(text: String?) async throws {
+            let panel = try await opened(["[ ] One", "[ ] Two", "[ ] Three"])
+            defer { panel.close() }
+            let state = ChecklistState(try #require(panel.checklist), key: key)
+            let ids = state.draft.rows.map(\.id)
+            state.middles = Dictionary(uniqueKeysWithValues: zip(ids, [10.0, 40, 70]))
+            state.drag(ids[0], from: .zero, to: 14, in: panel.model)
+            try #require(state.draft.rows.map(\.id) == ids)
+            if let text { try await panel.changeUnseen(checklist: ["[ ] \(text)", "[ ] Two", "[ ] Three"]) }
+            for place in [80.0, 84] { state.drag(ids[0], from: .zero, to: place, in: panel.model) }
+            state.endDrag()
+            let expected = text.map { [$0, "Two", "Three"] } ?? ["Two", "Three", "One"]
+            #expect(state.draft.rows.map(\.text) == expected)
+            try await panel.expectSaved(expected.map { ChecklistItem(text: $0, done: false) })
+        }
+
         @Test("T11-61 An item that an Agent removed stays when the person erases the typed letter and types again",
               arguments: [false, true], [false, true])
         func erasedLetterInARemovedItem(isLetterUnfinished: Bool, usesUndo: Bool) async throws {
