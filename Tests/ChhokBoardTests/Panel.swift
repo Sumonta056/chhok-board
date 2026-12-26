@@ -91,7 +91,7 @@ final class Panel {
             model.openTask = key
             window.contentView = NSHostingView(rootView: BoardHost(model: model, state: state))
         } else {
-            window.contentView = NSHostingView(rootView: PanelHost(model: model).environment(model))
+            window.contentView = NSHostingView(rootView: PanelHost(model: model).environment(model).environment(state))
         }
         window.contentView?.layoutSubtreeIfNeeded()
         try #require(await waits { self.text(of: .description) == text })
@@ -102,6 +102,7 @@ final class Panel {
         window.contentView = nil
         window.close()
         app.testWindow = nil
+        app.sentEvent = nil
         try? FileManager.default.removeItem(at: root)
     }
 
@@ -175,6 +176,23 @@ final class Panel {
         app.nextEvents.forEach(window.sendEvent)
         app.nextEvents = []
         await settle()
+    }
+
+    func click(at place: NSPoint, count: Int = 1) throws {
+        try #require(window.isOutsideTheScreens)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = try event(type, at: place, count: count)
+            app.sentEvent = event
+            window.sendEvent(event)
+        }
+    }
+
+    func event(_ type: NSEvent.EventType, at place: NSPoint, count: Int) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(
+            with: type, location: window.convertPoint(fromScreen: place), modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+            eventNumber: 1, clickCount: count, pressure: type == .leftMouseDown ? 1 : 0
+        ))
     }
 
     func takesFirstClick(_ field: Field) throws -> Bool {
@@ -476,9 +494,11 @@ final class HiddenWindow: NSWindow {
     }
 
     private(set) var sheetCount = 0
+    private(set) weak var openSheet: NSWindow?
 
     override func beginSheet(_ sheet: NSWindow, completionHandler: ((NSApplication.ModalResponse) -> Void)? = nil) {
         sheetCount += 1
+        openSheet = sheet
     }
 
     override func orderFrontRegardless() {}

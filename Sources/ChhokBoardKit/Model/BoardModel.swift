@@ -33,12 +33,15 @@ public final class BoardModel {
     public var filter = BoardFilter()
     var shownNotice: Notice?
     var waitingNotice: Notice?
+    var historyNotice: Notice?
 
     public internal(set) var conflicts: [TaskKey: TaskConflict] = [:]
 
     let disk: BoardDisk
     let saveDelay: Duration
     var projectChanges = 0
+    var answers = 0
+    @ObservationIgnored public var leaveFields: (TaskKey, [TaskField]) -> Void = { _, _ in }
     var trashing: Set<TaskKey> = []
     var trashWork: [UUID: Task<Void, Never>] = [:]
     var drafts: [TaskKey: TaskDraft] = [:]
@@ -46,6 +49,7 @@ public final class BoardModel {
     var saveErrors: [TaskKey: String] = [:]
     var saveCount = 0
     var renamedStatuses: [RenamedStatus] = []
+    var statusChanges: [StatusChange] = []
     private var hasOpenedPage = false
     var saveTimer: Task<Void, Never>?
     var lastFlush: Task<Void, Never>?
@@ -56,18 +60,34 @@ public final class BoardModel {
     var needsReload = false
     var retriedSnapshot: BoardSnapshot?
     var brokenTasks: [TaskKey: BoardTask] = [:]
+    var history: GitHistory?
+    let historyTimes: HistoryTimes
+    var unkeptVersions: [UnkeptVersion] = []
+    var firstUncommittedChange: ContinuousClock.Instant?
+    var commitTimer: Task<Void, Never>?
+    var lastHistoryRound: Task<Void, Never>?
+    var waitingHistoryRound: Task<Void, Never>?
+    var hasShownHistoryError = false
 
-    public convenience init(disk: BoardDisk, saveDelay: Duration = .milliseconds(500)) {
-        self.init(disk: disk, saveDelay: saveDelay, changes: FolderWatcher.changes(in:))
+    public convenience init(disk: BoardDisk, saveDelay: Duration = .milliseconds(500), history: GitHistory? = nil) {
+        self.init(disk: disk, saveDelay: saveDelay, history: history, changes: FolderWatcher.changes(in:))
     }
 
-    init(disk: BoardDisk, saveDelay: Duration, changes: @escaping @Sendable (URL) -> AsyncStream<Void>) {
+    init(
+        disk: BoardDisk, saveDelay: Duration, history: GitHistory? = nil, historyTimes: HistoryTimes = HistoryTimes(),
+        changes: @escaping @Sendable (URL) -> AsyncStream<Void>
+    ) {
         self.disk = disk
         self.saveDelay = saveDelay
+        self.history = history
+        self.historyTimes = historyTimes
         self.changes = changes
     }
 
-    isolated deinit { watch?.cancel() }
+    isolated deinit {
+        watch?.cancel()
+        commitTimer?.cancel()
+    }
 
     public func start() async {
         await watchFolder()
@@ -117,6 +137,7 @@ public final class BoardModel {
             var snapshot = try await loadAfterSaves()
             retryFailedSaves(after: snapshot)
             problems = snapshot.problems
+            followFiles(in: snapshot)
             dropMovesOfRemovedFiles(in: snapshot)
             keepOpenWork(in: &snapshot)
             projects = snapshot.projects

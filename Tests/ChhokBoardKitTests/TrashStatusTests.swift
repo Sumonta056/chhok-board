@@ -194,6 +194,125 @@ private let changes = [
         try await expectSelectedStatusAfterTheRepair(model)
     }
 
+    @Test("T10-28 The title of an Agent stays after Undo and a repair when its file was correct for a moment while the trash started")
+    func titleOfTheAgentStaysAfterUndo() async throws {
+        let model = try await makeModel(board, disk: trash.disk)
+        model.openTask = key
+        board.write("home/t1.md", text("To Do", extra: "<<<<<<< HEAD\n"))
+        await model.reload()
+        try #require(model.isBroken(key))
+        try #require(model.tasks[key]?.title == "Task t1")
+
+        let stop = DiskStop()
+        Task { await trash.disk.wait(for: stop) }
+        try await waits { stop.isBusy }
+        board.write("home/t1.md", text("To Do", title: "Title of the Agent"))
+        let loading = Task { await model.reload() }
+        for _ in 0..<50 { await Task.yield() }
+        trash.hold()
+        let moving = Task { await model.trash(key) }
+        for _ in 0..<50 { await Task.yield() }
+        stop.release()
+        try await waits { trash.isBusy && model.tasks[key]?.title == "Title of the Agent" }
+        let broken = text("To Do", title: "Title of the Agent", extra: "<<<<<<< HEAD\n")
+        board.write("home/t1.md", broken)
+        model.edit(key) { $0.order = 7000 }
+        trash.release()
+        await moving.value
+        await loading.value
+        try #require(model.tasks[key] == nil)
+
+        try await undoOnly(in: model)
+        #expect(board.read("home/t1.md") == broken)
+        #expect(model.tasks[key]?.title == "Title of the Agent")
+        board.write("home/t1.md", text("To Do", title: "Title of the Agent"))
+        await model.reload()
+        await model.flush()
+        await model.reload()
+        #expect(board.read("home/t1.md").contains("title: Title of the Agent\nstatus: To Do\n"))
+        #expect(model.tasks[key]?.title == "Title of the Agent")
+        expectClean(model)
+    }
+
+    @Test("T10-29 A new order of a broken Task during the trash is saved after Undo and a repair")
+    func orderOfABrokenTaskStaysAfterUndo() async throws {
+        let model = try await makeModel(board, disk: trash.disk)
+        model.openTask = key
+        board.write("home/t1.md", text("To Do", extra: "<<<<<<< HEAD\n"))
+        await model.reload()
+        trash.hold()
+        let moving = Task { await model.trash(key) }
+        try await waits { trash.isBusy }
+        model.edit(key) { $0.order = 7000 }
+        trash.release()
+        await moving.value
+        try #require(model.tasks[key] == nil)
+
+        try await undoOnly(in: model)
+        #expect(model.tasks[key]?.order == 7000)
+        board.write("home/t1.md", text("To Do", title: "Title of the Agent"))
+        await model.reload()
+        await model.flush()
+        await model.reload()
+        #expect(board.read("home/t1.md") == text("To Do", title: "Title of the Agent", order: 7000))
+        #expect(model.tasks[key]?.order == 7000)
+        expectClean(model)
+    }
+
+    @Test("T10-36 After the Trash, a rename and Undo, a conflict in status shows the new name",
+          arguments: ["Done", "In Progress"])
+    func conflictAfterUndoShowsTheNewName(_ renamed: String) async throws {
+        let model = try await makeModel(board, disk: trash.disk)
+        board.write("home/t1.md", text("In Progress"))
+        model.setStatus("Done", for: key)
+        await model.flush()
+        try #require(model.conflicts[key]?.fields == [.status])
+        await model.trash(key)
+        try #require(model.tasks[key] == nil)
+        try await model.renameStatus(renamed, to: "Next", in: "home")
+        try await undo(in: model)
+
+        let conflict = try #require(model.conflicts[key])
+        #expect(conflict.fields == [.status])
+        #expect(conflict.mine.status == (renamed == "Done" ? "Next" : "Done"))
+        #expect(conflict.theirs.status == (renamed == "In Progress" ? "Next" : "In Progress"))
+        #expect(board.read("home/t1.md") == text("In Progress"))
+        #expect(!model.hasUnsavedEdits)
+    }
+
+    @Test("T10-60 A Status that gets a new name or goes away while the Task is in the Trash is the same in the question, the file and the panel",
+          arguments: [false, true], [Side.mine, .theirs])
+    func answerAfterTheStatusChangedInTheTrash(isRemoved: Bool, _ side: Side) async throws {
+        let model = try await makeModel(board, disk: trash.disk)
+        board.write("home/t1.md", text("In Progress"))
+        model.setStatus("Done", for: key)
+        await model.flush()
+        try #require(model.conflicts[key]?.fields == [.status])
+        await model.trash(key)
+        try #require(model.tasks[key] == nil)
+        if isRemoved {
+            try await model.removeStatus("In Progress", movingTasksTo: "To Do", in: "home")
+        } else {
+            try await model.renameStatus("In Progress", to: "Doing", in: "home")
+        }
+        try await undo(in: model)
+        let conflict = try #require(model.conflicts[key])
+        #expect(conflict.mine.status == "Done")
+        #expect(conflict.theirs.status == (isRemoved ? "To Do" : "Doing"))
+
+        await model.resolve(key, choosing: [.status: side])
+        let shown = side == .mine ? conflict.mine.status : conflict.theirs.status
+        for _ in 0..<2 {
+            #expect(board.read("home/t1.md").contains("status: \(shown)\n"), "The file has a different Status than the question")
+            #expect(model.tasks[key]?.status == shown)
+            #expect(!model.hasUnknownStatus(key))
+            #expect(model.actionError == nil)
+            expectClean(model)
+            await model.flush()
+            await model.reload()
+        }
+    }
+
     private func textWithoutOrder(_ extra: String = "") -> String {
         "---\ntitle: Task t1\nstatus: To Do\n\(extra)---\n"
     }

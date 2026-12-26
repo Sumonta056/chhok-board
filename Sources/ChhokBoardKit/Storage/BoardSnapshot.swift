@@ -41,6 +41,7 @@ public struct BoardSnapshot: Equatable, Sendable {
     public var tasks: [TaskKey: BoardTask] = [:]
     public var attachments: [TaskKey: [Attachment]] = [:]
     public var problems: [FileProblem] = []
+    var tasksWithoutStatus: Set<TaskKey> = []
 
     public init() {}
 }

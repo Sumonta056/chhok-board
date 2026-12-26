@@ -5,6 +5,10 @@ public enum TaskFile {
         try decode(FrontMatter(text: text), id: id, defaultStatus: defaultStatus)
     }
 
+    static func hasStatus(_ text: String) throws(FormatError) -> Bool {
+        try FrontMatter(text: text).text("status") != nil
+    }
+
     public static func encode(_ task: BoardTask, over text: String?) throws(FormatError) -> String {
         guard let text else { return newFile(task) }
         var header = try FrontMatter(text: text)

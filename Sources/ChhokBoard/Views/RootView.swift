@@ -23,6 +23,7 @@ struct RootView: View {
             if shownProject == nil { window.showsProjectSettings = false }
         }
         .task { if Snapshot.folder == nil { await model.start() } }
+        .sheet(item: comparedTask) { ConflictSheet(key: $0.id, maximumHeight: .infinity) }
         .sheet(isPresented: $window.showsNewProject) { NewProjectSheet() }
         .sheet(isPresented: $window.showsProjectSettings) {
             if case .project(let id) = model.page { ProjectSettingsSheet(id: id) }
@@ -52,6 +53,10 @@ struct RootView: View {
                 }
             }
         }
+    }
+
+    private var comparedTask: Binding<ComparedTask?> {
+        Binding { window.comparedTask.map(ComparedTask.init) } set: { window.comparedTask = $0?.id }
     }
 
     private var shownProject: String? {
@@ -85,6 +90,10 @@ struct RootView: View {
             }
         }
     }
+}
+
+private struct ComparedTask: Identifiable {
+    let id: TaskKey
 }
 
 private struct StartState<Actions: View>: View {
