@@ -10,12 +10,23 @@ private nonisolated enum Typing: String, CaseIterable, CustomTestStringConvertib
     var testDescription: String { rawValue }
 }
 
+nonisolated enum DuePart: String, CaseIterable, CustomTestStringConvertible {
+    case dueDate, reminder
+
+    static let start = Due(day: Day("2027-03-03")!, remind: .morning)
+
+    var testDescription: String { rawValue }
+}
+
 extension Panel {
     func ringPixels(around field: Field) throws -> Int {
+        try ringPixels(around: view(of: field), margin: field == .title ? 8 : 18)
+    }
+
+    func ringPixels(around view: NSView, margin: Double) throws -> Int {
         let content = try #require(window.contentView)
-        let view = try view(of: field)
         let text = view.convert(view.bounds, to: nil)
-        let outer = content.convert(text.insetBy(dx: field == .title ? -8 : -18, dy: field == .title ? -8 : -18), from: nil).intersection(content.bounds)
+        let outer = content.convert(text.insetBy(dx: -margin, dy: -margin), from: nil).intersection(content.bounds)
         let image = try #require(content.bitmapImageRepForCachingDisplay(in: outer))
         content.cacheDisplay(in: outer, to: image)
         let bytes = try #require(image.bitmapData)
@@ -28,6 +39,41 @@ extension Panel {
             }
         }
         return count
+    }
+
+    func addDueDate() async throws {
+        try write(file: "---\ntitle: Alpha beta\nstatus: To Do\ntags: [Bug, Design]\ndue: 2027-03-03\nremind: \"09:00\"\norder: 1000\n---\n\n\(start)")
+        await model.reload()
+        await settle()
+        try #require(model.tasks[key]?.due == DuePart.start)
+    }
+
+    func picker(of part: DuePart) throws -> NSDatePicker {
+        func pickers(in view: NSView) -> [NSDatePicker] {
+            [view as? NSDatePicker].compactMap(\.self) + view.subviews.flatMap(pickers)
+        }
+        let all = pickers(in: try #require(window.contentView))
+        try #require(all.count == 2, "The panel does not have a Due Date and a Reminder")
+        return try #require(all.first { $0.datePickerElements == (part == .dueDate ? .yearMonthDay : .hourMinute) })
+    }
+
+    func pressUp() async throws {
+        let up = String(try #require(UnicodeScalar(NSUpArrowFunctionKey)))
+        try await press(up, code: 126, modifiers: [.function, .numericPad])
+    }
+
+    func lock(_ part: DuePart) async throws {
+        try moveFocus(to: picker(of: part))
+        await settle()
+        try await pressUp()
+        let mine = try #require(model.tasks[key]?.due)
+        try #require(part == .dueDate ? mine.day != DuePart.start.day : mine.remind != DuePart.start.remind, "The key does not change the \(part)")
+        try write(file: "---\ntitle: Alpha beta\nstatus: To Do\ntags: [Bug, Design]\ndue: 2027-06-20\nremind: \"17:30\"\norder: 1000\n---\n\n\(start)")
+        await model.flush()
+        await settle()
+        let conflict = try #require(model.conflicts[key])
+        try #require(conflict.fields == [.due])
+        #expect(conflict.mine.due == mine, "The change of the person is lost")
     }
 }
 
@@ -87,6 +133,49 @@ extension ViewTests {
             let saved = try #require(try await panel.savedTasks()[key])
             #expect(field.text(of: saved).contains(field.word + "Z"))
             #expect(await panel.waits { (try? panel.ringPixels(around: field)) ?? 0 > 200 }, "The open field has no ring")
+        }
+
+        @Test("T10-80 A Due Date and a Reminder that a conflict locks lose the cursor and the ring, the next keys go to no field, and they open after the answer",
+              arguments: DuePart.allCases)
+        func lockedDue(_ part: DuePart) async throws {
+            let panel = try await Panel(showsBoard: true)
+            defer { panel.close() }
+            panel.window.showOutsideTheScreens()
+            try await panel.addDueDate()
+            let picker = try panel.picker(of: part)
+            func ring() -> Int? { try? panel.ringPixels(around: picker, margin: 12) }
+            try panel.moveFocus(to: picker)
+            #expect(await panel.waits { ring() ?? 0 > 100 }, "The test cannot see the ring")
+            try await panel.lock(part)
+
+            #expect(panel.window.firstResponder === panel.window, "The locked field keeps the cursor, or a different field gets it")
+            #expect(!picker.isEnabled)
+            #expect(await panel.waits { ring() == 0 }, "The locked field keeps the ring")
+
+            let texts = Field.allCases.map(panel.text), before = boardTexts(in: panel), files = try panel.files()
+            let task = panel.model.tasks[key], conflict = panel.model.conflicts[key], date = picker.dateValue
+            try await panel.press("5", code: 23)
+            try await panel.pressUp()
+            await panel.model.flush()
+            #expect(picker.dateValue == date)
+            #expect(Field.allCases.map(panel.text) == texts)
+            #expect(boardTexts(in: panel) == before)
+            #expect(panel.model.tasks[key] == task)
+            #expect(try panel.files() == files)
+            #expect(panel.model.conflicts[key] == conflict)
+
+            await panel.model.resolve(key, choosing: [.due: .mine])
+            await panel.settle()
+            #expect(panel.window.firstResponder === panel.window, "The field takes the cursor by itself")
+            let opened = try panel.picker(of: part)
+            #expect(opened.isEnabled)
+            let kept = try #require(panel.model.tasks[key]?.due)
+            #expect(kept == conflict?.mine.due)
+            try panel.moveFocus(to: opened)
+            try await panel.pressUp()
+            let saved = try #require(try await panel.savedTasks()[key]?.due)
+            #expect(part == .dueDate ? saved.day != kept.day : saved.remind != kept.remind, "The open field takes no key")
+            #expect(await panel.waits { ring() ?? 0 > 100 }, "The open field has no ring")
         }
 
         @Test("T10-80 The cursor stays in its field when a conflict locks a different field", arguments: Field.allCases)

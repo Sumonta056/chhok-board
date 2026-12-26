@@ -4,7 +4,7 @@
 
 **Blocked by:** 09: Change projects and statuses
 
-**Status:** todo
+**Status:** review
 
 **Test cases:** [14-connect-agents-to-the-board](../../.claude/test-cases/14-connect-agents-to-the-board.md)
 

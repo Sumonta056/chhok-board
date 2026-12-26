@@ -4,7 +4,7 @@
 
 **Blocked by:** 05: Show agent changes live
 
-**Status:** todo
+**Status:** done
 
 **Test cases:** [10-keep-history-and-solve-conflicts](../../.claude/test-cases/10-keep-history-and-solve-conflicts.md)
 
@@ -12,14 +12,14 @@
 
 ## Done when
 
-- [ ] The app commits changes in the Central Folder after five seconds without a change
-- [ ] The commits work when the person uses commit signing or global git hooks
-- [ ] The history works when a parent folder is also a git repository
-- [ ] A conflict shows on the card and in the panel, and the person can compare both versions
-- [ ] The history has both versions as soon as the conflict starts, also when the app closes before the answer
-- [ ] The fields in the conflict are locked until the person answers. Other fields stay open
-- [ ] A change that an Agent makes while the question is open does not get lost
-- [ ] A git error does not stop the person from work on the Board
+- [x] The app commits changes in the Central Folder after five seconds without a change
+- [x] The commits work when the person uses commit signing or global git hooks
+- [x] The history works when a parent folder is also a git repository
+- [x] A conflict shows on the card and in the panel, and the person can compare both versions
+- [x] The history has both versions as soon as the conflict starts, also when the app closes before the answer
+- [x] The fields in the conflict are locked until the person answers. Other fields stay open
+- [x] A change that an Agent makes while the question is open does not get lost
+- [x] A git error does not stop the person from work on the Board
 
 ## Stages
 
