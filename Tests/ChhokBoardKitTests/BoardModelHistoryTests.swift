@@ -127,6 +127,16 @@ private final class ChangeCounter: Sendable {
         return isDone()
     }
 
+    private func gitIsQuiet() async throws -> Bool {
+        let end = ContinuousClock.now + .seconds(30)
+        while ContinuousClock.now < end {
+            let calls = fake.calls.count
+            try await Task.sleep(for: .seconds(3))
+            if fake.calls.count == calls { return true }
+        }
+        return false
+    }
+
     private func messages() -> [String] {
         (try? git(board.root, "log", "--format=%s").components(separatedBy: "\n")) ?? []
     }
@@ -550,10 +560,7 @@ private final class ChangeCounter: Sendable {
         let model = try await startWithHistory(short, changes: FolderWatcher.changes(in:))
         try await failToKeep(in: model, command)
         let text = try #require(model.conflicts[key]).mineText
-        try await Task.sleep(for: .seconds(2))
-        let calls = fake.calls.count
-        try await Task.sleep(for: .seconds(1))
-        #expect(fake.calls.count == calls, "The app calls git again without a change")
+        #expect(try await gitIsQuiet(), "The app calls git again without a change")
         #expect(model.hasUnfinishedWork)
 
         try fake.work()

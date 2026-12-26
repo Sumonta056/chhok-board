@@ -125,6 +125,28 @@ private enum Move: CaseIterable, Sendable {
         #expect(try onDisk().description == "Mine\n")
     }
 
+    @Test("T10-12 A move in the same column while the answer is written does not change the selected Status", arguments: [Side.mine, .theirs])
+    func moveDuringTheAnswer(_ side: Side) async throws {
+        let held = HeldDisk(board)
+        let model = try await modelWithConflict(in: [.status], disk: held.disk)
+        board.write("home/t5.md", "---\ntitle: Task t5\nstatus: In Progress\norder: 5000\n---\n")
+        await model.reload()
+        let order = model.tasks[key]?.order
+        var answer: Task<Void, Never>?
+        try await held.whileBusy {
+            answer = Task { await model.resolve(key, choosing: [.status: side]) }
+            for _ in 0..<50 { await Task.yield() }
+            model.move(key, to: "In Progress", before: nil)
+        }
+        await answer?.value
+        let status = side == .mine ? "Done" : "In Progress"
+        #expect(model.tasks[key]?.status == status)
+        await model.flush()
+        #expect(try onDisk().status == status)
+        #expect(try onDisk().order != order, "The move is lost")
+        try expectAnswered(model)
+    }
+
     @Test("T10-12 Two quick answers are one answer")
     func twoQuickAnswers() async throws {
         let model = try await modelWithConflict()
@@ -416,6 +438,43 @@ private enum Move: CaseIterable, Sendable {
         await model.flush()
         #expect(try onDisk("t3").status == "Done")
         #expect(model.conflicts[second]?.mine.description == "Mine\n")
+    }
+
+    @Test("T10-58 A Status that an Agent removed from the Project gives an error, and the conflict stays",
+          arguments: [[TaskField.status], [.status, .description]], [false, true])
+    func removedStatus(_ fields: [TaskField], isReloaded: Bool) async throws {
+        let model = try await modelWithConflict(in: fields)
+        board.write("home/project.md", "---\nname: Home\nstatuses:\n  - To Do\n  - In Progress\n---\n")
+        if isReloaded { await model.reload() }
+        let before = board.items()
+        await model.resolve(key, choosing: Dictionary(uniqueKeysWithValues: fields.map { ($0, .mine) }))
+        #expect(model.actionError?.isEmpty == false)
+        #expect(model.conflicts[key]?.fields == TaskField.allCases.filter(fields.contains))
+        #expect(model.conflicts[key]?.mine.status == "Done")
+        #expect(model.conflicts[key]?.theirs.status == "In Progress")
+        await model.flush()
+        await model.reload()
+        #expect(board.items() == before)
+        #expect(!model.hasUnsavedEdits)
+
+        board.write("home/project.md", "---\nname: Home\n---\n")
+        await model.reload()
+        await model.resolve(key, choosing: Dictionary(uniqueKeysWithValues: fields.map { ($0, .mine) }))
+        #expect(try onDisk().status == "Done")
+        try expectAnswered(model)
+    }
+
+    @Test("T10-58 The Status on disk and the other fields can be selected after an Agent removed the Status of the person")
+    func otherChoicesAfterTheRemove() async throws {
+        let model = try await modelWithConflict(in: [.status, .description])
+        board.write("home/project.md", "---\nname: Home\nstatuses:\n  - To Do\n  - In Progress\n---\n")
+        await model.reload()
+        await model.resolve(key, choosing: [.description: .mine])
+        #expect(try onDisk().description == "Mine\n")
+        #expect(model.conflicts[key]?.fields == [.status])
+        await model.resolve(key, choosing: [.status: .theirs])
+        #expect(try onDisk().status == "In Progress")
+        try expectAnswered(model)
     }
 
     @Test("T10-19 The names of the fields in a conflict are one short text")

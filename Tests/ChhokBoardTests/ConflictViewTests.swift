@@ -225,6 +225,199 @@ extension ViewTests {
             #expect(await panel.waits { panel.state.comparedTask == nil })
         }
 
+        private func historyLog(in root: URL) throws -> String {
+            let process = Process(), output = Pipe()
+            process.executableURL = URL(filePath: "/usr/bin/git")
+            process.arguments = ["-C", root.path, "log", "-p", "--format=", "--", "home/t1.md"]
+            process.environment = ["PATH": "/usr/bin:/bin", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"]
+            process.standardOutput = output
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            let data = try output.fileHandleForReading.readToEnd() ?? Data()
+            process.waitUntilExit()
+            try #require(process.terminationStatus == 0)
+            return String(decoding: data, as: UTF8.self)
+        }
+
+        @Test("T10-56 A letter that is not finished when a conflict locks its field is in the version of the person",
+              arguments: [Field.title, .description])
+        func unfinishedLetter(_ field: Field) async throws {
+            let panel = try await Panel()
+            defer { panel.close() }
+            let root = await panel.model.disk.root
+            panel.model.history = GitHistory(root: root)
+            let editor = try await panel.editor(of: field)
+            await panel.putCursor(after: field.word, in: editor)
+            editor.type("X")
+            await panel.settle()
+            editor.startLetter("কি")
+            await panel.settle()
+            try #require(editor.hasMarkedText())
+            let old = field == .title ? "Alpha beta" : start
+            let typed = old.replacing(field.word, with: field.word + "Xকি")
+
+            try panel.write("Theirs\n", title: field == .title ? "Theirs" : "Alpha beta")
+            let onDisk = try panel.files()
+            await panel.model.flush()
+            await panel.settle()
+            let conflict = try #require(panel.model.conflicts[key])
+            #expect(conflict.fields == [field == .title ? .title : .description])
+            #expect(field.text(of: conflict.mine) == typed, "The letter is lost")
+            #expect(panel.text(of: field) == (field == .title ? "Theirs" : "Theirs\n"))
+            #expect(!editor.hasMarkedText())
+            await panel.model.flush()
+            #expect(try panel.files() == onDisk)
+
+            await panel.model.finishWork()
+            let line = try #require(typed.split(separator: "\n").first { $0.contains("কি") })
+            #expect(try historyLog(in: root).contains(line), "The letter is not in the history")
+            await show(in: panel)
+            #expect(panel.shownTexts().contains(line), "The question does not show the letter")
+            try panel.pressButton("Keep my version of the \(field.rawValue)")
+            #expect(await panel.waits { panel.state.comparedTask == nil })
+            #expect(try await panel.fileTasks()[key].map(field.text) == typed)
+        }
+
+        @Test("T10-57 The question closes when the Task goes to the Trash, and Undo brings the conflict back")
+        func trashDuringTheQuestion() async throws {
+            let trash = ViewTrash()
+            let panel = try await Panel(trash: trash)
+            defer { panel.close() }
+            try await makeConflict(in: panel, [.title, .description])
+            let before = try panel.file().content, conflict = try #require(panel.model.conflicts[key])
+            await show(in: panel)
+            await panel.model.trash(key)
+            #expect(await panel.waits { panel.state.comparedTask == nil }, "The question stays open")
+            #expect(trash.texts.keys.sorted() == ["t1.md"])
+            #expect(panel.model.conflicts.isEmpty)
+
+            let undo = try #require(panel.model.notice?.undo)
+            await undo()
+            await panel.settle()
+            #expect(panel.model.conflicts == [key: conflict])
+            #expect(panel.state.comparedTask == nil, "The question opens again by itself")
+            #expect(try panel.file().content == before)
+            await show(in: panel)
+            let texts = panel.shownTexts()
+            #expect(texts.contains("Mine") && texts.contains("Theirs"))
+            await panel.model.resolve(key, choosing: [.title: .mine, .description: .mine])
+            #expect(try await panel.fileTasks()[key]?.description == "Mine\n")
+        }
+
+        private func panelToQuit() async throws -> (Panel, AppDelegate) {
+            _ = try #require(TestApplication.start())
+            let delegate = AppDelegate()
+            let panel = try await Panel(delegate: delegate)
+            delegate.model.history = GitHistory(root: AppPaths.root)
+            try await makeConflict(in: panel)
+            await delegate.model.finishWork()
+            try #require(!delegate.model.hasUnfinishedWork)
+            return (panel, delegate)
+        }
+
+        @Test("T10-59 The app asks about the answer when the disk does not answer during a quit", arguments: ["Keep open", "Close"])
+        func quitDuringAnAnswer(_ button: String) async throws {
+            let (panel, delegate) = try await panelToQuit()
+            defer { panel.close() }
+            let disk = DiskStop()
+            Task { await delegate.model.disk.wait(for: disk) }
+            defer { disk.release() }
+            try #require(await panel.waits { disk.isBusy })
+            let answer = Task { await delegate.model.resolve(key, choosing: [.description: .mine]) }
+            await panel.settle()
+
+            #expect(try await panel.quit(delegate, answer: button) == (button == "Close"))
+            #expect(panel.app.alerts == 1, "The app does not ask")
+            let texts = panel.app.alertTexts.joined(separator: "\n")
+            #expect(texts.contains("Close before your answer is saved?"))
+            #expect(texts.contains("history"))
+            #expect(!texts.contains("Trash") && !texts.contains("project"))
+            #expect(try historyLog(in: AppPaths.root).contains("+Mine\n"), "The version of the person is not in the history")
+            disk.release()
+            await answer.value
+            #expect(try await panel.fileTasks()[key]?.description == "Mine\n")
+            #expect(await panel.waits { !delegate.model.hasUnfinishedWork })
+            #expect(try await panel.quit(delegate))
+            #expect(panel.app.alerts == 0)
+        }
+
+        @Test("T10-59 The app closes after an answer with an error, and both versions are safe")
+        func quitAfterAnError() async throws {
+            let (panel, delegate) = try await panelToQuit()
+            defer { panel.close() }
+            let before = try panel.files()
+            try panel.setReadOnly(true)
+            defer { try? panel.setReadOnly(false) }
+            await delegate.model.resolve(key, choosing: [.description: .mine])
+            #expect(delegate.model.actionError != nil)
+            #expect(try await panel.quit(delegate), "The app does not close")
+            #expect(panel.app.alerts == 0)
+            #expect(try panel.files() == before)
+            let log = try historyLog(in: AppPaths.root)
+            #expect(log.contains("+Mine\n") && log.contains("Theirs\n"))
+        }
+
+        @Test("T10-55 All rows of a question with four fields can be reached in the smallest window", arguments: [false, true])
+        func fourFields(isLong: Bool) async throws {
+            let panel = try await Panel()
+            defer { panel.close() }
+            let places = [Place.title, .status, .priority, .description]
+            if isLong {
+                let lines = (1...200).map { "Line \($0) of a long text" }.joined(separator: "\n")
+                panel.model.edit(key) { task in
+                    for place in places { place.set(in: &task, isMine: true) }
+                    task.description = "Mine\n\(lines)\n"
+                }
+                var theirs = BoardTask(id: "t1", title: "Alpha beta", status: "To Do")
+                for place in places { place.set(in: &theirs, isMine: false) }
+                theirs.description = "Theirs\n\(lines)\n"
+                try panel.write(file: TaskFile.encode(theirs, over: nil))
+                await panel.model.flush()
+                try #require(panel.model.conflicts[key]?.fields == [.title, .status, .priority, .description])
+            } else {
+                try await makeConflict(in: panel, places)
+            }
+            await show(in: panel, height: 560)
+            let content = try #require(panel.window.contentView)
+            #expect(content.fittingSize.height <= 560, "The question is higher than the window")
+
+            for place in places {
+                for side in ["my", "this"] {
+                    let name = "Keep \(side) version of the \(place.rawValue)"
+                    try #require(panel.frame(ofButton: name) != nil, "There is no button “\(name)”")
+                    #expect(await isReachable(name, in: panel), "“\(name)” cannot be reached")
+                }
+            }
+        }
+
+        private func isReachable(_ button: String, in panel: Panel) async -> Bool {
+            func isShown() -> Bool {
+                guard let frame = panel.frame(ofButton: button), panel.window.frame.contains(frame) else { return false }
+                return scrolls(around: frame).allSatisfy { $0.contains(frame) }
+            }
+            func scrolls(around frame: NSRect) -> [NSRect] {
+                outerScrolls(in: panel).map { panel.window.convertToScreen($0.contentView.convert($0.contentView.bounds, to: nil)) }
+                    .filter { $0.minX <= frame.minX && $0.maxX >= frame.maxX }
+            }
+            if isShown() { return true }
+            for scroll in outerScrolls(in: panel) {
+                let last = (scroll.documentView?.frame.height ?? 0) - scroll.contentView.bounds.height
+                for place in stride(from: 0, through: max(last, 0) + 20, by: 20) {
+                    scroll.contentView.scroll(to: NSPoint(x: 0, y: min(place, max(last, 0))))
+                    scroll.reflectScrolledClipView(scroll.contentView)
+                    await panel.draws()
+                    if isShown() { return true }
+                }
+            }
+            return false
+        }
+
+        private func outerScrolls(in panel: Panel) -> [NSScrollView] {
+            views(in: panel.window.contentView, NSScrollView.self).filter { scroll in
+                !views(in: scroll.documentView, NSScrollView.self).isEmpty
+            }
+        }
+
         @Test("T10-55 Two very long versions scroll in a small window, and the buttons stay visible")
         func longVersions() async throws {
             let panel = try await Panel()
