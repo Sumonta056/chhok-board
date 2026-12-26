@@ -127,7 +127,7 @@ extension ViewTests {
             #expect(panel.model.conflicts.isEmpty)
         }
 
-        @Test("T11-44 The cursor stays in the item when both sides changed its text, and the conflict has the typed letters")
+        @Test("T11-44 When both sides changed the item, the conflict has the typed letters, and the cursor leaves the locked item")
         func bothChangeTheItemWithTheCursor() async throws {
             let panel = try await opened(["[ ] One", "[ ] Two"])
             defer { panel.close() }
@@ -143,7 +143,7 @@ extension ViewTests {
             #expect(panel.model.conflicts[key]?.fields == [.checklist])
             #expect(panel.model.conflicts[key]?.mine.checklist.map(\.text) == ["One mine", "Two"])
             #expect(panel.checklistFields.map(\.string) == ["One agent", "Two"])
-            #expect(panel.window.firstResponder === field, "The cursor leaves the item")
+            #expect(!(panel.window.firstResponder is NSText), "The locked item keeps the cursor")
         }
 
         @Test("T11-44 No typed letter is lost without a conflict when an Agent removes the item with the cursor", arguments: [false, true])

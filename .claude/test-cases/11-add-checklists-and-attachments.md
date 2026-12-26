@@ -47,7 +47,7 @@ Ticket: [11-add-checklists-and-attachments](../../docs/tickets/11-add-checklists
 | T11-41 | auto | An empty item at the top while an Agent changes the checklist | It stays at the top |
 | T11-42 | auto | Add an item when the last item is already empty | The focus goes to the empty item, and there is no second one |
 | T11-43 | auto | `Add an item` two times, then a click in the Title, then `Add an item` again | The cursor goes to the empty item each time |
-| T11-44 | auto | An Agent changes the text of the item that has the cursor, and the person continues to type | The cursor stays in the item, and no typed letter is lost, as in the Title |
+| T11-44 | auto | An Agent changes the text of the item that has the cursor, and the person continues to type | The cursor stays in the item, and no typed letter is lost, as in the Title. When both sides changed the text, a conflict starts, and the cursor leaves the locked item, as in T10-80 |
 | T11-45 | auto | Drop with a file and a text on the Description, the Title, the Tags or an item with the cursor | The file goes to the Attachments, and no text changes |
 | T11-46 | auto | An Agent puts a link or a Finder alias in the Attachments folder | It shows in Finder and does not open |
 | T11-47 | auto | A held Delete key that starts in an empty item | The empty item goes away, and the item before it keeps its text until a new press |
