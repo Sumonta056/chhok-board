@@ -38,7 +38,9 @@ struct ChhokBoardApp: App {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let model = BoardModel(disk: BoardDisk(root: AppPaths.root))
+    let model = BoardModel(
+        disk: BoardDisk(root: AppPaths.root), history: AppPaths.hasHistory ? GitHistory(root: AppPaths.root) : nil
+    )
     let window = WindowState()
     private var closeTimer: Timer?
     private var closeAttempt = 0
@@ -91,9 +93,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.alertStyle = .warning
         alert.messageText = "Close without saving?"
         alert.informativeText = model.saveError ?? "The disk does not answer. Your last changes are not saved."
-        if !model.hasUnsavedEdits, model.isChangingProject {
+        if model.waitsOnlyForHistory {
+            alert.messageText = "Close before both versions are kept?"
+            alert.informativeText = "You and an agent changed the same task, and git has not saved both versions in the history. If you close now, one version can be lost. Keep the app open and close it again later to try again."
+        } else if !model.hasUnsavedEdits, model.isChangingProject {
             alert.messageText = "Close before the project is changed?"
             alert.informativeText = "The disk does not answer. The app still changes the project, so some of its tasks can have the old status."
+        } else if !model.hasUnsavedEdits, model.isAnswering {
+            alert.messageText = "Close before your answer is saved?"
+            alert.informativeText = "The disk does not answer. If you close now, the file can keep the version on disk. "
+                + (model.hasUnkeptVersions ? "Git has not saved your version in the history." : "Your version is in the git history.")
         } else if !model.hasUnsavedEdits {
             alert.messageText = "Close before the task is moved?"
             alert.informativeText = "The disk does not answer. The app still moves a task to or from the Trash, so its file and its attachments can be in different places."

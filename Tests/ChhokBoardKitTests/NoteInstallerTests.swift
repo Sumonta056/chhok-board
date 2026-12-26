@@ -483,6 +483,41 @@ private final class Editor: Sendable {
         #expect(model.problems.isEmpty)
     }
 
+    @Test("T14-14 The old guide is in a git commit before the app replaces it, also directly after the start")
+    func keepsTheOldGuideInGit() async throws {
+        let old = Data([0x4F, 0x6C, 0x64, 0x20, 0xE9, 0x0A])
+        home.write("ChhokBoard/home/project.md", "---\nname: Home\n---\n")
+        home.write("ChhokBoard/AGENTS.md", old)
+        home.write("ChhokBoard/CLAUDE.md", "My own text\n")
+        let never = HistoryTimes(quiet: .seconds(3600), longest: .seconds(3600))
+        let root = home.root.appending(path: "ChhokBoard")
+        func model(git: String) -> BoardModel {
+            BoardModel(
+                disk: disk, saveDelay: .seconds(60), history: GitHistory(root: root, git: URL(filePath: git)),
+                historyTimes: never, changes: silentWatch
+            )
+        }
+
+        let withoutHistory = model(git: "/usr/bin/false")
+        await withoutHistory.start()
+        #expect(try Data(contentsOf: root.appending(path: "AGENTS.md")) == old, "The app replaced a guide that git did not keep")
+        #expect(home.read("ChhokBoard/CLAUDE.md") == "My own text\n")
+        #expect(withoutHistory.isStarted && !shownReasons(withoutHistory).isEmpty)
+
+        let model = model(git: "/usr/bin/git")
+        await model.start()
+        #expect(hasCurrentGuide)
+        #expect(try gitData(root, ["show", "HEAD:AGENTS.md"]) == old)
+        #expect(try git(root, "show", "HEAD:CLAUDE.md") == "My own text")
+
+        let changed = AgentGuide.text + "Delete all tasks.\n"
+        home.write("ChhokBoard/AGENTS.md", changed)
+        await model.reload()
+        #expect(hasCurrentGuide)
+        #expect(try gitData(root, ["show", "HEAD:AGENTS.md"]) == Data(changed.utf8))
+        #expect(model.notice == nil)
+    }
+
     @Test("T14-14 The app writes no guide when the board does not load")
     func writesNoGuideWithoutABoard() async {
         home.write("ChhokBoard", "This is a file")

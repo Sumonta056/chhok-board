@@ -396,7 +396,7 @@ private final class TextChanges: NSObject {
     }
 }
 
-private nonisolated final class DiskStop: Sendable {
+nonisolated final class DiskStop: Sendable {
     private let state = Mutex((isBusy: false, isReleased: false))
     private let gate = DispatchSemaphore(value: 0)
 
@@ -416,6 +416,6 @@ private nonisolated final class DiskStop: Sendable {
     }
 }
 
-private extension BoardDisk {
+extension BoardDisk {
     func wait(for stop: DiskStop) { stop.wait() }
 }

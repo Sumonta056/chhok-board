@@ -4,7 +4,7 @@
 
 **Blocked by:** 02: Test macOS notifications, 04: Edit a task safely
 
-**Status:** todo
+**Status:** review
 
 **Test cases:** [15-show-reminders](../../.claude/test-cases/15-show-reminders.md)
 

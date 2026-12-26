@@ -67,6 +67,8 @@ final class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegat
         write(text)
     }
 
+    var field: TaskField { kind.field }
+
     override var undoManager: UndoManager? { undoSteps }
 
     @objc func undo(_ sender: Any?) {

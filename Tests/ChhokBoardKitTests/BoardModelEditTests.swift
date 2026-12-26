@@ -706,6 +706,7 @@ private let faults = [
         await model.flush()
         try #require(model.conflicts[key]?.mine.title == "Mine")
 
+        await model.resolve(key, choosing: [.title: .theirs])
         model.edit(key) { $0.title = "Mine too" }
         try changeOnDisk("title: Theirs", "title: Theirs too")
         await model.flush()

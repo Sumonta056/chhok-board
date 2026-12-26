@@ -46,8 +46,8 @@ struct ProjectSettingsSheet: View {
             if name != savedName, focus == .project { DispatchQueue.main.async { FieldUndo.shared.clear() } }
             savedName = nil
         }
-        .onChange(of: hasQuestionWithoutTasks) {
-            if hasQuestionWithoutTasks { window.statusRemoval.end() }
+        .onChange(of: hasQuestionWithoutUse) {
+            if hasQuestionWithoutUse { window.statusRemoval.end() }
         }
         .onAppear { model.actionError = nil }
         .onDisappear {
@@ -207,16 +207,20 @@ struct ProjectSettingsSheet: View {
             }
     }
 
-    private var hasQuestionWithoutTasks: Bool {
+    private var hasQuestionWithoutUse: Bool {
         guard !isRemoving, let status = window.statusRemoval.question else { return false }
-        return model.taskCount(of: model.statusName(of: status), in: id) == 0
+        return !model.isUsed(model.statusName(of: status), in: id)
     }
 
     private func question(_ status: StatusID, in project: BoardProject) -> some View {
         let others = rows(of: project).map(\.id).filter { $0 != status }
         let target = target.flatMap { others.contains($0) ? $0 : nil } ?? others.first
         let count = model.taskCount(of: model.statusName(of: status), in: id)
-        let label = count == 1 ? "Move 1 task to" : "Move \(count) tasks to"
+        let label = switch count {
+        case 0: "Replace it with"
+        case 1: "Move 1 task to"
+        default: "Move \(count) tasks to"
+        }
         return HStack(spacing: Space.sm) {
             Text(label)
                 .text(14, line: 20, .semibold)
@@ -326,7 +330,7 @@ struct ProjectSettingsSheet: View {
             }
             let name = model.statusName(of: status)
             let isKept = error == nil && !isRemoved
-            let asks = isKept && model.taskCount(of: name, in: id) > 0
+            let asks = isKept && model.isUsed(name, in: id)
             if asks { target = nil }
             report(isKept && !asks ? reasonToStay(name) : error)
             window.statusRemoval.finishCheck(asks: asks)

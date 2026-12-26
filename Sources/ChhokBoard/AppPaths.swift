@@ -6,6 +6,8 @@ enum AppPaths {
 
     static var isTest: Bool { environment["APP_ROOT"] != nil }
 
+    static var hasHistory: Bool { !isTest || environment["APP_HISTORY"] == "1" }
+
     static var root: URL {
         environment["APP_ROOT"].map { URL(filePath: $0, directoryHint: .isDirectory) }
             ?? .homeDirectory.appending(path: "ChhokBoard", directoryHint: .isDirectory)

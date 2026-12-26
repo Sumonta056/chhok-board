@@ -1,11 +1,13 @@
 extension BoardModel {
     public var notice: Notice? {
-        get { shownNotice }
+        get { shownNotice ?? historyNotice }
         set {
             if let newValue, newValue.undo == nil, shownNotice?.undo != nil {
                 waitingNotice = newValue.waited
             } else if let newValue {
                 shownNotice = newValue
+            } else if shownNotice == nil {
+                historyNotice = nil
             } else {
                 shownNotice = waitingNotice
                 waitingNotice = nil

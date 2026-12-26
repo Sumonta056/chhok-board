@@ -21,7 +21,7 @@ struct ErrorNote: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentInk) }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title.map { "\($0). \(message)" } ?? message)
+        .accessibilityLabel([title, message].compactMap(\.self).joined(separator: ". "))
         .accessibilityAddTraits(.isStaticText)
     }
 }

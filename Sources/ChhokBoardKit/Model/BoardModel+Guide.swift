@@ -1,7 +1,7 @@
 extension BoardModel {
     func updateGuide() async {
         do {
-            try await disk.writeGuide()
+            try await disk.writeGuide(keepingOldIn: history)
             guideProblem = nil
         } catch {
             let problem = error.localizedDescription
