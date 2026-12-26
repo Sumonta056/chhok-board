@@ -451,7 +451,7 @@ private let faults = [
         await model.flush()
         #expect(try #require(model.saveError).isEmpty == false)
         #expect(model.tasks[key]?.title == "Mine")
-        #expect(board.names(in: "") == [])
+        #expect(board.names(in: "") == guideFiles)
 
         board.write("home/project.md", "---\nname: Home\n---\n")
         board.write(path, original)

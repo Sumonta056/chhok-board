@@ -191,7 +191,7 @@ private final class ChangeCounter: Sendable {
         try #require(model.conflicts[key]?.fields == [.description])
         #expect(!model.hasUnfinishedWork)
         await model.finishWork()
-        #expect(board.names(in: "") == ["home"])
+        #expect(board.names(in: "") == guideFiles + ["home"])
     }
 
     @Test("T10-10 Many edits of the person and of an Agent with short pauses make one commit with the last texts")
@@ -239,7 +239,7 @@ private final class ChangeCounter: Sendable {
         await model.finishWork()
         #expect(board.read("home/t1.md").contains("title: Mine\n"))
         #expect(fake.calls == [])
-        #expect(board.names(in: "") == ["home"])
+        #expect(board.names(in: "") == guideFiles + ["home"])
     }
 
     @Test("T10-10 Changes without a pause are committed after the longest time")

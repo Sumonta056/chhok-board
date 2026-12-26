@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ProjectSettingsSheet: View {
     @State private var id: String
+    private let isLocked: Bool
 
     @Environment(BoardModel.self) private var model
     @Environment(WindowState.self) private var window
@@ -16,35 +17,24 @@ struct ProjectSettingsSheet: View {
     @State private var lastWork: Task<Void, Never>?
     @FocusState private var focus: NameEdits.Field?
 
-    init(id: String) {
+    init(id: String, isLocked: Bool = AppPaths.isTest) {
         _id = State(initialValue: id)
+        self.isLocked = isLocked
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.xl) {
-            Text("Project settings")
-                .text(18, line: 24, .semibold)
-                .foregroundStyle(Color.ink)
-                .accessibilityAddTraits(.isHeader)
-            if let project = model.project(id) {
-                Group {
-                    fields(project)
-                    statuses(project)
+        NaturalHeight {
+            VStack(spacing: 0) {
+                ScrollViewReader { scroll in
+                    ScrollView { content(scroll) }
+                        .scrollBounceBehavior(.basedOnSize)
+                        .onChange(of: focus) { showFocus(in: scroll) }
                 }
-                .disabled(window.statusRemoval.question != nil)
-                if let status = window.statusRemoval.question, !isRemoving { question(status, in: project).id(status) }
-            }
-            if let error = model.actionError { ErrorNote(message: error) }
-            HStack {
-                Spacer()
-                Button("Done") { if !isSecondClick { close() } }
-                    .buttonStyle(AccentButtonStyle())
-                    .focusRing(radius: 8)
-                    .keyboardShortcut(window.statusRemoval.question == nil ? .cancelAction : nil)
-                    .disabled(window.statusRemoval.question != nil)
+                .frame(minHeight: 64)
+                Color.hairline.frame(height: 1)
+                bottom.layoutPriority(1)
             }
         }
-        .padding(Space.xxl)
         .frame(width: 560)
         .background(Color.card)
         .onChange(of: focus) { old, _ in
@@ -66,11 +56,62 @@ struct ProjectSettingsSheet: View {
         }
     }
 
-    private func fields(_ project: BoardProject) -> some View {
+    private func content(_ scroll: ScrollViewProxy) -> some View {
+        VStack(alignment: .leading, spacing: Space.xl) {
+            Text("Project settings")
+                .text(18, line: 24, .semibold)
+                .foregroundStyle(Color.ink)
+                .accessibilityAddTraits(.isHeader)
+            if let project = model.project(id) {
+                Group {
+                    fields(project, scroll)
+                    statuses(project, scroll)
+                }
+                .disabled(window.statusRemoval.question != nil)
+            }
+        }
+        .padding(Space.xxl)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .coordinateSpace(.named(FieldPlace.content))
+    }
+
+    private var bottom: some View {
+        VStack(alignment: .trailing, spacing: Space.lg) {
+            if let error = model.actionError {
+                NaturalHeight {
+                    ScrollView { ErrorNote(message: error) }
+                        .scrollBounceBehavior(.basedOnSize)
+                }
+            }
+            if let project = model.project(id), let status = window.statusRemoval.question, !isRemoving {
+                question(status, in: project).id(status)
+            }
+            Button("Done") { if !isSecondClick { close() } }
+                .buttonStyle(AccentButtonStyle())
+                .focusRing(radius: 8)
+                .keyboardShortcut(window.statusRemoval.question == nil ? .cancelAction : nil)
+                .disabled(window.statusRemoval.question != nil)
+        }
+        .padding(.horizontal, Space.xxl)
+        .padding(.vertical, Space.lg)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    private func showNoteProblem(in scroll: ScrollViewProxy) {
+        DispatchQueue.main.async {
+            DispatchQueue.main.async { scroll.scrollTo(AgentNote.problemID) }
+        }
+    }
+
+    private func showFocus(in scroll: ScrollViewProxy) {
+        DispatchQueue.main.async { if let focus { scroll.scrollTo(focus) } }
+    }
+
+    private func fields(_ project: BoardProject, _ scroll: ScrollViewProxy) -> some View {
         Grid(alignment: .topLeading, horizontalSpacing: Space.md, verticalSpacing: Space.md) {
             GridRow {
                 FieldLabel("Name", width: 112)
-                nameField("Project name", for: .project, value: project.name)
+                nameField("Project name", for: .project, value: project.name, scroll)
             }
             GridRow {
                 FieldLabel("Linked repository", width: 112)
@@ -78,28 +119,35 @@ struct ProjectSettingsSheet: View {
                     change { $0.repository = folder }
                 })
             }
+            if let repository = project.repository {
+                GridRow {
+                    FieldLabel("Agent note", width: 112)
+                    VStack(alignment: .leading, spacing: Space.sm) {
+                        AgentNote(
+                            AgentGuide.repositoryNote(root: AppPaths.root.path, project: project),
+                            home: AppPaths.home, repository: repository, isLocked: isLocked,
+                            onProblem: { showNoteProblem(in: scroll) }
+                        )
+                        Text("Your team can see this change in git")
+                            .text(13, line: 20)
+                            .foregroundStyle(Color.second)
+                    }
+                }
+            }
         }
     }
 
-    private func statuses(_ project: BoardProject) -> some View {
+    private func statuses(_ project: BoardProject, _ scroll: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             Text("Statuses")
                 .text(13, line: 20)
                 .foregroundStyle(Color.second)
                 .accessibilityAddTraits(.isHeader)
-            ScrollView {
-                VStack(spacing: Space.sm) {
-                    ForEach(rows(of: project)) { row in
-                        view(of: row, in: project)
-                    }
-                }
-                .padding(Space.xs)
+            ForEach(rows(of: project)) { row in
+                view(of: row, in: project, scroll)
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .frame(height: min(Double(project.statuses.count) * 40, 260))
-            .padding(-Space.xs)
             HStack(spacing: Space.sm) {
-                nameField("New status", for: .newStatus, value: "")
+                nameField("New status", for: .newStatus, value: "", scroll)
                 Button("Add status") { save(.newStatus, isRequested: true) }
                     .buttonStyle(FieldButtonStyle())
                     .focusRing(radius: 8)
@@ -113,13 +161,13 @@ struct ProjectSettingsSheet: View {
         }
     }
 
-    private func view(of row: StatusRow, in project: BoardProject) -> some View {
+    private func view(of row: StatusRow, in project: BoardProject, _ scroll: ScrollViewProxy) -> some View {
         let status = row.status
         return HStack(spacing: Space.sm) {
             ColorMenu(status: status, project: project) { color in
                 change(row.id) { $0.setColor(color, for: $1) }
             }
-            nameField("Status name", for: .status(row.id), value: status.name)
+            nameField("Status name", for: .status(row.id), value: status.name, scroll)
             Toggle("Closed", isOn: Binding { status.closed } set: { closed in
                 change(row.id) { try $0.setClosed(closed, for: $1) }
             })
@@ -138,7 +186,9 @@ struct ProjectSettingsSheet: View {
         }
     }
 
-    private func nameField(_ name: String, for field: NameEdits.Field, value: String) -> some View {
+    private func nameField(
+        _ name: String, for field: NameEdits.Field, value: String, _ scroll: ScrollViewProxy
+    ) -> some View {
         TextField(name, text: text(of: field, value: value), prompt: Text(name).foregroundStyle(Color.muted))
             .textFieldStyle(.plain)
             .font(.ui(14))
@@ -151,6 +201,10 @@ struct ProjectSettingsSheet: View {
             .frame(height: 32)
             .background(Color.field, in: .rect(cornerRadius: 8))
             .focusRing(radius: 8, isShown: focus == field)
+            .scrollTarget(field)
+            .onGeometryChange(for: FieldPlace.self) { FieldPlace($0) } action: { old, new in
+                if focus == field, old.isVisible, !new.isVisible, old.offset == new.offset { showFocus(in: scroll) }
+            }
     }
 
     private var hasQuestionWithoutUse: Bool {
@@ -312,6 +366,39 @@ struct ProjectSettingsSheet: View {
             if errorCount > count, model.actionError == nil { model.actionError = lastError }
             if edits.unsavedFields.isEmpty, errorCount == count, window.statusRemoval.question == nil { dismiss() }
         }
+    }
+}
+
+nonisolated private struct FieldPlace: Equatable {
+    static let content = "projectSettingsContent"
+
+    let isVisible: Bool
+    let offset: Double
+
+    init(_ field: GeometryProxy) {
+        let area = field.bounds(of: .scrollView) ?? .infinite
+        isVisible = area.minY <= 0.5 && area.maxY >= field.size.height - 0.5
+        offset = (field.frame(in: .named(Self.content)).minY + area.minY).rounded()
+    }
+}
+
+extension View {
+    func scrollTarget(_ id: some Hashable) -> some View {
+        background { Color.clear.id(id).padding(-Space.sm) }
+    }
+}
+
+private struct NaturalHeight: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let natural = subviews.reduce(CGSize.zero) { size, view in
+            let next = view.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+            return CGSize(width: max(size.width, next.width), height: max(size.height, next.height))
+        }
+        return CGSize(width: natural.width, height: min(natural.height, proposal.height ?? .infinity))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for view in subviews { view.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size)) }
     }
 }
 
