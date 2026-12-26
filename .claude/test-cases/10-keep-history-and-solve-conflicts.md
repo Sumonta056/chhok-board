@@ -63,3 +63,9 @@ Ticket: [10-keep-history-and-solve-conflicts](../../docs/tickets/10-keep-history
 | T10-57 | auto | The Task goes to the Trash while the question is open, then Undo | The question closes, and the conflict comes back with both versions |
 | T10-58 | auto | The person selects their Status, and an Agent removed this Status from `project.md` | An error, and the conflict stays |
 | T10-59 | auto | Quit while an answer cannot be written | The app asks with a correct text, and the version of the person is in the history |
+| T10-60 | auto | Conflict in the Status. An Agent then writes a Status that the Project does not have, or the Status gets a new name while the Task is in the Trash. The person selects the version on disk | The question shows the Status that the answer gives. The file and the panel have this Status |
+| T10-61 | auto | Double click on a button of the question with four fields in the smallest window | Only one field gets an answer |
+| T10-62 | auto | `New Task`, `New Project…` and `Project Settings…` in the menu while the question is open | They are off, as with the other sheets |
+| T10-63 | auto | Two versions that differ only in spaces or line breaks at the ends | The question tells the person what is different |
+| T10-64 | auto | Merged change in the Title and a conflict in the Description, and the file is removed before the next reload. Then an answer | The new file has the changed Title |
+| T10-65 | auto | Two very long versions in the real window with the smallest height | The question stays inside the window |
