@@ -81,6 +81,7 @@ struct BoardView: View {
         .onDisappear {
             window.drag.end()
             if BoardFocus.shared.card?.project == project.id { BoardFocus.shared.card = nil }
+            if model.keepsTypedText(leaving: project.id) { return }
             if model.quickAdd?.project == project.id { model.closeQuickAdd() }
             if isAddingStatus { window.newStatus = nil }
         }

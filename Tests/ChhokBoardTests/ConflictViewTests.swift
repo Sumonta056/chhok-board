@@ -164,6 +164,38 @@ extension ViewTests {
             #expect(panel.model.conflicts[key] != nil)
         }
 
+        @Test("T15-27 A click on a Reminder of another Task closes the question, and the conflict waits for its answer")
+        func reminderDuringTheQuestion() async throws {
+            let panel = try await Panel(showsBoard: true)
+            defer { panel.close() }
+            panel.window.showOutsideTheScreens()
+            try panel.writeProject("work", name: "Work")
+            let text = "---\ntitle: Send the bill\nstatus: To Do\ndue: 2099-01-01\n---\nKeep me\n"
+            try panel.write(file: text, to: "../work/x.md")
+            await panel.model.reload()
+            try await makeConflict(in: panel)
+            let conflict = try #require(panel.model.conflicts[key])
+            try panel.pressButton("Compare versions")
+            try #require(await panel.waits { panel.window.sheetCount == 1 })
+
+            panel.model.openReminder("work/x")
+            #expect(await panel.waits { panel.state.comparedTask == nil }, "The question stays")
+            let clicked = TaskKey(project: "work", id: "x")
+            #expect(panel.model.openTask == clicked)
+            #expect(panel.model.conflicts == [key: conflict])
+
+            panel.model.openReminder("\(key.project)/\(key.id)")
+            await panel.settle()
+            try panel.pressButton("Compare versions")
+            try #require(panel.state.comparedTask == key)
+            panel.model.openReminder("\(key.project)/\(key.id)")
+            await panel.settle()
+            #expect(panel.state.comparedTask == key, "A click on the same Task closes the question")
+            await panel.model.resolve(key, choosing: [.description: .mine])
+            #expect(try await panel.fileTasks()[key]?.description == "Mine\n")
+            #expect(panel.model.tasks[clicked]?.description == "Keep me\n")
+        }
+
         @Test("T10-12 The question shows both versions, and a button writes its version and closes the question", arguments: [Side.mine, .theirs])
         func answer(_ side: Side) async throws {
             let panel = try await Panel()

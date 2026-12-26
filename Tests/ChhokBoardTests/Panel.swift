@@ -172,10 +172,24 @@ final class Panel {
         let up = try event(.leftMouseUp)
         let down = try event(.leftMouseDown)
         app.nextEvents = [up]
-        window.sendEvent(down)
-        app.nextEvents.forEach(window.sendEvent)
+        try withoutHeldKeys {
+            window.sendEvent(down)
+            app.nextEvents.forEach(window.sendEvent)
+        }
         app.nextEvents = []
         await settle()
+    }
+
+    private func withoutHeldKeys(_ action: () -> Void) throws {
+        let flags = try #require(class_getClassMethod(NSEvent.self, #selector(getter: NSEvent.modifierFlags)))
+        let noKeys: @convention(block) (AnyObject) -> UInt = { _ in 0 }
+        let replacement = imp_implementationWithBlock(noKeys)
+        let real = method_setImplementation(flags, replacement)
+        defer {
+            method_setImplementation(flags, real)
+            imp_removeBlock(replacement)
+        }
+        action()
     }
 
     func click(at place: NSPoint, count: Int = 1) throws {
@@ -183,7 +197,7 @@ final class Panel {
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             let event = try event(type, at: place, count: count)
             app.sentEvent = event
-            window.sendEvent(event)
+            try withoutHeldKeys { window.sendEvent(event) }
         }
     }
 

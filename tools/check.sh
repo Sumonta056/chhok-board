@@ -23,7 +23,7 @@ echo "== build"
 swift build --build-tests
 
 echo "== tests"
-swift test --skip-build
+SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=8 swift test --skip-build
 
 echo "== test cases"
 tools/ticket.py cases "$number"

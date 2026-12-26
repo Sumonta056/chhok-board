@@ -22,6 +22,9 @@ struct RootView: View {
             window.showsIconPicker = false
             if shownProject == nil { window.showsProjectSettings = false }
         }
+        .onChange(of: model.openTask) {
+            if let key = model.openTask, key != window.comparedTask { window.comparedTask = nil }
+        }
         .task { if Snapshot.folder == nil { await model.start() } }
         .sheet(item: comparedTask) { ConflictSheet(key: $0.id, maximumHeight: .infinity) }
         .sheet(isPresented: $window.showsNewProject) { NewProjectSheet() }

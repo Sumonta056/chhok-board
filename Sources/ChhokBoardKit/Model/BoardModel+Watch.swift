@@ -81,6 +81,7 @@ extension BoardModel {
             let last = tasks
             if await load() {
                 leaveRemovedFiles(after: last)
+                openClickedReminder()
                 await updateGuide()
                 if watch != nil, isRootMoved { needsReload = true }
             }
@@ -108,7 +109,7 @@ extension BoardModel {
         self.project(project) == nil && !isBroken(project)
     }
 
-    func isBroken(_ key: TaskKey) -> Bool {
+    public func isBroken(_ key: TaskKey) -> Bool {
         hasProblem(at: "\(key.project)/\(key.id).md") || isBroken(key.project)
     }
 

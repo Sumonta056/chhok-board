@@ -18,12 +18,15 @@ enum Appearance: String {
 @main
 struct ChhokBoardApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Scene {
+        let _ = delegate.window.openMain = { openWindow(id: "main") }
         Window("Chhok Board", id: "main") {
             WindowContent()
                 .environment(delegate.model)
                 .environment(delegate.window)
+                .environment(delegate.reminders)
                 .defaultAppStorage(AppPaths.defaults)
         }
         .windowStyle(.hiddenTitleBar)
@@ -42,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         disk: BoardDisk(root: AppPaths.root), history: AppPaths.hasHistory ? GitHistory(root: AppPaths.root) : nil
     )
     let window = WindowState()
+    lazy var reminders = Snapshot.reminders(for: model) ?? ReminderService(model: model)
     private var closeTimer: Timer?
     private var closeAttempt = 0
 
@@ -51,6 +55,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ])
         if AppPaths.isTest { NSWindow.forgetFrames() }
         if Snapshot.folder != nil { NSApp.setActivationPolicy(.accessory) }
+        reminders.showWindow = { [window] in window.show() }
+        reminders.start()
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        Task { await reminders.updatePermission() }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -61,7 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         LiveTextView.finishLetter()
-        guard model.hasUnfinishedWork else { return .terminateNow }
+        guard model.hasUnfinishedWork || reminders.canPlan else { return .terminateNow }
         guard closeTimer == nil else { return .terminateLater }
         closeAttempt += 1
         let attempt = closeAttempt
@@ -70,13 +80,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         closeTimer = timer
         RunLoop.main.add(timer, forMode: .common)
+        finishWork(for: attempt, until: .now + .seconds(3.5))
+        return .terminateLater
+    }
+
+    private func finishWork(for attempt: Int, until end: ContinuousClock.Instant) {
         Task {
             await model.finishWork()
+            await reminders.finish(within: end - .now)
+            await model.finishWork()
             RunLoop.main.perform(inModes: [.common]) {
-                MainActor.assumeIsolated { self.finishClose(attempt) }
+                MainActor.assumeIsolated { self.closeOrContinue(attempt, until: end) }
             }
         }
-        return .terminateLater
+    }
+
+    private func closeOrContinue(_ attempt: Int, until end: ContinuousClock.Instant) {
+        guard attempt == closeAttempt, closeTimer?.isValid == true else { return }
+        LiveTextView.finishLetter()
+        let hasNewWork = model.hasUnfinishedWork && !model.waitsOnlyForHistory && model.saveError == nil
+        if hasNewWork || (reminders.needsPlan && .now < end) {
+            finishWork(for: attempt, until: end)
+        } else {
+            finishClose(attempt)
+        }
     }
 
     private func finishClose(_ attempt: Int) {

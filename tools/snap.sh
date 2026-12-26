@@ -188,7 +188,7 @@ scene() {
       settings project-settings-remove
       for name in empty duplicate character last-open last-closed; do settings "project-settings-$name"; done
       ;;
-    trash|trash-failed) view "$1" ;;
+    trash|trash-failed|reminders-off) view "$1" ;;
     attachments-none|attachments-one|attachments-many) attachments "$1" ;;
     settings-agents|settings-general) view "$1" ;;
     settings-agents-note|settings-agents-different) agents "$1" ;;
@@ -214,5 +214,5 @@ scene() {
   esac
 }
 
-[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed problem problem-collapsed problems problems-collapsed problem-list problem-list-collapsed unknown-status all-broken folder-gone folder-gone-edit all filter no-result narrow narrow-tag task task-narrow task-long icon-picker add-status project-settings drag drag-end drag-empty drag-search trash trash-failed trash-narrow attachments-none attachments-one attachments-many settings-agents settings-agents-note settings-agents-different settings-general conflict conflict-fields conflict-panel conflict-long conflict-narrow
+[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed problem problem-collapsed problems problems-collapsed problem-list problem-list-collapsed unknown-status all-broken folder-gone folder-gone-edit all filter no-result narrow narrow-tag task task-narrow task-long icon-picker add-status project-settings drag drag-end drag-empty drag-search trash trash-failed trash-narrow reminders-off attachments-none attachments-one attachments-many settings-agents settings-agents-note settings-agents-different settings-general conflict conflict-fields conflict-panel conflict-long conflict-narrow
 for name in "$@"; do scene "$name"; done
