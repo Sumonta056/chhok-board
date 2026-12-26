@@ -2,7 +2,7 @@
 
 `tools/ticket.py` writes this file. Do not edit it by hand.
 
-`############--------` 10 of 16 tickets done, 591 of 701 test cases proved
+`##############------` 11 of 16 tickets done, 635 of 726 test cases proved
 
 | No. | Ticket | State | Waits for | Test cases proved |
 |---|---|---|---|---|
@@ -19,6 +19,6 @@
 | 11 | [Add checklists and attachments](tickets/11-add-checklists-and-attachments.md) | review | - | 0 / 18 |
 | 12 | [Write Markdown with images](tickets/12-write-markdown-with-images.md) | todo | 11 | 0 / 21 |
 | 13 | [Preview Markdown](tickets/13-preview-markdown.md) | todo | 12 | 0 / 23 |
-| 14 | [Connect agents to the board](tickets/14-connect-agents-to-the-board.md) | review | - | 0 / 19 |
+| 14 | [Connect agents to the board](tickets/14-connect-agents-to-the-board.md) | done | - | 44 / 44 |
 | 15 | [Show reminders](tickets/15-show-reminders.md) | review | - | 0 / 17 |
-| 16 | [Check version 1](tickets/16-check-version-1.md) | todo | 13, 14, 15 | 0 / 12 |
+| 16 | [Check version 1](tickets/16-check-version-1.md) | todo | 13, 15 | 0 / 12 |
