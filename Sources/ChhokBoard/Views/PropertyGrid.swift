@@ -7,6 +7,7 @@ struct PropertyGrid: View {
     let task: BoardTask
 
     @Environment(BoardModel.self) private var model
+    @Environment(ReminderService.self) private var reminders: ReminderService?
 
     var body: some View {
         Grid(alignment: .topLeading, horizontalSpacing: Space.md, verticalSpacing: Space.sm) {
@@ -35,8 +36,11 @@ struct PropertyGrid: View {
             if let due = task.due {
                 GridRow {
                     FieldLabel("Reminder", width: 96)
-                    ReminderField(key: key, due: due)
-                        .locked(.due, of: key)
+                    VStack(alignment: .leading, spacing: Space.sm) {
+                        ReminderField(key: key, due: due)
+                            .locked(.due, of: key)
+                        if reminders?.isOff == true { RemindersOffNote() }
+                    }
                 }
             }
             GridRow {
@@ -117,12 +121,15 @@ private struct DueField: View {
     let due: Due?
 
     @Environment(BoardModel.self) private var model
+    @Environment(ReminderService.self) private var reminders: ReminderService?
 
     var body: some View {
         if let due {
             HStack(spacing: Space.sm) {
                 DateField(name: "Due date", elements: .yearMonthDay, date: Binding { due.day.start } set: { date in
-                    if model.tasks[key]?.due != nil { model.setDue(Day(date, calendar: .gmt), for: key) }
+                    guard model.tasks[key]?.due != nil else { return }
+                    model.setDue(Day(date, calendar: .gmt), for: key)
+                    Task { await reminders?.personSetDueDate() }
                 })
                 Button {
                     model.setDue(nil, for: key)
@@ -137,7 +144,10 @@ private struct DueField: View {
                 .accessibilityLabel("Remove the due date")
             }
         } else {
-            Button("Add a due date") { model.setDue(AppPaths.today, for: key) }
+            Button("Add a due date") {
+                model.setDue(AppPaths.today, for: key)
+                Task { await reminders?.personSetDueDate() }
+            }
                 .buttonStyle(PropertyButtonStyle(ink: .muted))
                 .focusRing(radius: 8)
         }
@@ -149,6 +159,7 @@ private struct ReminderField: View {
     let due: Due
 
     @Environment(BoardModel.self) private var model
+    @Environment(ReminderService.self) private var reminders: ReminderService?
 
     var body: some View {
         DateField(name: "Reminder", elements: .hourMinute, date: Binding {
@@ -156,8 +167,24 @@ private struct ReminderField: View {
         } set: { date in
             let parts = Calendar.gmt.dateComponents([.hour, .minute], from: date)
             let text = String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
-            if let time = ClockTime(text) { model.setRemind(time, for: key) }
+            guard model.tasks[key]?.due != nil, let time = ClockTime(text) else { return }
+            model.setRemind(time, for: key)
+            Task { await reminders?.personSetDueDate() }
         })
+    }
+}
+
+private struct RemindersOffNote: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            Text("Reminders are off in System Settings")
+                .text(13, line: 20)
+                .foregroundStyle(Color.second)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Open System Settings") { SystemReminderCenter.openSettings() }
+                .buttonStyle(FieldButtonStyle())
+                .focusRing(radius: 8)
+        }
     }
 }
 

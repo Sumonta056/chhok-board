@@ -51,6 +51,15 @@ extension Panel {
             }
     }
 
+    func shownTextSet() -> Set<String> {
+        app.setAccessibility(true)
+        defer { app.setAccessibility(false) }
+        guard let content = window.contentView else { return [] }
+        return Set(Self.elements(in: content).flatMap { element in
+            ["Label", "Title", "Value"].compactMap { Self.text(element, $0) }
+        })
+    }
+
     func isEnabled(_ label: String) -> [Bool] {
         app.setAccessibility(true)
         defer { app.setAccessibility(false) }

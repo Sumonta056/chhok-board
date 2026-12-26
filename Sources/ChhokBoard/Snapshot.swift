@@ -21,6 +21,11 @@ enum Snapshot {
         folder.flatMap { _ in ProcessInfo.processInfo.environment["APP_WIDTH"].flatMap(Double.init) }
     }
 
+    static func reminders(for model: BoardModel) -> ReminderService? {
+        guard folder != nil, ProcessInfo.processInfo.environment["APP_SCENE"] == "reminders-off" else { return nil }
+        return ReminderService(model: model, isTest: false, center: { BlockedReminderCenter() })
+    }
+
     static var settingsTab: SettingsTab? {
         guard folder != nil, let scene = ProcessInfo.processInfo.environment["APP_SCENE"] else { return nil }
         return scene.hasPrefix("settings-general") ? .general : scene.hasPrefix("settings-agents") ? .agents : nil
@@ -76,7 +81,7 @@ enum Snapshot {
 
     private static func arrange(_ model: BoardModel, for scene: String) {
         switch scene {
-        case "task", "task-narrow", "folder-gone", "folder-gone-edit":
+        case "task", "task-narrow", "reminders-off", "folder-gone", "folder-gone-edit":
             let shown = TaskKey(project: "chhok-board", id: "w3f6")
             if model.tasks[shown] != nil { model.openTask = shown }
         case "attachments-none", "attachments-one", "attachments-many":
@@ -288,4 +293,11 @@ enum Snapshot {
         let bitmap = NSBitmapImageRep(cgImage: image.takeRetainedValue())
         return bitmap.pixelsWide == Int(window.frame.width * scale) ? bitmap : nil
     }
+}
+
+private final class BlockedReminderCenter: ReminderCenter {
+    func pending() async -> [String: Reminder?] { [:] }
+    func change(removing ids: [String], adding reminders: [Reminder]) async {}
+    func askForPermission() async {}
+    func permission() async -> ReminderPermission { .off }
 }

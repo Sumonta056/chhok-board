@@ -3,6 +3,13 @@ import AppKit
 @testable import ChhokBoardKit
 import Testing
 
+private final class EmptyCenter: ReminderCenter {
+    func pending() async -> [String: Reminder?] { [:] }
+    func change(removing ids: [String], adding reminders: [Reminder]) async {}
+    func askForPermission() async {}
+    func permission() async -> ReminderPermission { .on }
+}
+
 extension ViewTests {
     @Suite(.serialized, .timeLimit(.minutes(2))) struct HistoryQuitTests {
         @Test("T10-10 The app keeps no history in the folder of a test")
@@ -58,6 +65,26 @@ extension ViewTests {
             #expect(panel.app.alerts == 1)
             #expect(panel.app.alertTexts.contains("Close before both versions are kept?"))
             #expect(!panel.app.alertTexts.contains("Close without saving?"))
+        }
+
+        @Test("T15-37 The question about the history comes at once when git fails, also with a running reminder service")
+        func questionComesAtOnce() async throws {
+            _ = try #require(TestApplication.start())
+            let delegate = AppDelegate()
+            delegate.reminders = ReminderService(model: delegate.model, isTest: false, center: { EmptyCenter() })
+            let panel = try await Panel(delegate: delegate)
+            defer { panel.close() }
+            delegate.reminders.start()
+            delegate.model.history = GitHistory(root: AppPaths.root, git: URL(filePath: "/usr/bin/false"))
+            delegate.model.edit(key) { $0.description = "Mine\n" }
+            try panel.write("Theirs\n")
+            await delegate.model.flush()
+            try #require(delegate.model.conflicts[key]?.fields == [.description])
+
+            let start = ContinuousClock.now
+            #expect(try await !panel.quit(delegate, answer: "Keep open"))
+            #expect(.now - start < .seconds(3), "The app tries git again and again")
+            #expect(panel.app.alertTexts.contains("Close before both versions are kept?"))
         }
 
         @Test("T10-18 The app asks before it closes when git does not answer during a conflict", arguments: ["Keep open", "Close"])

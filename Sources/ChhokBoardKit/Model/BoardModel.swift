@@ -25,6 +25,7 @@ public final class BoardModel {
     public var page = Page.all {
         didSet {
             hasOpenedPage = true
+            if case .project(let id) = page { projectsLeftByReminder.remove(id) }
             closeTaskOfOtherProject()
         }
     }
@@ -63,6 +64,8 @@ public final class BoardModel {
     var needsReload = false
     var retriedSnapshot: BoardSnapshot?
     var brokenTasks: [TaskKey: BoardTask] = [:]
+    var clickedReminder: TaskKey?
+    var projectsLeftByReminder: Set<String> = []
     var history: GitHistory?
     let historyTimes: HistoryTimes
     var unkeptVersions: [UnkeptVersion] = []
@@ -97,6 +100,7 @@ public final class BoardModel {
         await reload()
         if loadError == nil, !hasOpenedPage { page = firstPage }
         isStarted = true
+        openClickedReminder()
     }
 
     public func columns(of project: String) -> [Column] {

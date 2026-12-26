@@ -4,7 +4,7 @@
 
 **Blocked by:** 11: Add checklists and attachments
 
-**Status:** todo
+**Status:** in-progress
 
 **Test cases:** [12-write-markdown-with-images](../../.claude/test-cases/12-write-markdown-with-images.md)
 
