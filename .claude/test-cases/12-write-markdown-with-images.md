@@ -25,3 +25,8 @@ Ticket: [12-write-markdown-with-images](../../docs/tickets/12-write-markdown-wit
 | T12-19 | manual | Type quotes and two dashes | They stay as typed |
 | T12-20 | manual | Undo and Redo after 20 edits | Each step is correct |
 | T12-21 | manual | Agent changes the Description while the editor has no edit | The new text shows, and the cursor is valid |
+| T12-22 | auto | Return with the cursor before the marker, `^- one` | An empty line comes above, and `- one` stays. No second marker |
+| T12-23 | auto | Return with selected text in an item, `- o^ne^` | The selected text goes away: `- o`, then `- ` on a new line |
+| T12-24 | auto | Command-I on a bold word, `**^b^**` | `***b***`. The bold stays |
+| T12-25 | auto | Command-B or Command-I on a selection that includes its markers, `^**b**^` | The markers go away. No double markers |
+| T12-26 | auto | Image link with selected text | The link replaces the selection, as in a normal paste |
