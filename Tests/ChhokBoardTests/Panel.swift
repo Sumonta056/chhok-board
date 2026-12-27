@@ -69,7 +69,7 @@ final class Panel {
 
     init(
         showsBoard: Bool = false, width: Double? = nil, text: String = start, delegate: AppDelegate? = nil,
-        state: WindowState = WindowState(), trash: ViewTrash? = nil
+        state: WindowState = WindowState(), trash: ViewTrash? = nil, opensEditor: Bool = true
     ) async throws {
         self.state = state
         app = try #require(TestApplication.start())
@@ -94,7 +94,22 @@ final class Panel {
             window.contentView = NSHostingView(rootView: PanelHost(model: model).environment(model).environment(state))
         }
         window.contentView?.layoutSubtreeIfNeeded()
+        guard opensEditor else {
+            await settle()
+            return
+        }
+        try await openEditor()
         try #require(await waits { self.text(of: .description) == text })
+    }
+
+    func openEditor() async throws {
+        await draws()
+        guard text(of: .description) == nil else { return }
+        try pressButton("Write")
+        try #require(await waits { self.text(of: .description) != nil }, "The button Write does not open the editor")
+        await draws()
+        try #require(window.makeFirstResponder(nil))
+        await draws()
     }
 
     func close() {

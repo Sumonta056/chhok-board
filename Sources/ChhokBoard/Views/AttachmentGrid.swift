@@ -39,7 +39,7 @@ struct AttachmentGrid: View {
             .buttonStyle(FieldButtonStyle())
             .focusRing(radius: 8)
         }
-        .sheet(item: $zoomed) { ImageZoom(file: $0) }
+        .sheet(item: $zoomed) { ImageZoom(picture: LargePicture($0)) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Attachments")
     }
@@ -159,6 +159,8 @@ struct FileDrop: DropDelegate {
     @Binding var isTarget: Bool
 
     private var isFree: Bool { !model.isMovingToTrash(key) && !AttachmentPaste.hasSheet }
+
+    var canWrite: Bool { !model.isMovingToTrash(key) && !model.isLocked(.description, of: key) }
 
     func enter() -> NSDragOperation {
         guard isFree else { return [] }

@@ -59,15 +59,19 @@ struct LiveTextField: NSViewRepresentable {
     var item: UUID?
     var letterEnded: () -> Void = {}
     var handles: (Selector) -> Bool = { _ in false }
+    var kept: KeptEditor?
 
     func makeNSView(context: Context) -> LiveTextView {
-        kind == .editor ? MarkdownTextView(value, name: name, kind: kind) : LiveTextView(value, name: name, kind: kind)
+        guard kind == .editor else { return LiveTextView(value, name: name, kind: kind) }
+        let view = kept?.view ?? MarkdownTextView(value, name: name, kind: kind)
+        kept?.view = view
+        return view
     }
 
     func updateNSView(_ view: LiveTextView, context: Context) {
         view.newest = newest
         view.send = send
-        view.focusChanged = { isFocused = $0 }
+        view.focusChanged = { [$isFocused] in $isFocused.wrappedValue = $0 }
         let isEnabled = context.environment.isEnabled
         if view.isEditable != isEnabled { view.isEditable = isEnabled }
         view.handles = handles

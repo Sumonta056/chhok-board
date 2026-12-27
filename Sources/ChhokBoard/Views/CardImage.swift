@@ -52,10 +52,16 @@ enum Thumbnails {
         return await ThumbnailStore.shared.image(at: url)
     }
 
-    static func largeImage(at url: URL) async -> CGImage? {
+    static func largeImage(at url: URL, longestSide: Double = 4096) async -> CGImage? {
         running += 1
         defer { running -= 1 }
-        return await ThumbnailStore.largeImage(at: url)
+        return await ThumbnailStore.largeImage(at: url, longestSide: longestSide)
+    }
+
+    static func largeImage(in data: Data, longestSide: Double = 4096) async -> CGImage? {
+        running += 1
+        defer { running -= 1 }
+        return await ThumbnailStore.largeImage(in: data, longestSide: longestSide)
     }
 }
 
@@ -83,10 +89,17 @@ private actor ThumbnailStore {
     }
 
     @concurrent
-    static func largeImage(at url: URL) async -> CGImage? {
+    static func largeImage(at url: URL, longestSide: Double) async -> CGImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary)
         else { return nil }
-        return image(from: source, longestSide: 4096)
+        return image(from: source, longestSide: longestSide)
+    }
+
+    @concurrent
+    static func largeImage(in data: Data, longestSide: Double) async -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary)
+        else { return nil }
+        return image(from: source, longestSide: longestSide)
     }
 
     private static func smallImage(at url: URL) -> CGImage? {
