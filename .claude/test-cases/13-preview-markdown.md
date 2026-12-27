@@ -36,3 +36,6 @@ Ticket: [13-preview-markdown](../../docs/tickets/13-preview-markdown.md)
 | T13-30 | auto | Table cell with a pipe inside inline code | The pipe splits the cell, and an escaped pipe does not |
 | T13-31 | auto | Empty task item `- [ ]` | A normal item with the text `[ ]` |
 | T13-32 | auto | Image inside a sentence, with and without an alt text | The line shows the alt text, or the source when there is no alt text |
+| T13-33 | auto | Empty task item with a space at the end, `- [ ] ` | The same result as T13-31 |
+| T13-34 | auto | Image without an alt text inside a link | The source is the text of the link |
+| T13-35 | auto | Line at the left edge directly after a list item | The list ends, and a paragraph starts |
