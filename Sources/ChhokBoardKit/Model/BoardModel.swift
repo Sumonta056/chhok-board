@@ -148,6 +148,7 @@ public final class BoardModel {
             dropMovesOfRemovedFiles(in: snapshot)
             keepOpenWork(in: &snapshot)
             projects = snapshot.projects
+            if !hasOpenedPage, !projects.isEmpty { page = firstPage }
             saveRepairedTasks(in: snapshot)
             let shown = snapshot.tasks.merging(drafts.mapValues(\.mine)) { _, mine in mine }
             rememberBrokenTasks(missingFrom: shown)

@@ -21,27 +21,49 @@ enum SafeFile {
         rename: (UnsafePointer<CChar>, UnsafePointer<CChar>, UInt32) -> Int32 = renamex_np
     ) throws -> Bool {
         let isNew = old == nil
-        let files = FileManager.default
-        let folder = file.deletingLastPathComponent()
-        guard files.fileExists(atPath: folder.path) else { throw SafeFileError.missingFolder(folder.path) }
-        guard files.isWritableFile(atPath: folder.path) else { throw SafeFileError.readOnlyFolder(folder.path) }
-        guard isNew || files.isWritableFile(atPath: file.path) else { throw DiskError.readOnlyFile }
+        let work = try makeWorkFolder(for: file)
+        defer { try? FileManager.default.removeItem(at: work) }
+        guard isNew || FileManager.default.isWritableFile(atPath: file.path) else { throw DiskError.readOnlyFile }
 
-        let work = try files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: file, create: true)
-        defer { try? files.removeItem(at: work) }
         let next = work.appending(component: file.lastPathComponent)
         let access = try isNew ? nil : access(to: file)
-        if !isNew {
-            try files.copyItem(at: file, to: next)
-            guard try read(next) == old else { return false }
+        if let old {
+            guard try copy(file, old, to: next, with: new) else { return false }
+        } else {
+            try new.write(to: next)
         }
-        try new.write(to: next)
-        guard try isCurrent(), try isNew || self.access(to: file) == access, try read(file) == old else { return false }
+        guard try isCurrent(), try isNew || (self.access(to: file) == access && read(file) == old) else { return false }
         if rename(next.path, file.path, isNew ? UInt32(RENAME_EXCL) : 0) == 0 { return true }
         let code = errno
         if isNew, code == EEXIST { return false }
         if isNew, code == ENOTSUP { return try create(file, with: new) }
         throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+    }
+
+    static func makeWorkFolder(for file: URL) throws -> URL {
+        let files = FileManager.default
+        let folder = file.deletingLastPathComponent()
+        guard files.fileExists(atPath: folder.path) else { throw SafeFileError.missingFolder(folder.path) }
+        guard files.isWritableFile(atPath: folder.path) else { throw SafeFileError.readOnlyFolder(folder.path) }
+        return try files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: file, create: true)
+    }
+
+    static func copy(_ file: URL, _ old: Data, to copy: URL, with new: Data) throws -> Bool {
+        do {
+            try FileManager.default.copyItem(at: file, to: copy)
+        } catch CocoaError.fileReadNoSuchFile, CocoaError.fileNoSuchFile {
+            return false
+        }
+        guard try read(copy) == old else { return false }
+        try new.write(to: copy)
+        return true
+    }
+
+    static func swap(_ first: URL, _ second: URL) throws -> Bool {
+        if renamex_np(first.path, second.path, UInt32(RENAME_SWAP)) == 0 { return true }
+        let code = POSIXErrorCode(rawValue: errno) ?? .EIO
+        guard code == .ENOENT else { throw POSIXError(code) }
+        return false
     }
 
     private static func create(_ file: URL, with data: Data) throws -> Bool {
@@ -75,6 +97,7 @@ enum SafeFile {
 
 enum SafeFileError: LocalizedError {
     case notAFile, missingFolder(String), readOnlyFolder(String), brokenLink(String), keepsChanging
+    case notPutBack(String, reason: String)
 
     var errorDescription: String? {
         switch self {
@@ -83,6 +106,8 @@ enum SafeFileError: LocalizedError {
         case .readOnlyFolder(let path): "This folder is read-only: \(path)"
         case .brokenLink(let path): "This link leads to a file that does not exist: \(path)"
         case .keepsChanging: "A different app changes this file at the same time. Close the file there and try again."
+        case .notPutBack(let path, let reason):
+            "The app could not put back the text of a different program. The text is in \(path). \(reason)"
         }
     }
 }

@@ -165,13 +165,7 @@ public actor BoardDisk {
     }
 
     func writeNewFile(_ text: String, to url: URL) throws {
-        try Data().write(to: url, options: .withoutOverwriting)
-        do {
-            try Data(text.utf8).write(to: url, options: .atomic)
-        } catch {
-            unlink(url.path)
-            throw error
-        }
+        guard try SafeFile.replace(url, nil, with: Data(text.utf8)) else { throw CocoaError(.fileWriteFileExists) }
     }
 
     private func usedTaskIDs(in folder: URL) throws -> Set<String> {

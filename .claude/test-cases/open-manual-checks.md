@@ -25,3 +25,21 @@ The steps are in `.claude/test-cases/results/11.md` and `.claude/test-cases/resu
 | T15-32 | Change the Due Date, quit at once, and wait for the new time | The notification shows at the new time only | It needs the real notification service. Steps: 11 to 12 |
 | T15-40 | Close a Task or move it to the Trash, and quit at once | No old Reminder shows | It needs the real notification service. Steps: 14 for `Done`, 16 for the Trash |
 | T15-41 | The Mac sleeps at the time of the Reminder, with the app open | The notification shows after the wake | It needs the real notification service, and the Mac must sleep. Steps: 9 to 10 |
+
+## Ticket 16
+
+On 2026-12-27 the person decided to merge ticket 16 without these checks. The steps are in `.claude/test-cases/results/16.md`. The independent review of the ticket was also skipped, so the save code of 533f811 has no review.
+
+| ID | Check | Expected | State |
+|---|---|---|---|
+| T16-04 | All snapshots next to the prototype | Each difference has a reason | All other pictures were compared. `icon-picker` shows no picker, because of the snapshot tool. No picture was made after fbdd9e0 |
+| T16-05 | Scroll a column with 400 Tasks | No stops | Do steps A |
+| T16-06 | A new user starts without a Central Folder | Project, Task, edit, close: without help | Do steps B |
+| T16-08 | All work with only the keyboard | Add, move, edit and close | Do steps C |
+| T16-09 | All work with VoiceOver | Add, move, edit and close | Do steps D |
+| T16-10 | Increase Contrast, Reduce Motion and larger text | All text is readable | Do steps E |
+| T16-12 | Requirements R1 to R22 | Each has a test or a manual proof | R7, R16, R17 and R22 have gaps. Do steps G |
+| T16-18 | Start the built app with the large board as `APP_ROOT` | The window shows the board in less than two seconds | Corrected in fbdd9e0, and not proved again. Do steps F |
+| T16-23 | Click on All Projects with the large board | The sections show in less than one second, and the scrolling has no stops | Do steps H |
+
+These older cases have the result `pass`, but their text says that nobody checked them: T05-17, T05-18, T05-70, T06-15 to T06-19, T06-26, T06-33, T07-12, T07-13, T07-15, T07-27, T09-41 and T09-51.
