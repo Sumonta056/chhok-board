@@ -17,12 +17,18 @@ final class ScriptBesideTheApp {
         self.file = file
     }
 
-    func write(_ text: String, during save: () async throws -> Void) async throws -> String {
+    func write(
+        _ text: String, then second: String? = nil, during save: () async throws -> Void
+    ) async throws -> (first: String, second: String?) {
         rounds += 1
         let moment = rounds.isMultiple(of: 2) ? Moment.time : .newFile
         work.write("next.md", text)
+        if let second { work.write("second.md", second) }
         let original = try Data(contentsOf: file)
-        let write = try ScriptWrite(work.root.appending(path: "next.md"), file, after: moment == .time ? delay : nil)
+        let write = try ScriptWrite(
+            work.root.appending(path: "next.md"), then: second.map { _ in work.root.appending(path: "second.md") },
+            to: file, after: moment == .time ? delay : nil
+        )
         while !write.isReady { await Task.yield() }
         write.start()
         let result: Result<Void, any Error>
@@ -39,7 +45,7 @@ final class ScriptBesideTheApp {
             if isBefore { before += 1 } else { after += 1 }
             delay = isBefore ? delay * 1.15 : max(delay / 1.15, .microseconds(10))
         }
-        return replaced
+        return (replaced, second.map { _ in work.read("second.md") })
     }
 
     func expectWritesAroundTheReplacement() {
@@ -61,13 +67,17 @@ private final class ScriptWrite: Sendable {
 
     private let state = Mutex(State())
 
-    init(_ next: URL, _ file: URL, after delay: Duration?) throws {
+    init(_ next: URL, then second: URL?, to file: URL, after delay: Duration?) throws {
         let folder = file.deletingLastPathComponent().path
-        let time = try Self.time(of: folder)
+        let time = try Self.identity(of: folder), firstFile = try Self.identity(of: next.path).last
         Thread.detachNewThread { [self] in
             state.withLock { $0.isReady = true }
             while !isTime(after: delay, folder, time) {}
-            let isDone = renamex_np(next.path, file.path, UInt32(RENAME_SWAP)) == 0
+            var isDone = renamex_np(next.path, file.path, UInt32(RENAME_SWAP)) == 0
+            if isDone, let second {
+                while (try? Self.identity(of: file.path).last) == firstFile, !state.withLock({ $0.isSaved }) {}
+                isDone = renamex_np(second.path, file.path, UInt32(RENAME_SWAP)) == 0
+            }
             state.withLock { $0.code = isDone ? 0 : errno }
         }
     }
@@ -87,12 +97,12 @@ private final class ScriptWrite: Sendable {
         if isSaved { return true }
         guard let start else { return false }
         if let delay { return .now >= start + delay }
-        return (try? Self.time(of: folder)) != time
+        return (try? Self.identity(of: folder)) != time
     }
 
-    private static func time(of folder: String) throws -> [Int] {
+    private static func identity(of path: String) throws -> [Int] {
         var info = stat()
-        guard stat(folder, &info) == 0 else { throw CocoaError(.fileReadUnknown) }
-        return [info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec]
+        guard stat(path, &info) == 0 else { throw CocoaError(.fileReadUnknown) }
+        return [info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec, Int(info.st_ino)]
     }
 }

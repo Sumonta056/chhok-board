@@ -158,7 +158,7 @@ private final class FileReader: Sendable {
             model.edit(key) { $0.title = title }
             let replaced = try await script.write(next) { await model.flush() }
             let merged = text(title: title, "\(filler)Script \(number).")
-            if board.read(path) != (replaced == original ? merged : next) { lost.append(number) }
+            if board.read(path) != (replaced.first == original ? merged : next) { lost.append(number) }
             try #require(model.saveError == nil)
             try #require(model.conflicts.isEmpty)
             await model.reload()
@@ -214,12 +214,57 @@ private final class FileReader: Sendable {
             let replaced = try await script.write(next) {
                 try await model.editProject("home") { $0.setColor(color, for: "To Do") }
             }
-            let expected = replaced == original ? project(color, "script \(number)") : next
+            let expected = replaced.first == original ? project(color, "script \(number)") : next
             if board.read("home/project.md") != expected { lost.append(number) }
             await model.reload()
             try #require(model.problems.isEmpty)
         }
         script.expectWritesAroundTheReplacement()
         #expect(lost.isEmpty, "The app or the script lost a change in \(lost.count) of \(rounds) rounds")
+    }
+
+    @Test("T16-20 A script writes two times during one save, the second time directly after the app, and its last version stays")
+    func writesTwiceDuringSaves() async throws {
+        let model = try await start()
+        let reader = FileReader(file)
+        defer { reader.stop() }
+        let script = ScriptBesideTheApp(file)
+        var lost: [Int] = [], writesAfterTheApp = 0
+        for number in 1...rounds {
+            let last = try #require(model.tasks[key]).title, title = "Mine \(number)."
+            let first = text(title: last, "\(filler)Script \(number).")
+            let second = text(title: last, "\(filler)Late \(number).")
+            model.edit(key) { $0.title = title }
+            let replaced = try await script.write(first, then: second) { await model.flush() }
+            if replaced.second != first { writesAfterTheApp += 1 }
+            let isInConflict = model.conflicts[key]?.theirs.description == "\(filler)Late \(number).\n"
+            let texts = [second, text(title: title, "\(filler)Late \(number).")]
+            if !texts.contains(board.read(path)), !isInConflict { lost.append(number) }
+            try #require(model.saveError == nil)
+            await model.reload()
+            model.conflicts = [:]
+        }
+        let result = reader.stop()
+        #expect(result.reads > 0)
+        #expect(result.problems == [])
+        script.expectWritesAroundTheReplacement()
+        #expect(
+            writesAfterTheApp >= rounds / 5,
+            "This test proves nothing: only \(writesAfterTheApp) second writes came directly after a write of the app"
+        )
+        #expect(lost.isEmpty, "The last version of the script is lost or mixed in \(lost.count) of \(rounds) rounds")
+    }
+
+    @Test("T16-21 A save keeps the permissions of the Task file", arguments: [0o600, 0o640, 0o644, 0o666, 0o700])
+    func permissions(_ permissions: Int) async throws {
+        let model = try await start()
+        board.setPermissions(permissions, of: path)
+        for number in 1...2 {
+            model.edit(key) { $0.title = "Mine \(number)." }
+            await model.flush()
+            try #require(model.saveError == nil)
+            try #require(board.read(path) == text(title: "Mine \(number).", "Script 0."))
+            #expect(board.items()[path]?.permissions == permissions)
+        }
     }
 }
