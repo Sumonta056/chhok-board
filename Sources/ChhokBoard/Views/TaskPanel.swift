@@ -34,6 +34,7 @@ struct TaskPanel: View {
             .padding(.top, Space.md)
             .padding(.bottom, 40)
         }
+        .scrollIndicators(.never)
         .background(Color.card)
         .takesFiles(for: key)
         .overlay(alignment: .leading) { Color.hairline.frame(width: 1) }

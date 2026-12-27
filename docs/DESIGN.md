@@ -41,11 +41,11 @@ Avenir Next for the interface and SF Mono for code. Bangla text uses Kohinoor Ba
 | Part | Value |
 |---|---|
 | Spacing steps | 4, 8, 12, 16, 20, 24, 32, 40 |
-| Window | 1472 by 916 at the start, 900 by 560 minimum |
+| Window | Fills the screen below the menu bar at each start, 900 by 560 minimum. Snapshots use 1472 by 916 |
 | Sidebar | 72 collapsed (default), 248 expanded |
 | Column | 248 to 336 wide, 16 between columns |
 | Card | 12 padding, 12 radius, 8 between cards, image 128 high |
-| Task panel | 704 default, 440 minimum, 320 stay free for the Board |
+| Task panel | 704 default, 440 minimum, 320 stay free for the Board. No scroll bar |
 | Controls | 32 high, 8 radius |
 | Narrow toolbar | Below 800: New task shows only its icon. Below 600: the title has its own row |
 | Panel on top of the Board | Window below 1180 |
