@@ -52,3 +52,11 @@ Ticket: [13-preview-markdown](../../docs/tickets/13-preview-markdown.md)
 | T13-46 | auto | Image source `HTTPS://a.b/c.png`, and `https:` without a host | An image from the web, and not found |
 | T13-47 | auto | Two versions in conflict that look the same as pages, for example with a different link address | The question shows the exact text of both versions |
 | T13-48 | auto | Image without an alt text | Its accessibility name is the file name |
+| T13-49 | auto | Paste or drop an image in Write, and change to Preview before the image is stored | The link comes into the text at the place of the cursor, and Preview shows the image |
+| T13-50 | auto | Tick a box on an old page after an Agent ticked the same line | The tick of the Agent stays |
+| T13-51 | auto | `https` image that cannot load, for example a closed port | After a short time the page says that the image could not be loaded, with its address |
+| T13-52 | auto | `https` image that is still loading | The placeholder has an accessibility name |
+| T13-53 | auto | Edit in Write, change to Preview and back, then Undo and Redo | The undo history stays, and each step gives the exact text |
+| T13-54 | auto | Undo while Preview is open | The Description does not change |
+| T13-55 | auto | Press an `https` image that is loaded | It opens large |
+| T13-56 | auto | Command-Shift-P to a window with the focus in the title, and with an open sheet | The mode changes and the title stays, and the mode stays |
