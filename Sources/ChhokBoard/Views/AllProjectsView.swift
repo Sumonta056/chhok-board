@@ -8,7 +8,7 @@ struct AllProjectsView: View {
     var body: some View {
         let sections = model.sections()
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 40) {
+            VStack(alignment: .leading, spacing: 40) {
                 if sections.isEmpty {
                     Text("No open tasks match")
                         .text(13, line: 20)
@@ -39,7 +39,7 @@ private struct ProjectTasks: View {
     let isNarrow: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        LazyVStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
                 Text(section.project.name)
                     .text(16, line: 20, .semibold)
