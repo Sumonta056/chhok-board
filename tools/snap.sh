@@ -152,6 +152,70 @@ END
   shoot "$scene" "$root"
 }
 
+preview() {
+  local scene="$1" width="${2:-1472}" root="$work/$1" file="$work/$1/chhok-board/w3f6.md"
+  cp -R Tests/Fixtures/board "$root"
+  printf -- '---\ntitle: Card jumps to the top after a drop\nstatus: In Progress\npriority: high\ntags: [Bug, Board]\norder: 1000\n---\n\n' > "$file"
+  case "$scene" in
+    preview|preview-end|write) sed 's/=/#/g' >> "$file" <<'END' ;;
+= What happens
+A card moves to the **top**, *not* to its ~~old~~ place. See `BoardView.swift` and [the guide](https://example.com/guide).
+The second line stays below the first. বাংলা লেখা
+
+![The dropped card](attachments/w3f6/drop-bug.png)
+
+![Lost](attachments/w3f6/missing.png)
+
+== Steps
+9. Open a board
+10. Drag a card
+    - Between two others
+      - Slowly
+
+        A second paragraph
+    - At the end
+
+=== Result
+| Place | Expected | Count |
+| --- | :---: | ---: |
+| First | **First** | 1 |
+| Middle | ~~Middle~~ First | 12 |
+
+> The order is correct after a second drop.
+> > A quote in a quote
+> - With a list
+
+```swift
+tasks.move(fromOffsets: source, toOffsets: target)
+store.save(tasks)
+```
+
+---
+- [x] Find the cause
+- [ ] Save `order` before the board reloads, and check with a long item that the text goes to a second line
+  - [ ] Test with 200 cards
+END
+    *) cat >> "$file" <<'END' ;;
+The table and the code are wider than the panel.
+
+| Drop position | Expected | Result in the last version | Result in this version | Browser | Person | Date of the test | What to do next |
+| --- | --- | --- | :---: | --- | --- | ---: | --- |
+| First | First | First | OK | Safari on macOS 26 | Person | 2026-12-21 | Nothing |
+| Middle | Middle | First | ~~Middle~~ First | Safari on macOS 26 | Agent | 2026-12-22 | Read the order again after each write, and test a move between two columns with a filter |
+
+```swift
+let position = BoardOrder.place(card.id, before: target?.id, in: column.filter { $0.status == status && $0.id != card.id }, step: 1000)
+save(position)
+```
+
+AVeryLongWordWithoutASpaceThatIsWiderThanThePanelAVeryLongWordWithoutASpaceThatIsWiderThanThePanel
+
+- [ ] Save the order
+END
+  esac
+  shoot "$scene" "$root" false "$width"
+}
+
 agents() {
   local scene="$1" root="$work/$1" note file
   cp -R Tests/Fixtures/board "$root"
@@ -190,6 +254,9 @@ scene() {
       ;;
     trash|trash-failed|reminders-off) view "$1" ;;
     attachments-none|attachments-one|attachments-many) attachments "$1" ;;
+    preview|preview-end|preview-wide|write) preview "$1" ;;
+    preview-narrow) preview preview-narrow 900 ;;
+    preview-conflict) view preview-conflict ;;
     settings-agents|settings-general) view "$1" ;;
     settings-agents-note|settings-agents-different) agents "$1" ;;
     trash-narrow) view trash-narrow 632 ;;
@@ -214,5 +281,5 @@ scene() {
   esac
 }
 
-[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed problem problem-collapsed problems problems-collapsed problem-list problem-list-collapsed unknown-status all-broken folder-gone folder-gone-edit all filter no-result narrow narrow-tag task task-narrow task-long icon-picker add-status project-settings drag drag-end drag-empty drag-search trash trash-failed trash-narrow reminders-off attachments-none attachments-one attachments-many settings-agents settings-agents-note settings-agents-different settings-general conflict conflict-fields conflict-panel conflict-long conflict-narrow
+[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed problem problem-collapsed problems problems-collapsed problem-list problem-list-collapsed unknown-status all-broken folder-gone folder-gone-edit all filter no-result narrow narrow-tag task task-narrow task-long icon-picker add-status project-settings drag drag-end drag-empty drag-search trash trash-failed trash-narrow reminders-off attachments-none attachments-one attachments-many preview preview-end preview-wide preview-narrow preview-conflict write settings-agents settings-agents-note settings-agents-different settings-general conflict conflict-fields conflict-panel conflict-long conflict-narrow
 for name in "$@"; do scene "$name"; done

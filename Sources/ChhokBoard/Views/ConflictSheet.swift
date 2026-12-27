@@ -133,6 +133,7 @@ private struct ConflictSides: View {
     let limit: Double
     let keep: (TaskField, Side) -> Void
 
+    @Environment(BoardModel.self) private var model
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -150,6 +151,13 @@ private struct ConflictSides: View {
         }
     }
 
+    private var attachments: [Attachment] { model.attachments[conflict.key] ?? [] }
+
+    private var showsPages: Bool {
+        field == .description
+            && !PageLook.isSame(conflict.mine.description, conflict.theirs.description, attachments: attachments)
+    }
+
     private var looksTheSame: Bool {
         let texts = [conflict.mine, conflict.theirs].map { field.text(of: $0, locale: locale).filter { !$0.isWhitespace } }
         return texts[0] == texts[1]
@@ -164,12 +172,18 @@ private struct ConflictSides: View {
                 .foregroundStyle(Color.ink)
                 .padding(.bottom, Space.sm)
             ScrollView {
-                Text(isEmpty ? "Empty" : text)
-                    .text(14, line: 22)
-                    .foregroundStyle(isEmpty ? Color.muted : .ink)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(Space.md)
+                Group {
+                    if showsPages, !isEmpty {
+                        MarkdownPreview(task.description, attachments: attachments, onToggle: nil)
+                    } else {
+                        Text(isEmpty ? "Empty" : text)
+                            .text(14, line: 22)
+                            .foregroundStyle(isEmpty ? Color.muted : .ink)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding(Space.md)
             }
             .scrollBounceBehavior(.basedOnSize)
             .frame(minHeight: field == .description ? 96 : 46, maxHeight: limit)

@@ -60,6 +60,9 @@ enum Snapshot {
             }
             try await openSettings(for: name, of: model, state: state)
             if name.hasPrefix("attachments") { try await scrollPanel(of: window) }
+            if ["preview", "write"].contains(name) { try await scrollPanel(of: window, to: 275) }
+            if name == "preview-end" { try await scrollPanel(of: window) }
+            if name == "write" { try pressModeKeys(in: window) }
             if settingsTab != nil { try await openSettingsWindow(over: window) }
             for appearance in [Appearance.light, .dark] {
                 NSApp.appearance = appearance.value
@@ -84,7 +87,8 @@ enum Snapshot {
         case "task", "task-narrow", "reminders-off", "folder-gone", "folder-gone-edit":
             let shown = TaskKey(project: "chhok-board", id: "w3f6")
             if model.tasks[shown] != nil { model.openTask = shown }
-        case "attachments-none", "attachments-one", "attachments-many":
+        case "attachments-none", "attachments-one", "attachments-many", "preview", "preview-end", "preview-wide",
+             "preview-narrow", "write":
             model.openTask = TaskKey(project: "chhok-board", id: "w3f6")
         case "task-long":
             model.openTask = model.tasks.keys.first
@@ -131,13 +135,21 @@ enum Snapshot {
         }
     }
 
-    private static func scrollPanel(of window: NSWindow) async throws {
+    private static func pressModeKeys(in window: NSWindow) throws {
+        let press = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [.command, .shift], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, characters: "p", charactersIgnoringModifiers: "P", isARepeat: false, keyCode: 35
+        )
+        guard let press, window.performKeyEquivalent(with: press) else { throw Failure(description: "Command-Shift-P does nothing") }
+    }
+
+    private static func scrollPanel(of window: NSWindow, to place: Double = .infinity) async throws {
         try await Task.sleep(for: .seconds(1))
         var views = window.contentView.map { [$0] } ?? []
         while let view = views.popLast() {
             if view is LiveTextView, let scroll = view.enclosingScrollView, let content = scroll.documentView {
                 let end = max(content.frame.height - scroll.contentView.bounds.height, 0)
-                scroll.contentView.scroll(to: NSPoint(x: 0, y: end))
+                scroll.contentView.scroll(to: NSPoint(x: 0, y: min(place, end)))
                 return scroll.reflectScrolledClipView(scroll.contentView)
             }
             views += view.subviews
@@ -200,18 +212,21 @@ enum Snapshot {
     }
 
     private static func startConflict(in model: BoardModel, state: WindowState, for scene: String) async throws {
-        guard scene.hasPrefix("conflict") else { return }
+        guard scene.hasPrefix("conflict") || scene == "preview-conflict" else { return }
         let key = TaskKey(project: "chhok-board", id: "b5n8")
         guard let task = model.tasks[key] else { throw Failure(description: "no task") }
-        let isShort = scene == "conflict"
+        let isShort = ["conflict", "preview-conflict"].contains(scene)
         let more = scene == "conflict-long" ? String(repeating: "\nRead the file again before each write.\n", count: 40) : ""
         var theirs = task
         theirs.description = "Compare each field with the last git commit.\n\nAsk when the same field changed on **both** sides. Add a test for `updated` times.\n" + more
+        let page = "## Plan\n\nCompare each field with the **last** commit in `GitHistory`.\n\n| Side | Result |\n|---|:-:|\n| Agent | Merged |\n\n- [x] Read the file again\n"
+        if scene == "preview-conflict" { theirs.description = page + "- [ ] Ask the person\n\n> Agents do not close tasks.\n" }
         if !isShort, more.isEmpty { theirs.title = "Merge the changes of two agents" }
         _ = try await BoardDisk(root: AppPaths.root).save(theirs, base: task, in: key.project)
         model.edit(key) {
             if !isShort, more.isEmpty { $0.title = "Merge changes from you and an agent" }
             $0.description = task.description + "\nShow both versions side by side.\n" + more
+            if scene == "preview-conflict" { $0.description = page + "- [ ] Show both versions side by side\n" }
         }
         await model.flush()
         guard model.conflicts[key] != nil else { throw Failure(description: "no conflict") }
