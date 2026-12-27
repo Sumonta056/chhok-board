@@ -5,6 +5,7 @@ import Testing
 
 private let rounds = 200
 private let path = "home/t1.md"
+private let filler = String(repeating: "This line makes the text longer.\n", count: 300)
 
 private func text(title: String, _ description: String) -> String {
     "---\ntitle: \(title)\nstatus: To Do\nowner: script\norder: 1000\n---\n\n\(description)\n"
@@ -42,34 +43,6 @@ private final class FileReader: Sendable {
             $0.isStopped = true
             return ($0.reads, $0.problems)
         }
-    }
-}
-
-private final class ScriptDuringASave: Sendable {
-    private let hasWritten = Mutex(false)
-    private let result = Mutex<Int32?>(nil)
-
-    init(moving next: URL, to file: URL) throws {
-        let folder = file.deletingLastPathComponent().path
-        let start = try Self.time(folder)
-        let end = ContinuousClock.now + .seconds(5)
-        Thread.detachNewThread { [self] in
-            while (try? Self.time(folder)) == start, !hasWritten.withLock({ $0 }), .now < end {}
-            let code = rename(next.path, file.path)
-            result.withLock { $0 = code }
-        }
-    }
-
-    func finish() async throws {
-        hasWritten.withLock { $0 = true }
-        while result.withLock({ $0 }) == nil { try await Task.sleep(for: .milliseconds(1)) }
-        try #require(result.withLock { $0 } == 0)
-    }
-
-    private static func time(_ folder: String) throws -> [Int] {
-        var info = stat()
-        guard stat(folder, &info) == 0 else { throw CocoaError(.fileReadUnknown) }
-        return [info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec]
     }
 }
 
@@ -126,66 +99,127 @@ private final class ScriptDuringASave: Sendable {
         #expect(model.saveError == nil)
     }
 
-    @Test("T16-02 A script and the app together change the Description of one Task 200 times, and no version is lost")
-    func sameField() async throws {
+    @Test("T16-02 A script and the app together write one Task 200 times with 25 conflicts, and no version is lost")
+    func conflicts() async throws {
         let model = try await start(history: GitHistory(root: board.root))
         let reader = FileReader(file)
         defer { reader.stop() }
-        var replaced: [Int] = []
+        var title = "Mine 0.", conflicted: [Int] = [], replaced: [Int] = []
         for number in 1...rounds / 2 {
-            model.edit(key) { $0.description = "Mine \(number).\n" }
+            let isConflict = number.isMultiple(of: 4)
+            if !isConflict { title = "Mine \(number)." }
+            model.edit(key) {
+                if isConflict { $0.description = "Mine \(number).\n" } else { $0.title = title }
+            }
             try runScript(number)
             await model.flush()
+            try #require(board.read(path) == text(title: title, "Script \(number)."))
+            guard isConflict else {
+                try #require(model.conflicts.isEmpty)
+                continue
+            }
             let conflict = try #require(model.conflicts[key])
             try #require(conflict.fields == [.description])
             try #require(conflict.mine.description == "Mine \(number).\n")
             try #require(conflict.theirs.description == "Script \(number).\n")
-            try #require(board.read(path) == text(title: "Mine 0.", "Script \(number)."))
 
-            let side = number.isMultiple(of: 2) ? Side.mine : .theirs
+            let side = number.isMultiple(of: 8) ? Side.mine : .theirs
             await model.resolve(key, choosing: [.description: side])
             try #require(model.conflicts.isEmpty)
             try #require(model.actionError == nil)
-            try #require(board.read(path) == text(title: "Mine 0.", "\(side == .mine ? "Mine" : "Script") \(number)."))
+            try #require(board.read(path) == text(title: title, "\(side == .mine ? "Mine" : "Script") \(number)."))
+            conflicted.append(number)
             if side == .mine { replaced.append(number) }
         }
         let result = reader.stop()
         #expect(result.reads > 0)
         #expect(result.problems == [])
+        try #require(conflicted.count == 25)
 
         await model.finishWork()
         #expect(!model.hasUnkeptVersions)
         #expect(model.notice == nil)
         let history = Set(try git(board.root, "log", "-p", "--format=", "--", path).components(separatedBy: "\n"))
-        #expect((1...rounds / 2).filter { !history.contains("+Mine \($0).") } == [], "Versions of the person are lost")
+        #expect(conflicted.filter { !history.contains("+Mine \($0).") } == [], "Versions of the person are lost")
         #expect(replaced.filter { !history.contains("+Script \($0).") } == [], "Versions of the script are lost")
     }
 
-    @Test("T16-02 A script writes 200 times while the app saves the same Task, and no version of the script is lost")
+    @Test("T16-02 T16-13 A script writes 200 times while the app saves the same Task, and no version of the script is lost")
     func writesDuringSaves() async throws {
         let model = try await start()
         let reader = FileReader(file)
         defer { reader.stop() }
-        let work = TemporaryBoard()
-        let filler = String(repeating: "This line makes the Description longer.\n", count: 500)
+        let script = ScriptBesideTheApp(file)
         var lost: [Int] = []
         for number in 1...rounds {
-            let title = "Mine \(number)."
-            let last = try #require(model.tasks[key]).title
-            let script = text(title: last, "\(filler)Script \(number).")
-            work.write("next.md", script)
+            let last = try #require(model.tasks[key]).title, title = "Mine \(number)."
+            let original = board.read(path)
+            let next = text(title: last, "\(filler)Script \(number).")
             model.edit(key) { $0.title = title }
-            let write = try ScriptDuringASave(moving: work.root.appending(path: "next.md"), to: file)
-            await model.flush()
-            try await write.finish()
-            let after = board.read(path)
-            if after != script, after != text(title: title, "\(filler)Script \(number).") { lost.append(number) }
+            let replaced = try await script.write(next) { await model.flush() }
+            let merged = text(title: title, "\(filler)Script \(number).")
+            if board.read(path) != (replaced == original ? merged : next) { lost.append(number) }
             try #require(model.saveError == nil)
+            try #require(model.conflicts.isEmpty)
             await model.reload()
         }
         let result = reader.stop()
         #expect(result.reads > 0)
         #expect(result.problems == [])
-        #expect(lost == [], "The app wrote over \(lost.count) of \(rounds) versions of the script")
+        script.expectWritesAroundTheReplacement()
+        #expect(lost.isEmpty, "The app wrote over \(lost.count) of \(rounds) versions of the script")
+    }
+
+    @Test("T16-14 A script writes 200 times while the app writes an answer, and each version is in the file or kept for the history")
+    func writesDuringAnswers() async throws {
+        let fake = FakeGit()
+        fake.fail()
+        let model = try await start(history: fake.history(of: board))
+        let script = ScriptBesideTheApp(file)
+        var lost: [Int] = []
+        for number in 1...rounds {
+            model.edit(key) { $0.description = "\(filler)Mine \(number).\n" }
+            board.write(path, text(title: "Mine 0.", "\(filler)Script \(number)."))
+            await model.flush()
+            try #require(model.conflicts[key]?.fields == [.description])
+
+            let next = text(title: "Mine 0.", "\(filler)Late \(number).")
+            _ = try await script.write(next) { await model.resolve(key, choosing: [.description: .mine]) }
+            let kept = model.unkeptVersions.map(\.text) + [board.read(path)]
+            if !kept.contains(where: { $0.hasSuffix("\nLate \(number).\n") }) { lost.append(number) }
+            try #require(model.actionError == nil)
+            await model.reload()
+            try #require(model.conflicts.isEmpty)
+            model.unkeptVersions = []
+        }
+        script.expectWritesAroundTheReplacement()
+        #expect(lost.isEmpty, "The app wrote over \(lost.count) of \(rounds) versions of the script")
+    }
+
+    @Test("T16-15 A script writes project.md 200 times while the app edits the Project, and both changes stay")
+    func writesDuringProjectEdits() async throws {
+        func project(_ color: StatusColor, _ owner: String) -> String {
+            "---\nname: Home\nowner: \(owner)\nstatuses:\n  - To Do | \(color.rawValue)\n  - Done | green | closed\n---\n\n\(filler)"
+        }
+        let model = try await start()
+        board.write("home/project.md", project(.blue, "script 0"))
+        await model.reload()
+        let script = ScriptBesideTheApp(board.root.appending(path: "home/project.md"))
+        var lost: [Int] = []
+        for number in 1...rounds {
+            let last = try #require(model.projects.first?.status(named: "To Do")).color
+            let color = last == .blue ? StatusColor.pink : .blue
+            let original = board.read("home/project.md")
+            let next = project(last, "script \(number)")
+            let replaced = try await script.write(next) {
+                try await model.editProject("home") { $0.setColor(color, for: "To Do") }
+            }
+            let expected = replaced == original ? project(color, "script \(number)") : next
+            if board.read("home/project.md") != expected { lost.append(number) }
+            await model.reload()
+            try #require(model.problems.isEmpty)
+        }
+        script.expectWritesAroundTheReplacement()
+        #expect(lost.isEmpty, "The app or the script lost a change in \(lost.count) of \(rounds) rounds")
     }
 }
