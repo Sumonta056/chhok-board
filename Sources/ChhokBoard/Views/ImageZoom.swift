@@ -2,8 +2,31 @@ import AppKit
 import ChhokBoardKit
 import SwiftUI
 
+struct LargePicture: Identifiable {
+    enum Source {
+        case file(URL), data(Data)
+    }
+
+    let id = UUID()
+    let name: String
+    let source: Source
+
+    func image() async -> CGImage? {
+        switch source {
+        case .file(let url): await Thumbnails.largeImage(at: url)
+        case .data(let data): await Thumbnails.largeImage(in: data)
+        }
+    }
+}
+
+extension LargePicture {
+    init(_ file: Attachment) {
+        self.init(name: file.name, source: .file(file.url))
+    }
+}
+
 struct ImageZoom: View {
-    let file: Attachment
+    let picture: LargePicture
 
     @Environment(\.dismiss) private var dismiss
     @State private var image: CGImage?
@@ -32,10 +55,10 @@ struct ImageZoom: View {
         .focusEffectDisabled()
         .background(Color.card)
         .help("Close the image")
-        .accessibilityLabel(file.name)
+        .accessibilityLabel(picture.name)
         .accessibilityHint("Closes the image")
         .task {
-            image = await Thumbnails.largeImage(at: file.url)
+            image = await picture.image()
             isBroken = image == nil
         }
     }

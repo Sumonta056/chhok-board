@@ -3,6 +3,8 @@ import ChhokBoardKit
 import UniformTypeIdentifiers
 
 final class MarkdownTextView: LiveTextView, @preconcurrency NSTextStorageDelegate {
+    var isKept = false
+
     private var changed: NSRange?
     private var fences: [String] = []
     private var waiting: [Attachment] = []
@@ -66,7 +68,13 @@ final class MarkdownTextView: LiveTextView, @preconcurrency NSTextStorageDelegat
     }
 
     func addLinks(to files: [Attachment], of key: TaskKey, over selection: NSRange?) {
-        guard window != nil, isEditable, fileDrop?.key == key else { return }
+        guard let drop = fileDrop, drop.key == key else { return }
+        if window == nil {
+            guard isKept else { return }
+            isEditable = drop.canWrite
+            showNewest()
+        }
+        guard isEditable else { return }
         waiting += files.filter { UTType(filenameExtension: $0.url.pathExtension)?.conforms(to: .image) == true }
         guard !waiting.isEmpty else { return }
         if !hasMarkedText(), selectedRange() != selection {

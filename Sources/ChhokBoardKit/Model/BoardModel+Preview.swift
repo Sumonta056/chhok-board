@@ -1,7 +1,9 @@
 extension BoardModel {
-    public func toggleTaskItem(line: Int, text: String, for key: TaskKey) {
+    public func toggleTaskItem(line: Int, text: String, done: Bool? = nil, for key: TaskKey) {
         edit(key) { task in
-            if let ticked = MarkdownParser.toggling(line: line, expecting: text, in: task.description) { task.description = ticked }
+            if let ticked = MarkdownParser.toggling(line: line, expecting: text, done: done, in: task.description) {
+                task.description = ticked
+            }
         }
     }
 }

@@ -36,10 +36,11 @@ public enum MarkdownParser {
         blocks(in: rows(of: Array(text.utf8)), level: 0)
     }
 
-    public static func toggling(line: Int, expecting itemText: String, in text: String) -> String? {
+    public static func toggling(line: Int, expecting itemText: String, done shown: Bool? = nil, in text: String) -> String? {
         var bytes = Array(text.utf8)
         let rows = rows(of: bytes)
         guard let item = item(at: line, in: blocks(in: rows, level: 0)), let done = item.done, item.text == itemText,
+              shown == nil || shown == done,
               let box = rows[line].text.firstIndex(of: .openBracket) else { return nil }
         bytes[box + 1] = done ? .space : .x
         return String(decoding: bytes, as: UTF8.self)

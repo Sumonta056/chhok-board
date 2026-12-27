@@ -131,7 +131,7 @@ class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegate {
         guard let new = typed.show(newest() ?? typed.text, over: shown, isUnfinished: hasMarkedText()) else { return }
         first = new
         let selected = selectedRange()
-        let place = isFocused ? TextPlace.moved(selected.location..<NSMaxRange(selected), from: shown, to: new) : 0..<0
+        let place = isFocused || window == nil ? TextPlace.moved(selected.location..<NSMaxRange(selected), from: shown, to: new) : 0..<0
         write(new)
         setSelectedRange(NSRange(location: place.lowerBound, length: place.count))
         if cursorToShow != nil { showCursor(at: place.upperBound) }

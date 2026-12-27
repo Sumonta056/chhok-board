@@ -9,6 +9,7 @@ struct DescriptionView: View {
     @Environment(BoardModel.self) private var model
     @State private var isWriting: Bool
     @State private var wantsFocus = false
+    @State private var editor = KeptEditor()
 
     init(key: TaskKey, task: BoardTask) {
         self.key = key
@@ -30,25 +31,28 @@ struct DescriptionView: View {
                 .padding(.bottom, Space.sm)
             }
             if isWriting {
-                MarkdownEditor(key: key, task: task, wantsFocus: $wantsFocus)
+                MarkdownEditor(key: key, task: task, wantsFocus: $wantsFocus, kept: editor)
                     .locked(.description, of: key)
             } else {
                 MarkdownPreview(task.description, attachments: model.attachments[key] ?? [], onToggle: toggle)
             }
         }
+        .onDisappear { editor.view = nil }
     }
 
-    private var toggle: ((Int, String) -> Void)? {
+    private var toggle: ((Int, String, Bool) -> Void)? {
         guard !model.isLocked(.description, of: key) else { return nil }
-        return { [model, key] line, text in model.toggleTaskItem(line: line, text: text, for: key) }
+        return { [model, key] line, text, done in model.toggleTaskItem(line: line, text: text, done: done, for: key) }
     }
 
     private func write() {
+        guard !AttachmentPaste.hasSheet else { return }
         isWriting = true
         wantsFocus = !model.isLocked(.description, of: key)
     }
 
     private func preview() {
+        guard !AttachmentPaste.hasSheet else { return }
         for window in NSApp.windows where window.firstResponder is MarkdownTextView { window.makeFirstResponder(nil) }
         isWriting = false
         wantsFocus = false

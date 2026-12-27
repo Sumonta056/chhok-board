@@ -5,9 +5,9 @@ struct MarkdownPreview: View {
     private let text: String
     private let page: Page
 
-    @State private var zoomed: Attachment?
+    @State private var zoomed: LargePicture?
 
-    init(_ text: String, attachments: [Attachment], onToggle: ((Int, String) -> Void)?) {
+    init(_ text: String, attachments: [Attachment], onToggle: ((Int, String, Bool) -> Void)?) {
         self.text = text
         page = Page(attachments: attachments, onToggle: onToggle)
     }
@@ -27,20 +27,20 @@ struct MarkdownPreview: View {
         .tint(.accentInk)
         .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .sheet(item: $zoomed) { ImageZoom(file: $0) }
+        .sheet(item: $zoomed) { ImageZoom(picture: $0) }
     }
 }
 
 private struct Page {
     let attachments: [Attachment]
-    let onToggle: ((Int, String) -> Void)?
+    let onToggle: ((Int, String, Bool) -> Void)?
 }
 
 private struct PageBlocks: View {
     let blocks: [MarkdownBlock]
     let page: Page
     var isLazy = false
-    let zoom: (Attachment) -> Void
+    let zoom: (LargePicture) -> Void
 
     var body: some View {
         if isLazy {
@@ -140,7 +140,7 @@ private struct PageList: View {
     let start: Int?
     let items: [MarkdownBlock.ListItem]
     let page: Page
-    let zoom: (Attachment) -> Void
+    let zoom: (LargePicture) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xs) {
@@ -162,7 +162,7 @@ private struct PageList: View {
 
     @ViewBuilder private func marker(of item: MarkdownBlock.ListItem, at index: Int) -> some View {
         if let done = item.done {
-            Toggle(name(of: item), isOn: Binding { done } set: { _ in page.onToggle?(item.line, item.text) })
+            Toggle(name(of: item), isOn: Binding { done } set: { _ in page.onToggle?(item.line, item.text, done) })
                 .toggleStyle(.checkbox)
                 .labelsHidden()
                 .tint(.accent)
@@ -250,25 +250,14 @@ private struct CellLayout: Layout {
 private struct PageImage: View {
     let alt: String
     let image: PreviewImage
-    let zoom: (Attachment) -> Void
+    let zoom: (LargePicture) -> Void
 
     var body: some View {
         switch image {
         case .attachment(let file):
-            FileImage(file: file, name: name ?? file.name) { zoom(file) }
+            FileImage(file: file, name: name ?? file.name) { zoom(LargePicture(file)) }
         case .web(let url):
-            AsyncImage(url: url) { phase in
-                if let image = phase.image {
-                    PagePicture(image: image)
-                        .accessibilityElement()
-                        .accessibilityLabel(name ?? url.lastPathComponent)
-                        .accessibilityAddTraits(.isImage)
-                } else if phase.error != nil {
-                    PageMessage("Image could not be loaded: \(url.absoluteString)")
-                } else {
-                    PagePlaceholder()
-                }
-            }
+            WebImage(url: url, alt: name, zoom: zoom)
         case .missing(let source):
             PageMessage("Image not found: \(source)")
         }
@@ -290,17 +279,7 @@ private struct FileImage: View {
             if isBroken {
                 PageMessage("This image cannot be read: \(file.name)")
             } else {
-                Button(action: open) {
-                    if let image {
-                        PagePicture(image: Image(decorative: image, scale: 1))
-                    } else {
-                        PagePlaceholder()
-                    }
-                }
-                .buttonStyle(BareButtonStyle())
-                .focusRing(radius: 8)
-                .help("Show the image large")
-                .accessibilityLabel(name)
+                PictureButton(image: image, name: name, action: open)
             }
         }
         .task(id: file.url) {
@@ -309,6 +288,73 @@ private struct FileImage: View {
             image = loaded
             isBroken = loaded == nil
         }
+    }
+}
+
+private struct WebImage: View {
+    private struct Answer {
+        let url: URL
+        let content: (data: Data, image: CGImage)?
+    }
+
+    let url: URL
+    let alt: String?
+    let zoom: (LargePicture) -> Void
+
+    @Environment(\.webImageLoader) private var loader
+    @State private var answer: Answer?
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            if let answer, answer.url == url {
+                if let (data, image) = answer.content {
+                    PictureButton(image: image, name: name) { zoom(LargePicture(name: name, source: .data(data))) }
+                } else {
+                    PageMessage("Image could not be loaded: \(url.absoluteString)")
+                }
+            } else {
+                PagePlaceholder()
+                    .accessibilityElement()
+                    .accessibilityLabel("Loading image: \(alt ?? url.absoluteString)")
+            }
+        }
+        .task(id: url) {
+            guard answer?.url != url || answer?.content == nil else { return }
+            let content = await content(of: url)
+            guard !Task.isCancelled else { return }
+            answer = Answer(url: url, content: content)
+        }
+    }
+
+    private var name: String {
+        let file = url.lastPathComponent
+        return alt ?? (["", "/"].contains(file) ? url.absoluteString : file)
+    }
+
+    private func content(of url: URL) async -> (data: Data, image: CGImage)? {
+        guard let data = try? await loader.data(url),
+              let image = await Thumbnails.largeImage(in: data, longestSide: 2048) else { return nil }
+        return (data, image)
+    }
+}
+
+private struct PictureButton: View {
+    let image: CGImage?
+    let name: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            if let image {
+                PagePicture(image: Image(decorative: image, scale: 1))
+            } else {
+                PagePlaceholder()
+            }
+        }
+        .buttonStyle(BareButtonStyle())
+        .focusRing(radius: 8)
+        .help("Show the image large")
+        .accessibilityLabel(name)
     }
 }
 
