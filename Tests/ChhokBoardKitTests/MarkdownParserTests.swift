@@ -135,7 +135,7 @@ import Testing
         ])
     }
 
-    @Test("An image alone on its line is an image block, also directly after text") func imageOnItsLine() {
+    @Test("T13-24 An image alone on its line is an image block, also directly after text") func imageOnItsLine() {
         #expect(MarkdownParser.blocks(in: "text\n![x](attachments/k7m2/x.png)\nafter") == [
             .paragraph("text"), .image(alt: "x", source: "attachments/k7m2/x.png"), .paragraph("after"),
         ])
@@ -353,5 +353,91 @@ import Testing
         }
         #expect(result.flatMap { changedBytes(text, $0) } == 1)
         #expect(time < .milliseconds(250))
+    }
+
+    private func shown(_ text: String, with intent: InlinePresentationIntent) -> [String] {
+        let page = MarkdownInline.attributed(text)
+        return page.runs
+            .filter { $0.inlinePresentationIntent?.contains(intent) == true }
+            .map { String(page[$0.range].characters) }
+    }
+
+    @Test("T13-25 A list number that is too large keeps the text and does not crash", arguments: [
+        "9223372036854775807", "9223372036854775808", String(repeating: "9", count: 400),
+    ])
+    func largeNumber(_ number: String) {
+        #expect(String(describing: MarkdownParser.blocks(in: "\(number). word")).contains("word"))
+        #expect(String(describing: MarkdownParser.blocks(in: "1. a\n\(number). word")).contains("word"))
+        _ = MarkdownParser.toggling(line: 0, expecting: "word", in: "\(number). [ ] word")
+    }
+
+    @Test("T13-26 A sign at the end of a word stays in the heading", arguments: [
+        ("# C#", "C#"), ("## F# and C#", "F# and C#"), ("# C# #", "C#"), ("# C ##", "C"),
+    ])
+    func signInHeading(_ text: String, _ expected: String) {
+        let level = text.prefix { $0 == "#" }.count
+        #expect(MarkdownParser.blocks(in: text) == [.heading(level: level, text: expected)])
+    }
+
+    @Test("T13-27 All styles in one line are correct") func inlineStyles() {
+        let text = "**ছক** *thin* ~~old~~ `co**de**` snake_case_name 2 * 3 * 4"
+        #expect(shown(text) == "ছক thin old co**de** snake_case_name 2 * 3 * 4")
+        #expect(shown(text, with: .stronglyEmphasized) == ["ছক"])
+        #expect(shown(text, with: .emphasized) == ["thin"])
+        #expect(shown(text, with: .strikethrough) == ["old"])
+        #expect(shown(text, with: .code) == ["co**de**"])
+    }
+
+    @Test("T13-28 A tick in a code block changes nothing", arguments: [
+        ("```\n- [ ] a\n```", 1),
+        ("~~~md\n```\n- [ ] a\n~~~", 2),
+        ("text\n```\n\n- [ ] a", 3),
+        ("> ```\n> - [ ] a\n> ```", 1),
+        ("- b\n  ```\n  - [ ] a\n  ```", 2),
+    ])
+    func tickInCode(_ text: String, _ line: Int) {
+        #expect(MarkdownParser.toggling(line: line, expecting: "a", in: text) == nil)
+    }
+
+    @Test("T13-28 A tick after a code block changes its line") func tickAfterCode() {
+        let text = "```\n- [ ] a\n```\n- [ ] a"
+        #expect(MarkdownParser.toggling(line: 3, expecting: "a", in: text) == "```\n- [ ] a\n```\n- [x] a")
+    }
+
+    @Test("T13-29 A second line with an indent stays in its item") func secondLine() {
+        #expect(MarkdownParser.blocks(in: "- a\n  more\n  text\n- [ ] b\n  more\n\n1. c\n   more") == [
+            bullets(item("a", 0, [.paragraph("more\ntext")]), item("b", 3, done: false, [.paragraph("more")])),
+            numbers(1, item("c", 6, [.paragraph("more")])),
+        ])
+        #expect(MarkdownParser.toggling(line: 0, expecting: "a", in: "- [ ] a\n  more") == "- [x] a\n  more")
+    }
+
+    @Test("T13-30 A pipe in code splits the cell, and an escaped pipe does not") func pipeInCode() {
+        #expect(MarkdownParser.blocks(in: "| A | B |\n|---|---|\n| `x|y` | z |\n| `x\\|y` | z |") == [
+            .table(header: ["A", "B"], alignments: [.leading, .leading], rows: [["`x", "y`"], ["`x|y`", "z"]]),
+        ])
+    }
+
+    @Test("T13-31 A box without text is a normal item") func emptyTask() {
+        #expect(MarkdownParser.blocks(in: "- [ ]\n- [x]\n- [ ] a") == [
+            bullets(item("[ ]", 0), item("[x]", 1), item("a", 2, done: false)),
+        ])
+        #expect(MarkdownParser.toggling(line: 0, expecting: "[ ]", in: "- [ ]") == nil)
+        #expect(MarkdownParser.toggling(line: 0, expecting: "", in: "- [ ]") == nil)
+    }
+
+    @Test("T13-32 An image in a sentence shows its alt text or its source", arguments: [
+        ("see ![a cat](attachments/k7m2/x.png) here", "see a cat here"),
+        ("see ![](attachments/k7m2/x.png) here", "see attachments/k7m2/x.png here"),
+        ("![](a.png) and ![](https://a.b/c.png)", "a.png and https://a.b/c.png"),
+        ("![ছক](a.png) and ![](b.png) and ![c](c.png)", "ছক and b.png and c"),
+        ("see ![](ছক.png) here", "see ছক.png here"),
+        ("**bold ![](a.png)**", "bold a.png"),
+        ("`![](a.png)`", "![](a.png)"),
+    ])
+    func imageInSentence(_ text: String, _ expected: String) {
+        #expect(MarkdownParser.blocks(in: text) == [.paragraph(text)])
+        #expect(shown(text) == expected)
+        #expect(links(text).isEmpty)
     }
 }
