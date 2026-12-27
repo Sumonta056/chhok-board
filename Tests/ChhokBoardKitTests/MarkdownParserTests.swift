@@ -440,4 +440,36 @@ import Testing
         #expect(shown(text) == expected)
         #expect(links(text).isEmpty)
     }
+
+    @Test("T13-33 A box with only spaces after it is a normal item", arguments: ["[ ]", "[x]"], [" ", "   "])
+    func emptyTaskWithSpaces(_ box: String, _ spaces: String) {
+        let text = "- \(box)\(spaces)\n- [ ] a"
+        #expect(MarkdownParser.blocks(in: text) == [bullets(item(box, 0), item("a", 1, done: false))])
+        #expect(MarkdownParser.toggling(line: 0, expecting: box, in: text) == nil)
+        #expect(MarkdownParser.toggling(line: 0, expecting: "", in: text) == nil)
+    }
+
+    @Test("T13-34 An image without an alt text in a link shows its source", arguments: [
+        ("[![](x.png)](https://a.b)", "x.png", ["https://a.b"]),
+        ("see [![](x.png)](https://a.b) here", "see x.png here", ["https://a.b"]),
+        ("[![a cat](x.png)](https://a.b)", "a cat", ["https://a.b"]),
+        ("[![](x.png)](javascript:x)", "x.png", []),
+    ])
+    func imageInLink(_ text: String, _ expected: String, _ addresses: [String]) {
+        #expect(shown(text) == expected)
+        #expect(links(text) == addresses)
+    }
+
+    @Test("T13-34 Only the source is the text of the link") func linkedSource() {
+        let page = MarkdownInline.attributed("see [![](x.png)](https://a.b) here")
+        let linked = page.runs.filter { $0.link != nil }.map { String(page[$0.range].characters) }
+        #expect(linked.joined() == "x.png")
+    }
+
+    @Test("T13-35 A second line at the left edge ends the list") func lineAfterList() {
+        #expect(MarkdownParser.blocks(in: "- a\nmore\n- b") == [
+            bullets(item("a", 0)), .paragraph("more"), bullets(item("b", 2)),
+        ])
+        #expect(MarkdownParser.blocks(in: "1. a\nmore") == [numbers(1, item("a", 0)), .paragraph("more")])
+    }
 }
