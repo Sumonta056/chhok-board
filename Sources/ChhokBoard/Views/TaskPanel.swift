@@ -24,7 +24,7 @@ struct TaskPanel: View {
                     .padding(.top, Space.xl)
                     .padding(.bottom, Space.xxl)
                 PanelHeading("Description")
-                DescriptionField(key: key, task: task)
+                MarkdownEditor(key: key, task: task)
                     .locked(.description, of: key)
                 ChecklistView(key: key, items: task.checklist)
                     .locked(.checklist, of: key)
@@ -132,25 +132,5 @@ private struct TitleField: View {
         }
         .padding(.horizontal, -2)
         .focusRing(radius: 4, isShown: isFocused)
-    }
-}
-
-private struct DescriptionField: View {
-    let key: TaskKey
-    let task: BoardTask
-
-    @Environment(BoardModel.self) private var model
-    @State private var isFocused = false
-
-    var body: some View {
-        LiveTextField(name: "Description", kind: .editor, value: task.description, isFocused: $isFocused) {
-            model.tasks[key]?.description
-        } send: { text, _ in
-            model.setDescription(text, for: key)
-        }
-        .padding(.vertical, Space.md)
-        .padding(.horizontal, 7)
-        .background(Color.field, in: .rect(cornerRadius: 8))
-        .focusRing(radius: 8, isShown: isFocused)
     }
 }

@@ -2,7 +2,7 @@ import Foundation
 
 extension String {
     public var plainLineEnds: String {
-        String(map { $0 == "\r\n" || $0 == "\r" ? "\n" : $0 })
+        utf8.contains(13) ? String(map { $0 == "\r\n" || $0 == "\r" ? "\n" : $0 }) : self
     }
 
     public var singleLine: String {

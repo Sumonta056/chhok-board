@@ -168,10 +168,10 @@ struct FileDrop: DropDelegate {
 
     func leave() { isTarget = false }
 
-    func take(from pasteboard: NSPasteboard) -> Bool {
+    func take(from pasteboard: NSPasteboard, then finish: @escaping ([Attachment]) -> Void = { _ in }) -> Bool {
         isTarget = false
         guard isFree, let content = PastedContent(pasteboard), case .files = content else { return false }
-        Task { _ = await model.paste(content, to: key) }
+        Task { finish(await model.paste(content, to: key)) }
         return true
     }
 

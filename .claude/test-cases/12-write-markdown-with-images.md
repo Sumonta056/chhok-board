@@ -25,3 +25,11 @@ Ticket: [12-write-markdown-with-images](../../docs/tickets/12-write-markdown-wit
 | T12-19 | manual | Type quotes and two dashes | They stay as typed |
 | T12-20 | manual | Undo and Redo after 20 edits | Each step is correct |
 | T12-21 | manual | Agent changes the Description while the editor has no edit | The new text shows, and the cursor is valid |
+| T12-22 | auto | Return with the cursor before the marker, `^- one` | An empty line comes above, and `- one` stays. No second marker |
+| T12-23 | auto | Return with selected text in an item, `- o^ne^` | The selected text goes away: `- o`, then `- ` on a new line |
+| T12-24 | auto | Command-I on a bold word, `**^b^**` | `***b***`. The bold stays |
+| T12-25 | auto | Command-B or Command-I on a selection that includes its markers, `^**b**^` | The markers go away. No double markers |
+| T12-26 | auto | Image link with selected text | The link replaces the selection, as in a normal paste |
+| T12-27 | auto | Command-B or Command-I on a selection that ends with a line break, that has more than one line, or that starts with a list marker | Each line with text gets its own markers. Line breaks, empty lines and list markers stay outside: `**one line**`, then the line break. The same shortcut again gives the first text |
+| T12-28 | auto | Command-B on the selection `**a** and **b**`, and Command-I on `*a* and *b*` | `**a and b**` and `*a and b*`. No loose markers |
+| T12-29 | auto | Command-B and Command-I with a keyboard layout that has no Latin letters, for example Bangla | The markers are added, as with a Latin layout |
