@@ -25,3 +25,5 @@ Ticket: [16-check-version-1](../../docs/tickets/16-check-version-1.md)
 | T16-19 | auto | One Task changes in a Board with 2,000 Tasks while the app runs | The card changes in less than two seconds |
 | T16-20 | auto | A script writes two times during one save, the second time directly after the app replaces the file | The last version of the script is in the file or in a conflict, and no text is mixed |
 | T16-21 | auto | A save of a Task file with its own permissions | The permissions are the same as before |
+| T16-22 | auto | The app starts with a Board that has Projects | The page is the first Project as soon as the Projects are visible, and never All Projects before that. A page that the person or a Reminder opened during the start stays |
+| T16-23 | manual | Click on All Projects with the large board | The sections show in less than one second, and the scrolling has no stops |
