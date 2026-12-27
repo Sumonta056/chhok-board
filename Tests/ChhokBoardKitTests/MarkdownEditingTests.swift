@@ -194,4 +194,38 @@ import Testing
     func imageReplacesSelection(_ start: String, _ expected: String) throws {
         try expectImage(start, expected)
     }
+
+    @Test("T12-27 Bold and italic mark each line with text, and the shortcut again removes the markers", arguments: [
+        ("**", "^one line\n^next", "**one line**\nnext", "one line"),
+        ("*", "^one line\n^next", "*one line*\nnext", "one line"),
+        ("**", "^one\n\ntwo^", "**one**\n\n**two**", "one**\n\n**two"),
+        ("*", "^one\n\ntwo^", "*one*\n\n*two*", "one*\n\n*two"),
+        ("**", "^- one\n- two^", "- **one**\n- **two**", "one**\n- **two"),
+        ("*", "^- one\n- two^", "- *one*\n- *two*", "one*\n- *two"),
+        ("**", "^- one^", "- **one**", "one"),
+        ("**", "^1. one\n2. two\n^", "1. **one**\n2. **two**\n", "one**\n2. **two"),
+        ("**", "^- [x] ছক 😀\n  - [ ] বোর্ড^", "- [x] **ছক 😀**\n  - [ ] **বোর্ড**", "ছক 😀**\n  - [ ] **বোর্ড"),
+        ("**", "o^ne\ntw^o", "o**ne**\n**tw**o", "ne**\n**tw"),
+    ])
+    func wrapsEachLine(_ marker: String, _ start: String, _ expected: String, _ changed: String) throws {
+        let start = Marked(start)
+        let edit = MarkdownEditing.wrap(marker, in: start.text, selection: start.selection)
+        let result = apply(edit, to: start.text)
+        try #require(result == expected)
+        let words = (result as NSString).range(of: changed)
+        try #require(edit.selection.upperBound <= result.utf16.count)
+        #expect(NSUnionRange(edit.selection, words) == edit.selection, "The selection does not cover the changed text")
+        let again = MarkdownEditing.wrap(marker, in: result, selection: edit.selection)
+        #expect(apply(again, to: result) == start.text)
+    }
+
+    @Test("T12-28 Bold and italic on a selection with marked words leave no loose markers", arguments: [
+        ("**", "^**a** and **b**^", "**a and b**"),
+        ("*", "^*a* and *b*^", "*a and b*"),
+    ])
+    func joinsMarkedWords(_ marker: String, _ start: String, _ expected: String) {
+        let start = Marked(start)
+        let edit = MarkdownEditing.wrap(marker, in: start.text, selection: start.selection)
+        #expect(apply(edit, to: start.text) == expected)
+    }
 }
