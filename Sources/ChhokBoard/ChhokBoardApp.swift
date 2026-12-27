@@ -66,7 +66,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         FieldUndo.shared.start()
         BoardFocus.shared.start()
-        if let folder = Snapshot.folder { Task { await Snapshot.run(in: folder, of: model, state: self.window) } }
+        if let folder = Snapshot.folder {
+            Task { await Snapshot.run(in: folder, of: model, state: self.window) }
+        } else {
+            NSApp.windows.first { $0.identifier?.rawValue == "main" }?.fillScreen()
+        }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -145,6 +149,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 private extension NSWindow {
+    func fillScreen() {
+        guard let screen = screen ?? .main else { return }
+        setFrame(screen.visibleFrame, display: true)
+    }
+
     static func forgetFrames() {
         let answer: @convention(block) (NSWindow, NSString) -> Bool = { _, _ in true }
         guard let method = class_getInstanceMethod(NSWindow.self, #selector(NSWindow.setFrameAutosaveName)) else { return }
