@@ -254,6 +254,7 @@ extension ViewTests {
 
             panel.model.openTask = next
             await panel.settle()
+            if next != nil { try await panel.openEditor() }
             #expect(panel.text(of: .description) == next.map { _ in "Other text\n" }, "The panel is not correct")
             #expect(panel.model.openTask == next)
             let saved = try await panel.savedTasks()

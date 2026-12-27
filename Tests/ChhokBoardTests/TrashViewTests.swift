@@ -177,6 +177,7 @@ extension ViewTests {
 
             await panel.model.notice?.undo?()
             await panel.settle()
+            try await panel.openEditor()
             let expected = oldText(field).replacing(field.word, with: field.word + letter)
             #expect(panel.model.tasks[key].map(field.text) == expected)
             #expect(panel.text(of: field) == expected)

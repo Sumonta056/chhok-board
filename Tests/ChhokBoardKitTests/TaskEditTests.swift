@@ -1,4 +1,4 @@
-import ChhokBoardKit
+@testable import ChhokBoardKit
 import Foundation
 import Testing
 
@@ -593,5 +593,170 @@ private let original = "---\ntitle: Task t1\nstatus: To Do\norder: 1000\n---\n"
         #expect(model.tasks[key]?.title == title.value)
         try await expectSaved(model)
         #expect(model.tasks[key]?.title == title.value)
+    }
+
+    private func modelWithDescription(_ text: String, disk: BoardDisk? = nil) async throws -> BoardModel {
+        let model = try await makeModel(board, disk: disk)
+        board.write(path, original + "\n" + text)
+        await model.reload()
+        try #require(model.tasks[key]?.description == text)
+        return model
+    }
+
+    @Test("T13-14 A tick changes the Description and the file, and a second tick changes them back")
+    func toggleChangesTheDescription() async throws {
+        let model = try await modelWithDescription("- [ ] a")
+        let before = board.read(path)
+        model.toggleTaskItem(line: 0, text: "a", for: key)
+        #expect(model.tasks[key]?.description == "- [x] a")
+        try await expectSaved(model)
+        #expect(board.read(path) == before.replacing("- [ ] a", with: "- [x] a"))
+
+        model.toggleTaskItem(line: 0, text: "a", for: key)
+        #expect(model.tasks[key]?.description == "- [ ] a")
+        try await expectSaved(model)
+        #expect(board.read(path) == before)
+    }
+
+    @Test("T13-14 A tick changes only its line of the file", arguments: [
+        (2, "a", "- [ ] a\n- [ ] a\n- [ ] a\n", "- [ ] a\n- [ ] a\n- [x] a\n"),
+        (3, "**b** 😀", "# T\n\n- p\n  - [x] **b** 😀\n\nEnd  \n\n", "# T\n\n- p\n  - [ ] **b** 😀\n\nEnd  \n\n"),
+    ])
+    func tickChangesOneLine(_ line: Int, _ text: String, _ old: String, _ new: String) async throws {
+        let model = try await modelWithDescription(old)
+        let before = board.read(path)
+        model.toggleTaskItem(line: line, text: text, for: key)
+        #expect(model.tasks[key]?.description == new)
+        try await expectSaved(model)
+        #expect(board.read(path) == before.replacing(old, with: new))
+    }
+
+    @Test("T13-15 A tick keeps the Windows line ends of the file")
+    func tickKeepsWindowsLineEnds() async throws {
+        let model = try await makeModel(board)
+        let file = "---\r\ntitle: Task t1\r\nstatus: To Do\r\norder: 1000\r\n---\r\n\r\n- [ ] a\r\n- [ ] b\r\n\r\nEnd\r\n"
+        board.write(path, file)
+        await model.reload()
+        model.toggleTaskItem(line: 1, text: "b", for: key)
+        await model.flush()
+        #expect(model.saveError == nil)
+        #expect(Array(board.read(path).utf8) == Array(file.replacing("[ ] b", with: "[x] b").utf8))
+    }
+
+    @Test("T13-14 A tick for a different text, line or Task changes nothing", arguments: [
+        (0, "b", "t1"), (1, "a", "t1"), (9, "a", "t1"), (-1, "a", "t1"), (2, "p", "t1"), (0, "", "t1"), (0, "a", "t2"), (0, "a", "gone"),
+    ])
+    func tickOfADifferentLine(_ line: Int, _ text: String, _ id: String) async throws {
+        let model = try await modelWithDescription("- [ ] a\n- [ ] b\n- p\n")
+        let tasks = model.tasks, before = board.items()
+        model.toggleTaskItem(line: line, text: text, for: TaskKey(project: "home", id: id))
+        #expect(model.tasks == tasks)
+        #expect(!model.hasUnsavedEdits)
+        await model.flush()
+        #expect(board.items() == before)
+    }
+
+    @Test("T13-14 A tick of the old page changes nothing after an Agent moved or changed the line", arguments: [
+        "New\n\n- [ ] a\n- [ ] b\n", "- [ ] b\n- [ ] a\n", "- [ ] a and more\n", "- a\n", "```\n- [ ] a\n```\n", "",
+    ])
+    func tickAfterAnAgentMovedTheLine(_ text: String) async throws {
+        let model = try await modelWithDescription("- [ ] a\n- [ ] b\n")
+        board.write(path, original + "\n" + text)
+        await model.reload()
+        let tasks = model.tasks, before = board.items()
+        model.toggleTaskItem(line: 0, text: "a", for: key)
+        #expect(model.tasks == tasks)
+        #expect(!model.hasUnsavedEdits)
+        await model.flush()
+        #expect(board.items() == before)
+    }
+
+    @Test("T13-14 A tick after an Agent changed a different line keeps the text of the Agent")
+    func tickKeepsTheTextOfAnAgent() async throws {
+        let model = try await modelWithDescription("- [ ] a\n- [ ] b\n")
+        board.write(path, original + "\n- [ ] a\n- [x] b\n\nAgent\n")
+        await model.reload()
+        model.toggleTaskItem(line: 0, text: "a", for: key)
+        try await expectSaved(model)
+        #expect(board.read(path) == original + "\n- [x] a\n- [x] b\n\nAgent\n")
+    }
+
+    @Test("T13-14 A tick that an Agent also made is no conflict")
+    func sameTickOfAnAgent() async throws {
+        let model = try await modelWithDescription("- [ ] a\n")
+        board.write(path, original + "\n- [x] a\n")
+        model.toggleTaskItem(line: 0, text: "a", for: key)
+        try await expectSaved(model)
+        #expect(board.read(path) == original + "\n- [x] a\n")
+    }
+
+    @Test("T13-14 A tick loses no text of an Agent that the app did not read yet")
+    func tickBeforeTheAppReadsTheAgent() async throws {
+        let model = try await modelWithDescription("- [ ] a\n")
+        board.write(path, original + "\n- [ ] a\n\nAgent\n")
+        let before = board.read(path)
+        model.toggleTaskItem(line: 0, text: "a", for: key)
+        await model.flush()
+        let conflict = try #require(model.conflicts[key])
+        #expect(conflict.fields == [.description])
+        #expect(conflict.mine.description == "- [x] a\n")
+        #expect(conflict.theirs.description == "- [ ] a\n\nAgent\n")
+        #expect(board.read(path) == before)
+    }
+
+    @Test("T13-14 A tick changes nothing while the Description is in conflict, and works after the answer")
+    func tickDuringAConflict() async throws {
+        let model = try await modelWithDescription("- [ ] a\n")
+        board.write(path, original + "\n- [ ] a\n- [ ] theirs\n")
+        model.setDescription("- [ ] a\n- [ ] mine\n", for: key)
+        await model.flush()
+        let conflict = try #require(model.conflicts[key])
+        try #require(conflict.fields == [.description])
+        let tasks = model.tasks, before = board.items()
+        model.toggleTaskItem(line: 0, text: "a", for: key)
+        #expect(model.tasks == tasks)
+        #expect(model.conflicts[key] == conflict)
+        #expect(!model.hasUnsavedEdits)
+        await model.flush()
+        #expect(board.items() == before)
+
+        await model.resolve(key, choosing: [.description: .mine])
+        model.toggleTaskItem(line: 0, text: "a", for: key)
+        try await expectSaved(model)
+        #expect(board.read(path) == original + "\n- [x] a\n- [ ] mine\n")
+    }
+
+    @Test("T13-14 A tick works while a different field is in conflict")
+    func tickDuringAConflictOfTheTitle() async throws {
+        let model = try await modelWithDescription("- [ ] a\n")
+        board.write(path, original.replacing("Task t1", with: "Theirs") + "\n- [ ] a\n")
+        model.setTitle("Mine", for: key)
+        await model.flush()
+        try #require(model.conflicts[key]?.fields == [.title])
+        model.toggleTaskItem(line: 0, text: "a", for: key)
+        #expect(model.tasks[key]?.description == "- [x] a\n")
+        await model.flush()
+        #expect(model.conflicts[key]?.fields == [.title])
+        #expect(board.read(path) == original.replacing("Task t1", with: "Theirs") + "\n- [x] a\n")
+    }
+
+    @Test("T13-14 A tick of a Task on its way to the Trash changes nothing")
+    func tickDuringTheTrash() async throws {
+        let trash = TestTrash(board)
+        let model = try await modelWithDescription("- [ ] a\n", disk: trash.disk)
+        let task = model.tasks[key]
+        trash.hold()
+        let running = Task { await model.trash(key) }
+        let end = ContinuousClock.now + .seconds(10)
+        while !trash.isBusy, .now < end { try await Task.sleep(for: .milliseconds(5)) }
+        try #require(trash.isBusy)
+        model.toggleTaskItem(line: 0, text: "a", for: key)
+        #expect(model.tasks[key] == task)
+        #expect(!model.hasUnsavedEdits)
+        trash.release()
+        await running.value
+        #expect(trash.items.count == 1)
+        let text = try trash.items.first.map { try String(contentsOf: $0, encoding: .utf8) }
+        #expect(text == original + "\n- [ ] a\n")
     }
 }
