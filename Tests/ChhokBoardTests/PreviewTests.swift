@@ -305,6 +305,28 @@ extension ViewTests {
             #expect(!texts.contains("The versions differ only in spaces or line breaks."))
         }
 
+        @Test("T13-47 Two versions that differ only in the language of a code block show their exact text")
+        func versionsWithADifferentCodeLanguage() async throws {
+            let mine = "Text\n\n```swift\nlet a = 1\n```"
+            let theirs = "Text\n\n```python\nlet a = 1\n```"
+            let panel = try await Panel(opensEditor: false)
+            defer { panel.close() }
+            try await showConflict(in: panel, mine + "\n", theirs + "\n")
+            let texts = panel.shownTextSet()
+            #expect(texts.isSuperset(of: [mine, theirs]), "\(texts)")
+        }
+
+        @Test("T13-47 Two versions that differ only in the address of a web image show their exact text")
+        func versionsWithADifferentWebImage() async throws {
+            let mine = "Text\n\n![Chart](https://localhost:1/one.png)"
+            let theirs = "Text\n\n![Chart](https://localhost:1/two.png)"
+            let panel = try await Panel(opensEditor: false)
+            defer { panel.close() }
+            try await showConflict(in: panel, mine + "\n", theirs + "\n")
+            let texts = panel.shownTextSet()
+            #expect(texts.isSuperset(of: [mine, theirs]), "\(texts)")
+        }
+
         @Test("T13-47 Two versions that look different stay pages")
         func versionsWithDifferentPages() async throws {
             let panel = try await Panel(opensEditor: false)
