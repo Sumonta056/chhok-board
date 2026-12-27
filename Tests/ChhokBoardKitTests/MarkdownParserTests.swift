@@ -315,6 +315,15 @@ import Testing
         }
     }
 
+    @Test("T13-50 A tick changes a box only when the box still has the state of the page", arguments: [
+        ("- [ ] a", false, "- [x] a"), ("- [x] a", true, "- [ ] a"), ("- [X] a", true, "- [ ] a"),
+        ("- [x] a", false, nil), ("- [X] a", false, nil), ("- [ ] a", true, nil),
+    ] as [(String, Bool, String?)])
+    func togglesTheStateOfThePage(_ text: String, _ done: Bool, _ expected: String?) {
+        #expect(MarkdownParser.toggling(line: 0, expecting: "a", done: done, in: text) == expected)
+        #expect(MarkdownParser.toggling(line: 0, expecting: "b", done: done, in: text) == nil)
+    }
+
     @Test("T13-15 A tick in a text with Windows line ends changes one character") func windowsLineEnds() {
         let text = "one\r\n- [ ] a\r\n- [ ] b\r\n"
         let result = MarkdownParser.toggling(line: 2, expecting: "b", in: text)

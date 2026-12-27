@@ -740,6 +740,24 @@ private let original = "---\ntitle: Task t1\nstatus: To Do\norder: 1000\n---\n"
         #expect(board.read(path) == original.replacing("Task t1", with: "Theirs") + "\n- [x] a\n")
     }
 
+    @Test("T13-50 A tick of the old page keeps the tick that an Agent made on the same line", arguments: [
+        ("- [ ] a\n", "- [x] a\n", false), ("- [x] a\n", "- [ ] a\n", true),
+    ])
+    func tickAfterTheSameTickOfAnAgent(_ old: String, _ new: String, _ done: Bool) async throws {
+        let model = try await modelWithDescription(old)
+        board.write(path, original + "\n" + new)
+        await model.reload()
+        let tasks = model.tasks, before = board.items()
+        model.toggleTaskItem(line: 0, text: "a", done: done, for: key)
+        #expect(model.tasks == tasks)
+        #expect(!model.hasUnsavedEdits)
+        await model.flush()
+        #expect(board.items() == before)
+        model.toggleTaskItem(line: 0, text: "a", done: !done, for: key)
+        try await expectSaved(model)
+        #expect(board.read(path) == original + "\n" + old)
+    }
+
     @Test("T13-14 A tick of a Task on its way to the Trash changes nothing")
     func tickDuringTheTrash() async throws {
         let trash = TestTrash(board)
