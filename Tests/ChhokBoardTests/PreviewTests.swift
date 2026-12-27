@@ -58,9 +58,9 @@ private extension BoardDisk {
 
 private nonisolated struct NoAnswer: Error {}
 
-private func picture(as type: NSBitmapImageRep.FileType = .png) throws -> Data {
+private func picture(as type: NSBitmapImageRep.FileType = .png, width: Int = 40, height: Int = 20) throws -> Data {
     let bitmap = try #require(NSBitmapImageRep(
-        bitmapDataPlanes: nil, pixelsWide: 40, pixelsHigh: 20, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+        bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
         isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
     ))
     return try #require(bitmap.representation(using: type, properties: [:]))
@@ -354,6 +354,100 @@ extension ViewTests {
             #expect(await panel.waits(upTo: .seconds(3)) { panel.isEnabled(name) == [true] }, "Preview does not show the image")
         }
 
+        private func pasteHeldImage(showsBoard: Bool = false) async throws -> (panel: Panel, image: HeldImage) {
+            _ = try #require(TestApplication.start())
+            let delegate = AppDelegate()
+            let panel = try await Panel(showsBoard: showsBoard, delegate: delegate)
+            let image = try HeldImage()
+            do {
+                panel.model.openTask = key
+                panel.window.identifier = NSUserInterfaceItemIdentifier("main")
+                let editor = try await panel.editor()
+                await panel.putCursor(after: "brown", in: editor)
+                let item = NSPasteboardItem()
+                item.setData(try picture(as: .tiff), forType: .tiff)
+                let clipboard = try FakeClipboard(item)
+                defer { clipboard.end() }
+                delegate.paste(editor)
+                await panel.settle()
+            } catch {
+                close(panel, image)
+                throw error
+            }
+            return (panel, image)
+        }
+
+        private func close(_ panel: Panel, _ image: HeldImage) {
+            image.release()
+            panel.window.identifier = nil
+            panel.close()
+        }
+
+        private func store(_ image: HeldImage, in panel: Panel) async throws -> ChhokBoardKit.Attachment {
+            try #require(panel.model.attachments[key, default: []].isEmpty, "The image is stored too early")
+            image.release()
+            try #require(await panel.waits { panel.model.attachments[key]?.count == 1 }, "The image is not stored")
+            return try #require(panel.model.attachments[key]?.first)
+        }
+
+        @Test("T13-57 An image that is stored after Preview and back to Write gets its link one time")
+        func imageStoredAfterPreviewAndBack() async throws {
+            let (panel, image) = try await pasteHeldImage()
+            defer { close(panel, image) }
+            try panel.pressButton("Preview")
+            try #require(await panel.waits { !panel.hasEditor })
+            try panel.pressButton("Write")
+            try #require(await panel.waits { panel.hasEditor })
+            await panel.settle()
+            let file = try await store(image, in: panel)
+            let text = start.replacing("brown", with: "brown\n![screenshot](\(file.link))\n")
+            _ = await panel.waits(upTo: .seconds(3)) { panel.model.tasks[key]?.description == text }
+            try await panel.expectSaved(text)
+            #expect(panel.text(of: .description) == text, "The view has a different text")
+        }
+
+        @Test("T13-58 The link of a late image comes at the moved place and keeps the text of an Agent", arguments: [
+            "Agent\n\n" + start, start + "\nAgent\n", start.replacing("First line", with: "- [ ] Agent"),
+        ])
+        func imageStoredAfterAChangeOfAnAgent(_ new: String) async throws {
+            let (panel, image) = try await pasteHeldImage()
+            defer { close(panel, image) }
+            try panel.pressButton("Preview")
+            try #require(await panel.waits { !panel.hasEditor })
+            try await panel.change(description: new)
+            let file = try await store(image, in: panel)
+            let text = new.replacing("brown", with: "brown\n![screenshot](\(file.link))\n")
+            _ = await panel.waits(upTo: .seconds(3)) { panel.model.tasks[key]?.description == text }
+            try await panel.expectSaved(text)
+            #expect(!panel.hasEditor, "The mode changes")
+        }
+
+        @Test("T13-59 A late image goes to its own Task, and the other open Task gets no link", arguments: [false, true])
+        func imageStoredAfterADifferentTaskOpens(afterPreview: Bool) async throws {
+            let (panel, image) = try await pasteHeldImage(showsBoard: true)
+            defer { close(panel, image) }
+            try panel.writeOther()
+            await panel.model.reload()
+            if afterPreview {
+                try panel.pressButton("Preview")
+                try #require(await panel.waits { !panel.hasEditor })
+            }
+            panel.model.openTask = other
+            await panel.settle()
+            try #require(await panel.waits { panel.shownTextSet().contains("Other text") })
+            try panel.pressButton("Write")
+            try #require(await panel.waits { panel.text(of: .description) == "Other text\n" })
+            _ = try await panel.editor()
+            _ = try await store(image, in: panel)
+            await panel.settle()
+            let saved = try await panel.savedTasks()
+            #expect(panel.text(of: .description) == "Other text\n", "The view has a different text")
+            #expect(panel.model.tasks[other]?.description == "Other text\n", "The app has a different text")
+            #expect(saved[other]?.description == "Other text\n", "The file has a different text")
+            #expect(panel.model.attachments[other, default: []].isEmpty)
+            #expect(panel.model.attachments[key]?.count == 1)
+        }
+
         @Test("T13-50 A press on an old page keeps the tick that an Agent made on the same line", arguments: [false, true])
         func tickAfterTheSameTickOfAnAgent(isDone: Bool) async throws {
             let old = "- [\(isDone ? "x" : " ")] One\n- [ ] Two\n", new = "- [\(isDone ? " " : "x")] One\n- [ ] Two\n"
@@ -424,6 +518,63 @@ extension ViewTests {
             await showPage("![Chart](\(address))\n\nEnd\n", in: panel, loader: loader)
             #expect(await panel.waits { panel.shownTextSet().contains("Image could not be loaded: \(address)") })
             #expect(!panel.shownTextSet().contains("Loading image: Chart"))
+        }
+
+        @Test("T13-61 A server that never finishes, or that answers 404, shows that the image could not be loaded", arguments: [
+            WebAnswer.silent, .half, .slow, .missing,
+        ])
+        func webImageFromABadServer(_ answer: WebAnswer) async throws {
+            let panel = try await Panel(opensEditor: false)
+            defer { panel.close() }
+            let address = "https://localhost:1/chart.png", session = answer.session(try picture())
+            defer { session.invalidateAndCancel() }
+            let loader = answer == .missing ? WebImageLoader.web(session: session) : .web(session: session, timeout: .milliseconds(300))
+            await showPage("![Chart](\(address))\n\nEnd\n", in: panel, loader: loader)
+            #expect(await panel.waits { panel.shownTextSet().contains("Image could not be loaded: \(address)") })
+            #expect(panel.isEnabled("Chart").isEmpty, "The page shows an image")
+        }
+
+        @Test("T13-61 The limit does not stop an image that comes in time")
+        func webImageInTime() async throws {
+            let panel = try await Panel(opensEditor: false)
+            defer { panel.close() }
+            let session = WebAnswer.image.session(try picture())
+            defer { session.invalidateAndCancel() }
+            await showPage("![Chart](https://localhost:1/chart.png)\n", in: panel, loader: .web(session: session))
+            #expect(await panel.waits { panel.isEnabled("Chart") == [true] })
+        }
+
+        @Test("T13-62 Only the new image shows when the address changes while the old image loads", arguments: [false, true])
+        func webImageWithANewAddress(oldComesFirst: Bool) async throws {
+            let panel = try await Panel(opensEditor: false)
+            defer { panel.close() }
+            let old = URL(string: "https://localhost:1/old.png")!, new = URL(string: "https://localhost:1/new.png")!
+            let oldData = try picture(), newData = try picture(width: 90, height: 60)
+            let answers = HeldAnswers()
+            defer { for url in [old, new] { answers.send(Data(), for: url) } }
+            func page(_ url: URL) -> some View {
+                ScrollView { MarkdownPreview("![Chart](\(url.absoluteString))\n", attachments: [], onToggle: nil) }
+                    .environment(panel.model).environment(panel.state)
+                    .environment(\.webImageLoader, WebImageLoader { await answers.data(from: $0) })
+            }
+            func showsNew() -> Bool { panel.frame(ofButton: "Chart")?.size == NSSize(width: 90, height: 60) }
+
+            let host = NSHostingView(rootView: page(old))
+            panel.window.contentView = host
+            try #require(await panel.waits { answers.isAsked(for: old) }, "The page does not load the old image")
+            host.rootView = page(new)
+            try #require(await panel.waits { answers.isAsked(for: new) }, "The page does not load the new image")
+            if oldComesFirst {
+                answers.send(oldData, for: old)
+                await panel.settle()
+                #expect(panel.isEnabled("Chart").isEmpty, "The page shows the old image")
+                #expect(panel.shownTextSet().contains("Loading image: Chart"))
+            }
+            answers.send(newData, for: new)
+            #expect(await panel.waits { showsNew() }, "The page does not show the new image")
+            answers.send(oldData, for: old)
+            await panel.settle()
+            #expect(showsNew(), "The old image takes the place of the new one")
         }
 
         @Test("T13-52 An image that is loading has a name, and the image takes its place", arguments: ["Chart", "", " "])
@@ -522,6 +673,52 @@ extension ViewTests {
             await panel.settle()
             #expect(panel.shownTextSet().contains("The quick brown red fox jumps"))
             #expect(!panel.hasEditor)
+            try await panel.expectSaved(text)
+        }
+
+        private nonisolated enum Change: String, CaseIterable, CustomTestStringConvertible {
+            case tick, agent
+
+            var testDescription: String { rawValue }
+        }
+
+        @Test(
+            "T13-60 Undo and Redo in Write keep a tick and the text of an Agent that came during Preview",
+            arguments: Change.allCases, [EditCommand.undo, .redo]
+        )
+        private func undoAfterAChangeDuringPreview(_ change: Change, _ command: EditCommand) async throws {
+            let old = "- [ ] One\n\n" + start
+            let panel = try await Panel(text: old)
+            defer { panel.close() }
+            let editor = try await panel.editor()
+            await panel.putCursor(after: "brown", in: editor)
+            editor.type(" red")
+            await panel.settle()
+            if command == .redo { try #require(await panel.chooseInEditMenu(.undo)) }
+            await panel.model.flush()
+            let typed = old.replacing("brown", with: "brown red"), before = command == .undo ? typed : old
+            try #require(panel.model.tasks[key]?.description == before)
+
+            try panel.pressButton("Preview")
+            try #require(await panel.waits { !panel.hasEditor })
+            if change == .tick {
+                try panel.pressButton("One")
+            } else {
+                try await panel.change(description: "Agent\n\n" + before)
+            }
+            await panel.settle()
+            func changed(_ text: String) -> String {
+                change == .tick ? text.replacing("[ ] One", with: "[x] One") : "Agent\n\n" + text
+            }
+            try #require(panel.model.tasks[key]?.description == changed(before))
+
+            try panel.pressButton("Write")
+            try #require(await panel.waits { panel.hasEditor })
+            _ = try await panel.editor()
+            await panel.settle()
+            for _ in 0..<5 { _ = await panel.chooseInEditMenu(command) }
+            let text = try #require(panel.text(of: .description))
+            #expect([changed(old), changed(typed)].contains(text), "\(command.rawValue) damages the text")
             try await panel.expectSaved(text)
         }
 
