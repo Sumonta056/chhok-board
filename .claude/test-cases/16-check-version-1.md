@@ -16,3 +16,10 @@ Ticket: [16-check-version-1](../../docs/tickets/16-check-version-1.md)
 | T16-10 | manual | Increase Contrast, Reduce Motion and larger text | All text is readable |
 | T16-11 | manual | Restore an old version with the README | It works |
 | T16-12 | manual | Requirements R1 to R22 | Each has a test or a manual proof |
+| T16-13 | auto | A script writes the Task between the last check and the write of a save | The version of the script stays, or a conflict shows |
+| T16-14 | auto | A script writes the Task between the last check and the write of an answer to a conflict | The version of the script is in the file or in the history |
+| T16-15 | auto | A script writes `project.md` between the last check and the write of a project edit | Both changes stay |
+| T16-16 | auto | `tools/make-large-board.sh` without a folder, or with a folder that has files | An error, and no file changes |
+| T16-17 | auto | The large board from the script | One column has 400 Tasks, for T16-05 |
+| T16-18 | manual | Start the built app with the large board as `APP_ROOT` | The window shows the board in less than two seconds |
+| T16-19 | auto | One Task changes in a Board with 2,000 Tasks while the app runs | The card changes in less than two seconds |
