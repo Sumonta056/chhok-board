@@ -39,3 +39,16 @@ Ticket: [13-preview-markdown](../../docs/tickets/13-preview-markdown.md)
 | T13-33 | auto | Empty task item with a space at the end, `- [ ] ` | The same result as T13-31 |
 | T13-34 | auto | Image without an alt text inside a link | The source is the text of the link |
 | T13-35 | auto | Line at the left edge directly after a list item | The list ends, and a paragraph starts |
+| T13-36 | auto | Open a Task with a Description, and an empty Task | Preview, and Write |
+| T13-37 | auto | Change the mode with the buttons, forward and back | The text stays exact, and nothing writes the file |
+| T13-38 | auto | Preview without a Description | `No description` |
+| T13-39 | auto | Type the first letter or delete all text in Write, and an Agent changes or empties the text in Preview | The mode stays, and Preview shows the newest text |
+| T13-40 | auto | Open different Tasks one after the other | Each opens in its own start mode |
+| T13-41 | auto | Button `Preview` with an unfinished letter | The letter is on the page and in the file |
+| T13-42 | auto | Description in conflict while Preview is open | The boxes are off, the mode buttons stay on, the page stays, and the boxes work after the answer |
+| T13-43 | auto | Press an image of the page | It opens large |
+| T13-44 | auto | Conflict question with Markdown | Both versions are pages, and their boxes are off |
+| T13-45 | auto | Description with only spaces or empty lines | The Task opens in Write, and Preview shows `No description` |
+| T13-46 | auto | Image source `HTTPS://a.b/c.png`, and `https:` without a host | An image from the web, and not found |
+| T13-47 | auto | Two versions in conflict that look the same as pages, for example with a different link address | The question shows the exact text of both versions |
+| T13-48 | auto | Image without an alt text | Its accessibility name is the file name |
