@@ -71,6 +71,18 @@ import Testing
         #expect(PreviewImage(source: source, attachments: [file("a.png")]) == .web(url))
     }
 
+    @Test("T13-46 The scheme of a web image is not case-sensitive", arguments: ["HTTPS://a.b/c.png", "Https://a.b/c.png"])
+    func schemeInCapitals(_ source: String) throws {
+        #expect(PreviewImage(source: source, attachments: [file("a.png")]) == .web(try #require(URL(string: source))))
+    }
+
+    @Test("T13-46 A web image without a host is not found", arguments: [
+        "https:", "https://", "https:a.png", "https:/a.b/c.png", "https:///c.png", "HTTPS:///c.png",
+    ])
+    func webWithoutAHost(_ source: String) {
+        #expect(PreviewImage(source: source, attachments: [file("a.png")]) == .missing(source))
+    }
+
     @Test("T13-11 An image of the page shows only for the Task that has the file")
     @MainActor
     func imagesOfTwoTasks() async throws {

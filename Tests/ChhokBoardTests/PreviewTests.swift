@@ -93,6 +93,29 @@ extension ViewTests {
             #expect(!panel.hasEditor)
         }
 
+        @Test("T13-45 A Description with only spaces or empty lines counts as empty", arguments: ["   \n", "\n\n  \n\t\n"])
+        func blankDescription(_ text: String) async throws {
+            let panel = try await Panel(text: text, opensEditor: false)
+            defer { panel.close() }
+            let before = try panel.file()
+            #expect(panel.hasEditor, "The Task does not open in Write")
+            #expect(panel.text(of: .description) == text)
+            try panel.pressButton("Preview")
+            #expect(await panel.waits { panel.shownTextSet().contains("No description") })
+            #expect(!panel.hasEditor)
+            await panel.model.flush()
+            #expect(try panel.file() == before, "The app writes the file")
+        }
+
+        @Test("T13-45 Preview shows No description when an Agent leaves only empty lines")
+        func agentLeavesEmptyLines() async throws {
+            let panel = try await Panel(text: "Old\n", opensEditor: false)
+            defer { panel.close() }
+            try await panel.change(description: " \n\n")
+            #expect(await panel.waits { panel.shownTextSet().contains("No description") })
+            #expect(!panel.hasEditor)
+        }
+
         @Test("T13-39 The mode stays while the person types, deletes the text, and saves")
         func modeStaysDuringTheWork() async throws {
             let panel = try await Panel(text: "", opensEditor: false)
@@ -186,7 +209,7 @@ extension ViewTests {
             #expect(try panel.file() == before)
         }
 
-        @Test("T13-42 The boxes of the page are off while the Description is in conflict, and the page stays readable")
+        @Test("T13-42 During a conflict of the Description the boxes are off, and the buttons Write and Preview stay on")
         func boxesDuringAConflict() async throws {
             let panel = try await Panel(text: "- [ ] One\n", opensEditor: false)
             defer { panel.close() }
@@ -198,6 +221,13 @@ extension ViewTests {
             try #require(panel.model.conflicts[key]?.fields == [.description])
             #expect(panel.isEnabled("One") == [false])
             #expect(!panel.hasEditor)
+            for name in ["Write", "Preview"] { #expect(panel.isEnabled(name) == [true], "The button \(name) is off") }
+            try panel.pressButton("Write")
+            #expect(await panel.waits { panel.hasEditor })
+            #expect((try panel.view(of: .description) as? NSTextView)?.isEditable == false, "The text is not locked")
+            for name in ["Write", "Preview"] { #expect(panel.isEnabled(name) == [true], "The button \(name) is off") }
+            try panel.pressButton("Preview")
+            #expect(await panel.waits { !panel.hasEditor })
             await panel.model.resolve(key, choosing: [.description: .theirs])
             await panel.settle()
             #expect(panel.isEnabled("One") == [true])
@@ -233,12 +263,23 @@ extension ViewTests {
             #expect(await panel.waits { panel.window.sheetCount == 1 })
         }
 
-        @Test("T13-44 The question about a conflict shows both versions as pages, and their boxes are off")
-        func conflictSheet() async throws {
+        @Test("T13-48 An image without an alt text has the name of its file", arguments: ["", " "])
+        func imageWithoutAnAltText(_ alt: String) async throws {
             let panel = try await Panel(opensEditor: false)
             defer { panel.close() }
-            panel.model.edit(key) { $0.description = "My **bold** text\n\n- [ ] Mine\n" }
-            try panel.write("# Their title\n\n- [x] Theirs\n")
+            let file = try #require(await panel.model.attach(try picture(), named: "my shot.png", to: key))
+            panel.window.contentView = NSHostingView(
+                rootView: MarkdownPreview("![\(alt)](\(file.link))\n\nEnd\n", attachments: [file], onToggle: nil)
+                    .environment(panel.model).environment(panel.state)
+            )
+            await panel.settle()
+            #expect(panel.shownTextSet().contains("End"))
+            #expect(await panel.waits(upTo: .seconds(3)) { panel.isEnabled(file.name) == [true] }, "The image has no name")
+        }
+
+        private func showConflict(in panel: Panel, _ mine: String, _ theirs: String) async throws {
+            panel.model.edit(key) { $0.description = mine }
+            try panel.write(theirs)
             await panel.model.flush()
             try #require(panel.model.conflicts[key]?.fields == [.description])
             panel.state.comparedTask = key
@@ -247,6 +288,40 @@ extension ViewTests {
                 rootView: ConflictSheet(key: key).environment(panel.model).environment(panel.state)
             )
             await panel.settle()
+        }
+
+        @Test("T13-47 Two versions that look the same as pages show their exact text", arguments: [
+            ("Read the [docs](https://a.b/one)", "Read the [docs](https://a.b/two)"),
+            ("# Plan\n\n- [ ] See [docs](https://a.b)", "# Plan\n\n- [ ] See [docs](https://c.d)"),
+            ("Some *thin* and **bold** text", "Some _thin_ and __bold__ text"),
+            ("- One\n- Two", "* One\n* Two"),
+        ])
+        func versionsWithTheSamePage(_ mine: String, _ theirs: String) async throws {
+            let panel = try await Panel(opensEditor: false)
+            defer { panel.close() }
+            try await showConflict(in: panel, mine + "\n", theirs + "\n")
+            let texts = panel.shownTextSet()
+            #expect(texts.isSuperset(of: [mine, theirs]), "\(texts)")
+            #expect(!texts.contains("The versions differ only in spaces or line breaks."))
+        }
+
+        @Test("T13-47 Two versions that look different stay pages")
+        func versionsWithDifferentPages() async throws {
+            let panel = try await Panel(opensEditor: false)
+            defer { panel.close() }
+            try await showConflict(
+                in: panel, "Read the [docs](https://a.b)\n\n- [ ] One\n", "Read the [docs](https://c.d)\n\n- [x] One\n"
+            )
+            #expect(panel.shownTextSet().contains("Read the docs"))
+            #expect(!panel.shownTexts().contains("https://"))
+            #expect(panel.checkBoxNames == ["One", "One"])
+        }
+
+        @Test("T13-44 The question about a conflict shows both versions as pages, and their boxes are off")
+        func conflictSheet() async throws {
+            let panel = try await Panel(opensEditor: false)
+            defer { panel.close() }
+            try await showConflict(in: panel, "My **bold** text\n\n- [ ] Mine\n", "# Their title\n\n- [x] Theirs\n")
             #expect(panel.shownTextSet().isSuperset(of: ["My bold text", "Their title"]))
             #expect(panel.boxes == ["Mine": false, "Theirs": true])
             for name in ["Mine", "Theirs"] { #expect(panel.isEnabled(name) == [false]) }
