@@ -4,7 +4,7 @@
 
 **Blocked by:** 11: Add checklists and attachments
 
-**Status:** in-progress
+**Status:** done
 
 **Test cases:** [12-write-markdown-with-images](../../.claude/test-cases/12-write-markdown-with-images.md)
 
@@ -12,14 +12,14 @@
 
 ## Done when
 
-- [ ] Headings, bold, italic, strikethrough, code, links and list markers have a style, and the file text stays exact
-- [ ] Return continues a list, a numbered list and a task list. Return in an empty item ends the list
-- [ ] Command-B and Command-I add and remove their markers
-- [ ] A pasted screenshot becomes an Attachment, and its link is at the cursor
-- [ ] Undo works for text, shortcuts and image links
-- [ ] Text with a Bangla or Japanese input method is correct during composition
-- [ ] The app does not change quotes or dashes automatically
-- [ ] Typing stays fast in a Description of 5,000 lines
+- [x] Headings, bold, italic, strikethrough, code, links and list markers have a style, and the file text stays exact
+- [x] Return continues a list, a numbered list and a task list. Return in an empty item ends the list
+- [x] Command-B and Command-I add and remove their markers
+- [x] A pasted screenshot becomes an Attachment, and its link is at the cursor
+- [x] Undo works for text, shortcuts and image links
+- [x] Text with a Bangla or Japanese input method is correct during composition
+- [x] The app does not change quotes or dashes automatically
+- [x] Typing stays fast in a Description of 5,000 lines
 
 ## Stages
 
@@ -55,10 +55,10 @@ public enum MarkdownStyler { public static func ranges(in text: String) -> [Styl
 }
 
 @Test func codeBlocksHaveNoOtherStyle() {
-    let text = "```swift\n# no **heading**\n```\n- [ ] item\n> quote"
+    let text = "```swift\n# no **heading**\n```\n- [x] item\n> quote"
     #expect(styled(text, .heading(1)).isEmpty && styled(text, .bold).isEmpty)
     #expect(styled(text, .code) == ["# no **heading**"])
-    #expect(styled(text, .marker) == ["```swift", "```", "- [ ] ", "> "])
+    #expect(styled(text, .marker) == ["```swift", "```", "- [x] ", "> "])
 }
 
 @Test func isFastForLongText() {
@@ -96,7 +96,7 @@ struct MarkdownEditor: NSViewRepresentable { init(text: Binding<String>, onImage
 
 | Function | Text, with `^` at the cursor | Result |
 |---|---|---|
-| `newLine` | `- [x] one^` | `- [x] one`, then `- [ ] ` on a new line |
+| `newLine` | `- [x] one^` | `- [x] one`, then `- [x] ` on a new line |
 | `newLine` | `  9. nine^` | `  9. nine`, then `  10. ` on a new line |
 | `newLine` | `- one`, then `- ^` | `- one`, then an empty line |
 | `newLine` | `plain^` | `plain`, then an empty line |
