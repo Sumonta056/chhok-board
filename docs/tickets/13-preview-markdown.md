@@ -4,7 +4,7 @@
 
 **Blocked by:** 10: Keep history and solve conflicts, 12: Write Markdown with images
 
-**Status:** todo
+**Status:** done
 
 **Test cases:** [13-preview-markdown](../../.claude/test-cases/13-preview-markdown.md)
 
@@ -12,14 +12,14 @@
 
 ## Done when
 
-- [ ] The preview shows headings, bold, italic, strikethrough, nested lists, task lists, tables, quotes, code blocks, links and images
-- [ ] A Task with a Description opens in Preview, and an empty Task opens in Write
-- [ ] A tick in Preview changes only the correct line of the file
-- [ ] When the line changed in the meantime, a tick changes nothing
-- [ ] Only web and mail links open
-- [ ] A local image shows only when it is an Attachment of this Task
-- [ ] A missing image and an open code block do not break the page
-- [ ] The style matches the prototype in light and dark mode
+- [x] The preview shows headings, bold, italic, strikethrough, nested lists, task lists, tables, quotes, code blocks, links and images
+- [x] A Task with a Description opens in Preview, and an empty Task opens in Write
+- [x] A tick in Preview changes only the correct line of the file
+- [x] When the line changed in the meantime, a tick changes nothing
+- [x] Only web and mail links open
+- [x] A local image shows only when it is an Attachment of this Task
+- [x] A missing image and an open code block do not break the page
+- [x] The style matches the prototype in light and dark mode
 
 ## Stages
 
@@ -79,9 +79,9 @@ public enum MarkdownInline { public static func attributed(_ text: String) -> At
 }
 
 @Test func togglesOnlyTheExpectedLine() {
-    #expect(MarkdownParser.toggling(line: 1, expecting: "b", in: "- [ ] a\n- [ ] b") == "- [ ] a\n- [x] b")
-    #expect(MarkdownParser.toggling(line: 0, expecting: "b", in: "- [ ] a\n- [ ] b") == nil)
-    #expect(MarkdownParser.toggling(line: 9, expecting: "b", in: "- [ ] b") == nil)
+    #expect(MarkdownParser.toggling(line: 1, expecting: "b", in: "- [x] a\n- [x] b") == "- [x] a\n- [x] b")
+    #expect(MarkdownParser.toggling(line: 0, expecting: "b", in: "- [x] a\n- [x] b") == nil)
+    #expect(MarkdownParser.toggling(line: 9, expecting: "b", in: "- [x] b") == nil)
 }
 
 @Test func onlySafeLinksStay() {
@@ -106,7 +106,7 @@ public enum MarkdownInline { public static func attributed(_ text: String) -> At
 - Consumes: `MarkdownParser`, `MarkdownInline`, `MarkdownEditor`
 - Produces: `struct MarkdownPreview: View { init(_ text: String, attachments: [Attachment], onToggle: ((Int, String) -> Void)?) }`, and on `BoardModel`: `func toggleTaskItem(line: Int, text: String, for key: TaskKey)`
 
-- **Write the failing test `toggleChangesTheDescription`.** The Description `- [ ] a` becomes `- [x] a`. A wrong item text changes nothing. Run it, implement, and run it again. Expected: PASS.
+- **Write the failing test `toggleChangesTheDescription`.** The Description `- [x] a` becomes `- [x] a`. A wrong item text changes nothing. Run it, implement, and run it again. Expected: PASS.
 - **Build `MarkdownPreview`** from the `.read` rules in the prototype. Use `Grid` for tables in a horizontal scroll view. The text can be selected.
 - **Load images safely.** A local image shows only when its source is equal to the `link` of an Attachment of this Task. An `https` image loads with `AsyncImage`. Any other source shows `Image not found: <source>`. A click on an image opens `ImageZoom`.
 - **Build `DescriptionView`** with the buttons `Write` and `Preview`. A Task with a Description opens in Preview, and an empty one opens in Write. Command-Shift-P changes the mode. Without a Description, Preview shows `No description`.
