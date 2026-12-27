@@ -47,7 +47,8 @@ final class MarkdownTextView: LiveTextView, @preconcurrency NSTextStorageDelegat
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let keys = event.modifierFlags.intersection([.command, .shift, .option, .control])
         guard keys == .command, window?.firstResponder === self, isEditable, !hasMarkedText(),
-              let marker = ["b": "**", "i": "*"][event.charactersIgnoringModifiers?.lowercased()] else {
+              let marker = [event.characters, event.charactersIgnoringModifiers].lazy
+                  .compactMap({ ["b": "**", "i": "*"][$0?.lowercased()] }).first else {
             return super.performKeyEquivalent(with: event)
         }
         apply(MarkdownEditing.wrap(marker, in: string, selection: selectedRange()))

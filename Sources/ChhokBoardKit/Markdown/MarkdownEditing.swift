@@ -8,7 +8,6 @@ public struct TextEdit: Equatable, Sendable {
 
 public enum MarkdownEditing {
     private static let item = expression(#"^([ \t]*)(?:([-*+])|(\d{1,9})([.)]))([ \t]+)(\[[ xX]\][ \t]+)?"#)
-    private static let star: unichar = 42
     private static let lineEnds: Set<unichar> = [10, 13]
 
     public static func newLine(in text: String, selection: NSRange) -> TextEdit {
@@ -32,29 +31,23 @@ public enum MarkdownEditing {
 
     public static func wrap(_ marker: String, in text: String, selection: NSRange) -> TextEdit {
         let text = text as NSString
-        let count = marker.utf16.count
-        let selected = text.substring(with: selection)
-        let before = stars(in: text, from: selection.location - 1, by: -1)
-        let after = stars(in: text, from: selection.upperBound, by: 1)
-        if has(count, in: min(before, after)) {
-            return TextEdit(
-                range: NSRange(location: selection.location - count, length: selection.length + count * 2),
-                replacement: selected, selection: NSRange(location: selection.location - count, length: selection.length)
-            )
+        let words = words(in: text, selection: selection).map { MarkedWords($0, marker: marker, in: text) }
+        guard let first = words.first, let last = words.last else {
+            return TextEdit(range: selection, replacement: text.substring(with: selection), selection: selection)
         }
-        let inside = selected as NSString
-        let first = stars(in: inside, from: 0, by: 1)
-        let last = stars(in: inside, from: inside.length - 1, by: -1)
-        if first + last < inside.length, has(count, in: min(first, last)) {
-            let rest = NSRange(location: count, length: inside.length - count * 2)
-            return TextEdit(
-                range: selection, replacement: inside.substring(with: rest),
-                selection: NSRange(location: selection.location, length: rest.length)
-            )
+        let removes = words.allSatisfy(\.isMarked)
+        let result = NSMutableString()
+        var place = first.whole.location
+        for word in words {
+            result.append(text.substring(with: NSRange(location: place, length: word.whole.location - place)))
+            result.append(removes ? word.plain : word.marked)
+            place = word.whole.upperBound
         }
+        let edge = removes || words.count > 1 ? 0 : marker.utf16.count
         return TextEdit(
-            range: selection, replacement: marker + selected + marker,
-            selection: NSRange(location: selection.location + count, length: selection.length)
+            range: NSRange(location: first.whole.location, length: last.whole.upperBound - first.whole.location),
+            replacement: result as String,
+            selection: NSRange(location: first.whole.location + edge, length: result.length - edge * 2)
         )
     }
 
@@ -71,6 +64,63 @@ public enum MarkdownEditing {
 
     private static func isCode(at place: Int, in text: NSString) -> Bool {
         MarkdownLines(text).all.last { $0.range.location <= place }?.kind == .code
+    }
+
+    private static func words(in text: NSString, selection: NSRange) -> [NSRange] {
+        guard selection.length > 0 else { return [selection] }
+        var words: [NSRange] = []
+        text.enumerateSubstrings(in: text.paragraphRange(for: selection), options: [.byParagraphs, .substringNotRequired]) { _, line, _, _ in
+            let marker = item.firstMatch(in: text as String, range: line)?.range.upperBound ?? line.location
+            var start = max(selection.location, marker)
+            var end = min(selection.upperBound, line.upperBound)
+            while start < end, isBlank(text.character(at: start)) { start += 1 }
+            while start < end, isBlank(text.character(at: end - 1)) { end -= 1 }
+            if start < end { words.append(NSRange(location: start, length: end - start)) }
+        }
+        return words
+    }
+
+    private static func isBlank(_ unit: unichar) -> Bool {
+        Unicode.Scalar(unit)?.properties.isWhitespace == true
+    }
+}
+
+private struct MarkedWords {
+    private static let star: unichar = 42
+
+    let whole: NSRange
+    let plain: String
+    let marked: String
+    let isMarked: Bool
+
+    init(_ words: NSRange, marker: String, in text: NSString) {
+        let count = marker.utf16.count
+        let isOutside = Self.has(count, in: min(
+            Self.stars(in: text, from: words.location - 1, by: -1), Self.stars(in: text, from: words.upperBound, by: 1)
+        ))
+        whole = isOutside ? NSRange(location: words.location - count, length: words.length + count * 2) : words
+        let content = text.substring(with: whole) as NSString
+        let first = Self.stars(in: content, from: 0, by: 1)
+        let last = Self.stars(in: content, from: content.length - 1, by: -1)
+        let isInside = first + last < content.length && Self.has(count, in: min(first, last))
+        let markers = Self.markers(of: count == 1 ? .italic : .bold, in: content as String)
+        isMarked = (isOutside || isInside) && markers.count <= 2
+        if isMarked {
+            plain = content.substring(with: NSRange(location: count, length: content.length - count * 2))
+            marked = content as String
+        } else {
+            let rest = NSMutableString(string: content)
+            for range in markers.reversed() { rest.deleteCharacters(in: range) }
+            plain = rest as String
+            marked = marker + plain + marker
+        }
+    }
+
+    private static func markers(of style: MarkdownStyle, in text: String) -> [NSRange] {
+        let styles = MarkdownStyler.ranges(in: text)
+        return styles.indices.filter { styles[$0].style == style }
+            .flatMap { [styles[$0 - 1].range, styles[$0 + 1].range] }
+            .sorted { $0.location < $1.location }
     }
 
     private static func has(_ count: Int, in stars: Int) -> Bool {
