@@ -81,7 +81,7 @@ Add a new line for each new decision. When a decision changes, keep the old line
 | D3 | Plain Markdown files are the only store, not SwiftData or SQLite. Each Task is one file with a YAML header, and each Project is one folder | Agents use normal file tools, the data stays readable without the app, and git can keep the history |
 | D4 | An index in memory is a cache only | No second copy can become different from the files |
 | D5 | All files are in one Central Folder, `~/ChhokBoard`, not in the code repositories | Private Tasks stay out of shared git history, and the app watches one place |
-| D6 | Agents use the files and a guide. No command-line tool and no MCP server in version 1 | No extra program to maintain |
+| D6 | Replaced by D27. Agents use the files and a guide. No command-line tool and no MCP server in version 1 | No extra program to maintain |
 | D7 | Agents can create Tasks, edit them and move them to In Progress. They do not delete or close Tasks | The person checks finished work |
 | D8 | Agents find the board with a global note, and with an optional note in one repository | Works for all Projects, and can be direct for one Project |
 | D9 | The app merges changes to different fields, and asks when both sides changed the same field | No lost work and few questions |
@@ -102,3 +102,4 @@ Add a new line for each new decision. When a decision changes, keep the old line
 | D24 | Only the person runs the merge into `main` | The branch is protected, and a script must not hide a merge |
 | D25 | The public repository does not contain `logo.png` | Its licence is not known |
 | D26 | The Description is one live Markdown editor. Signs show only at the cursor. It replaces the Write and Preview modes | The person reads and writes in one place, and the file text stays exact |
+| D27 | Agents use the files and a guide. A Claude Code plugin in `integrations/claude` shows the open Tasks of the Linked Repository at the start of a session, and has one skill to read, add and start Tasks. No MCP server | Claude connects by itself, and no program must stay open |
