@@ -60,3 +60,9 @@ Ticket: [13-preview-markdown](../../docs/tickets/13-preview-markdown.md)
 | T13-54 | auto | Undo while Preview is open | The Description does not change |
 | T13-55 | auto | Press an `https` image that is loaded | It opens large |
 | T13-56 | auto | Command-Shift-P to a window with the focus in the title, and with an open sheet | The mode changes and the title stays, and the mode stays |
+| T13-57 | auto | Paste an image, change to Preview and back to Write before the image is stored | The link comes one time, at the old place of the cursor |
+| T13-58 | auto | Paste an image, change to Preview, and an Agent changes the Description before the image is stored | The text of the Agent stays, and the link comes at the moved place |
+| T13-59 | auto | Paste an image, and open a different Task before the image is stored | The first Task has the Attachment, and the other Task gets no link |
+| T13-60 | auto | Edit in Write, then a tick in Preview or a change by an Agent, then Write and Undo | Undo does not remove the tick or the text of the Agent |
+| T13-61 | auto | `https` server that accepts the connection and never answers, and an answer with status 404 | The page says that the image could not be loaded, after 15 seconds at most |
+| T13-62 | auto | The address of a web image changes while the old image loads | Only the new image shows |
