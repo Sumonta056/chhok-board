@@ -104,12 +104,7 @@ final class Panel {
 
     func openEditor() async throws {
         await draws()
-        guard text(of: .description) == nil else { return }
-        try pressButton("Write")
-        try #require(await waits { self.text(of: .description) != nil }, "The button Write does not open the editor")
-        await draws()
-        try #require(window.makeFirstResponder(nil))
-        await draws()
+        try #require(await waits { self.text(of: .description) != nil }, "The panel has no editor")
     }
 
     func close() {

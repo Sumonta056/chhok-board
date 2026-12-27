@@ -62,7 +62,7 @@ enum Snapshot {
             if name.hasPrefix("attachments") { try await scrollPanel(of: window) }
             if ["preview", "write"].contains(name) { try await scrollPanel(of: window, to: 275) }
             if name == "preview-end" { try await scrollPanel(of: window) }
-            if name == "write" { try pressModeKeys(in: window) }
+            if name == "write" { try putCursor(in: window) }
             if settingsTab != nil { try await openSettingsWindow(over: window) }
             for appearance in [Appearance.light, .dark] {
                 NSApp.appearance = appearance.value
@@ -135,12 +135,17 @@ enum Snapshot {
         }
     }
 
-    private static func pressModeKeys(in window: NSWindow) throws {
-        let press = NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [.command, .shift], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, characters: "p", charactersIgnoringModifiers: "P", isARepeat: false, keyCode: 35
-        )
-        guard let press, window.performKeyEquivalent(with: press) else { throw Failure(description: "Command-Shift-P does nothing") }
+    private static func putCursor(in window: NSWindow) throws {
+        var views = window.contentView.map { [$0] } ?? []
+        while let view = views.popLast() {
+            if let editor = view as? MarkdownTextView {
+                window.makeFirstResponder(editor)
+                let word = (editor.string as NSString).range(of: "top**")
+                return editor.setSelectedRange(NSRange(location: word.location, length: 0))
+            }
+            views += view.subviews
+        }
+        throw Failure(description: "no editor")
     }
 
     private static func scrollPanel(of window: NSWindow, to place: Double = .infinity) async throws {

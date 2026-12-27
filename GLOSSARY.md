@@ -87,7 +87,7 @@ Add a new line for each new decision. When a decision changes, keep the old line
 | D9 | The app merges changes to different fields, and asks when both sides changed the same field | No lost work and few questions |
 | D10 | Deleted Tasks go to the macOS Trash, and the app makes local git commits | The person can restore a wrong delete and a bad edit |
 | D11 | A new Project has To Do, In Progress and Done. Each Project can change its Statuses | A simple start |
-| D12 | The Description has a Write mode with styled Markdown and a Preview mode | The file text stays exact, and the page is easy to read |
+| D12 | Replaced by D26. The Description has a Write mode with styled Markdown and a Preview mode | The file text stays exact, and the page is easy to read |
 | D13 | Version 1 has a Due Date and Reminders | The person asked for them |
 | D14 | The look is the approved prototype: narrow sidebar, wide panel, light mode, Avenir Next | The person approved it |
 | D15 | The checklist is in the header of the Task file | The text below the header is exactly the Description |
@@ -101,3 +101,4 @@ Add a new line for each new decision. When a decision changes, keep the old line
 | D23 | Different subagents write the tests, the code and the review, in one git worktree for each ticket | Independent checks and parallel work |
 | D24 | Only the person runs the merge into `main` | The branch is protected, and a script must not hide a merge |
 | D25 | The public repository does not contain `logo.png` | Its licence is not known |
+| D26 | The Description is one live Markdown editor. Signs show only at the cursor. It replaces the Write and Preview modes | The person reads and writes in one place, and the file text stays exact |

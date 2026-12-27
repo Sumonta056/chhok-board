@@ -55,10 +55,10 @@ Avenir Next for the interface and SF Mono for code. Bangla text uses Kohinoor Ba
 - **Sidebar button:** below the window buttons when collapsed, and at the right of them when expanded.
 - **Status sign:** an empty circle for the first open Status, a half circle for other open Statuses, and a circle with a check for a closed Status.
 - **Drag:** a 3-point line in the Status color shows the landing place, and the column color gets stronger.
-- **Description:** Preview is the start mode when there is text, and Write when there is none.
+- **Description:** one live Markdown editor with a 1-point `hairline` border and no background. The [demo](prototype/live-markdown.html) shows the behavior.
 - **Notice:** at the bottom for 6 seconds, with Undo when an undo is possible. While VoiceOver is on, a notice with Undo stays and has a Close button.
 - **Motion:** 140 ms for hover and press. No motion with Reduce Motion.
-- **Focus:** a 2-point `accentInk` ring with 2 points of space.
+- **Focus:** a 2-point `accentInk` ring with 2 points of space. The border of the Description changes to `accentInk` in place of the ring.
 
 ## Words
 

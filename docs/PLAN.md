@@ -29,9 +29,9 @@ This is the only plan. Other documents have one job each:
 | R11 | All Projects shows open Tasks in one section for each Project, most urgent first | 08 |
 | R12 | A Task has a title, Status, Priority, Tags, Due Date, Description, Checklist Items and Attachments | 04, 11 |
 | R13 | The task panel is 704 points wide by default, and the person can change the width | 04 |
-| R14 | Write mode shows styled Markdown. The file text stays exact | 12 |
-| R15 | Preview mode shows full Markdown, and the person can tick task list items | 13 |
-| R16 | A screenshot pasted in Write mode goes into the text. Other images become Attachments only | 11, 12 |
+| R14 | The Description is a live Markdown editor. Signs show only at the cursor. The file text stays exact | 12 |
+| R15 | The editor shows full Markdown with tables and images, and the person can tick task list items | 13 |
+| R16 | A screenshot pasted in the Description goes into the text. Other images become Attachments only | 11, 12 |
 | R17 | A card shows when its Task is late. A Reminder shows at 09:00 or at the time that the person sets | 01, 04, 15 |
 | R18 | Light mode is the default. Dark mode and system mode are available. The font is Avenir Next | 01, 08, 14 |
 | R19 | Agents work directly on the files and follow the Agent Guide | 05, 14 |
