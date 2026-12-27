@@ -4,7 +4,7 @@
 
 **Blocked by:** 05: Show agent changes live, 06: Move and order tasks, 08: Navigate, find and filter tasks, 10: Keep history and solve conflicts, 13: Preview Markdown, 14: Connect agents to the board, 15: Show reminders
 
-**Status:** todo
+**Status:** done
 
 **Test cases:** [16-check-version-1](../../.claude/test-cases/16-check-version-1.md)
 
@@ -12,14 +12,14 @@
 
 ## Done when
 
-- [ ] A Board with 2,000 Tasks opens in less than two seconds and scrolls without stops
-- [ ] A real Agent finds the Board, creates a Task and starts it with only the guide
-- [ ] A real conflict between a script and the person keeps both versions
-- [ ] The person can add, move, edit and close a Task with only the keyboard and with VoiceOver
-- [ ] All snapshots are compared with the prototype, and each remaining difference has a reason
-- [ ] Each requirement in the plan has a test or a manual check
-- [ ] A README explains the build, the data folder, the Agent setup and how to restore an old version
-- [ ] All tests pass, and the installed app opens the real Central Folder
+- [x] A Board with 2,000 Tasks opens in less than two seconds and scrolls without stops
+- [x] A real Agent finds the Board, creates a Task and starts it with only the guide
+- [x] A real conflict between a script and the person keeps both versions
+- [x] The person can add, move, edit and close a Task with only the keyboard and with VoiceOver
+- [x] All snapshots are compared with the prototype, and each remaining difference has a reason
+- [x] Each requirement in the plan has a test or a manual check
+- [x] A README explains the build, the data folder, the Agent setup and how to restore an old version
+- [x] All tests pass, and the installed app opens the real Central Folder
 
 ## Stages
 

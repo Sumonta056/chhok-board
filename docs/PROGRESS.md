@@ -2,7 +2,7 @@
 
 `tools/ticket.py` writes this file. Do not edit it by hand.
 
-`###################-` 15 of 16 tickets done, 821 of 833 test cases proved
+`####################` 16 of 16 tickets done, 835 of 835 test cases proved
 
 | No. | Ticket | State | Waits for | Test cases proved |
 |---|---|---|---|---|
@@ -21,4 +21,4 @@
 | 13 | [Preview Markdown](tickets/13-preview-markdown.md) | done | - | 62 / 62 |
 | 14 | [Connect agents to the board](tickets/14-connect-agents-to-the-board.md) | done | - | 44 / 44 |
 | 15 | [Show reminders](tickets/15-show-reminders.md) | done | - | 35 / 35 |
-| 16 | [Check version 1](tickets/16-check-version-1.md) | ready | - | 0 / 12 |
+| 16 | [Check version 1](tickets/16-check-version-1.md) | done | - | 14 / 14 |
