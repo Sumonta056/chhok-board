@@ -100,6 +100,15 @@ def tasks(folder):
             continue
 
 
+def number(task):
+    value = task.get("number")
+    return int(value) if isinstance(value, str) and re.fullmatch(r"[0-9]{1,6}", value) and int(value) > 0 else None
+
+
+def label(path, task):
+    return f"Task {number(task):02d} ({path.stem})" if number(task) else path.stem
+
+
 def position(task):
     try:
         return float(task.get("order", "inf"))
@@ -120,7 +129,7 @@ def summary(folder, project):
         priority = task.get("priority", "none")
         extra = "" if priority in ("none", "") else f", {priority}"
         due = f", due {task['due']}" if task.get("due") else ""
-        rows.append((place, position(task), f"- {path.stem} [{status}{extra}{due}] {task.get('title') or 'No title'}"))
+        rows.append((place, position(task), f"- {label(path, task)} [{status}{extra}{due}] {task.get('title') or 'No title'}"))
     lines = [row[2] for row in sorted(rows)]
     more = [f"- and {len(lines) - LIMIT} more"] if len(lines) > LIMIT else []
     return "\n".join(lines[:LIMIT] + more) or "- no open tasks"
@@ -158,7 +167,8 @@ def one_line(value):
 
 def add(options):
     folder, project = chosen(options.project)
-    lines = ["---", "", f"title: {quote(one_line(options.title))}", f"status: {quote(statuses(project)[0][0])}"]
+    taken = [number(task) or 0 for _, task in tasks(folder)]
+    lines = ["---", "", f"number: {max(taken, default=0) + 1}", f"title: {quote(one_line(options.title))}", f"status: {quote(statuses(project)[0][0])}"]
     if options.priority:
         lines.append(f"priority: {options.priority}")
     if options.tag:
@@ -178,15 +188,28 @@ def add(options):
                 file.write("\n".join(lines) + "\n---\n" + (f"\n{text}\n" if text else ""))
         except FileExistsError:
             continue
-        print(folder / f"{name}.md")
+        print(f"Task {max(taken, default=0) + 1:02d}: {folder / name}.md")
         return
 
 
+def find(options):
+    text = re.sub(r"^\s*(task)?\s*[:#]?\s*", "", options.id, flags=re.IGNORECASE).strip()
+    project, _, name = text.rpartition("/")
+    name = name.removesuffix(".md")
+    if re.fullmatch(r"[0-9]+", name):
+        folder, _ = chosen(project or options.project)
+        found = [path for path, task in tasks(folder) if number(task) == int(name)]
+    else:
+        places = [chosen(project or options.project)[0]] if project or options.project else list(projects())
+        found = [folder / f"{name}.md" for folder in places if re.fullmatch(r"[A-Za-z0-9_-]+", name) and name != "project"]
+        found = [path for path in found if path.is_file()]
+    if len(found) != 1:
+        sys.exit(f"No single task matches {options.id}")
+    return found[0]
+
+
 def start(options):
-    found = [path for path in ROOT.glob(f"*/{options.id}.md") if path.name != "project.md"]
-    if not re.fullmatch(r"[A-Za-z0-9_-]+", options.id) or len(found) != 1:
-        sys.exit(f"No single task has the ID {options.id}")
-    path = found[0]
+    path = find(options)
     columns = dict(statuses(header(path.parent / "project.md")))
     status = header(path).get("status") or next(iter(columns))
     if columns.get(status):
@@ -219,6 +242,7 @@ def main():
     added.set_defaults(run=add)
     started = commands.add_parser("start")
     started.add_argument("id")
+    started.add_argument("--project")
     started.set_defaults(run=start)
     options = parser.parse_args()
     options.run(options)
