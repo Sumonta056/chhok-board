@@ -3,6 +3,7 @@ import Foundation
 public struct QuickAdd: Sendable {
     public let project: String
     public internal(set) var status: String
+    public internal(set) var due: Day?
     public var title: String
     public internal(set) var error: String?
     public internal(set) var isSaving = false
@@ -23,16 +24,16 @@ extension BoardModel {
         return .opened
     }
 
-    public func startQuickAdd(to status: String, in project: String) {
+    public func startQuickAdd(to status: String, in project: String, due: Day? = nil) {
         if quickAdd?.isSaving == true { return }
         let title = quickAdd?.project == project ? quickAdd?.title : nil
-        quickAdd = QuickAdd(project: project, status: status, title: title ?? "")
+        quickAdd = QuickAdd(project: project, status: status, due: due, title: title ?? "")
     }
 
     public func submitQuickAdd() async {
         guard let draft = quickAdd, !draft.isSaving, !draft.title.singleLine.isEmpty else { return }
         quickAdd?.isSaving = true
-        await addTask(titled: draft.title, status: draft.status, in: draft.project)
+        await addTask(titled: draft.title, status: draft.status, in: draft.project, due: draft.due)
         guard let error = actionError else {
             quickAdd = nil
             return

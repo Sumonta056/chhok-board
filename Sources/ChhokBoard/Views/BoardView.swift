@@ -62,24 +62,10 @@ struct BoardView: View {
             if isMovedCardGone { movedCard = nil }
         }
         .onChange(of: movedCard?.key ?? focusedCard, initial: true) { BoardFocus.shared.card = $1 }
-        .onChange(of: isDraggedCardGone) {
-            if isDraggedCardGone { window.drag.end() }
-        }
-        .dragContainer(for: DraggedCard.self, itemID: \.key) { (key: TaskKey) in
-            window.drag.card = key
-            return [DraggedCard(project: key.project, id: key.id)]
-        }
-        .dragConfiguration(DragConfiguration(
-            operationsWithinApp: .init(allowCopy: false, allowMove: true),
-            operationsOutsideApp: .init(allowCopy: false)
-        ))
-        .onDragSessionUpdated { session in
-            if case .ended = session.phase { window.drag.end() }
-        }
+        .dragsCards()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(project.name)
         .onDisappear {
-            window.drag.end()
             if BoardFocus.shared.card?.project == project.id { BoardFocus.shared.card = nil }
             if model.keepsTypedText(leaving: project.id) { return }
             if model.quickAdd?.project == project.id { model.closeQuickAdd() }
@@ -91,10 +77,6 @@ struct BoardView: View {
 
     private var isMovedCardGone: Bool {
         movedCard.map { column(of: $0.key) == nil } ?? false
-    }
-
-    private var isDraggedCardGone: Bool {
-        window.drag.card.map { model.tasks[$0] == nil } ?? false
     }
 
     private func open(_ key: TaskKey) {

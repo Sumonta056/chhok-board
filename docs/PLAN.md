@@ -39,7 +39,7 @@ This is the only plan. Other documents have one job each:
 | R21 | Changes to different fields merge. The app asks when both sides change the same field | 04, 10 |
 | R22 | A deleted Task goes to the Trash. The app makes local git commits in the Central Folder | 07, 10 |
 
-**Not in version 1:** sync, accounts, teams, list view, calendar view, a global shortcut, a command-line tool, an MCP server, and a function to delete a Project.
+**Not in version 1:** sync, accounts, teams, list view, a global shortcut, a command-line tool, an MCP server, and a function to delete a Project.
 
 ## Constraints
 

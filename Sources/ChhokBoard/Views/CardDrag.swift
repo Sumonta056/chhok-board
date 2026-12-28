@@ -8,7 +8,12 @@ final class CardDrag {
         let status: String, y: Double
     }
 
+    enum CalendarPlace: Equatable {
+        case day(Day), withoutDay
+    }
+
     var card: TaskKey?
+    var calendarPlace: CalendarPlace?
     var place: Place?
     @ObservationIgnored fileprivate var covers: [UUID: CGRect] = [:]
 
@@ -19,6 +24,7 @@ final class CardDrag {
     func end() {
         card = nil
         place = nil
+        calendarPlace = nil
     }
 }
 
@@ -74,6 +80,73 @@ struct ColumnDrop: DropDelegate {
     }
 }
 
+struct CalendarDrop: DropDelegate {
+    let place: CardDrag.CalendarPlace
+    let drag: CardDrag
+    let corner: ColumnCorner
+    let canTake: (TaskKey) -> Bool
+    let move: (TaskKey) -> Void
+
+    func validateDrop(info: DropInfo) -> Bool {
+        drag.card.map(canTake) == true && info.hasItemsConforming(to: [.chhokTask])
+    }
+
+    func dropEntered(info: DropInfo) { update(info) }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        update(info)
+        return DropProposal(operation: isCovered(info) ? .forbidden : .move)
+    }
+
+    func dropExited(info: DropInfo) {
+        if drag.calendarPlace == place { drag.calendarPlace = nil }
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        guard let card = drag.card, !isCovered(info) else { return false }
+        move(card)
+        drag.end()
+        return true
+    }
+
+    private func update(_ info: DropInfo) {
+        let next = isCovered(info) ? nil : place
+        if drag.calendarPlace != next { drag.calendarPlace = next }
+    }
+
+    private func isCovered(_ info: DropInfo) -> Bool {
+        drag.isCovered(CGPoint(x: corner.point.x + info.location.x, y: corner.point.y + info.location.y))
+    }
+}
+
+private struct CardDragSource: ViewModifier {
+    @Environment(BoardModel.self) private var model
+    @Environment(WindowState.self) private var window
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: isDraggedCardGone) {
+                if isDraggedCardGone { window.drag.end() }
+            }
+            .dragContainer(for: DraggedCard.self, itemID: \.key) { (key: TaskKey) in
+                window.drag.card = key
+                return [DraggedCard(project: key.project, id: key.id)]
+            }
+            .dragConfiguration(DragConfiguration(
+                operationsWithinApp: .init(allowCopy: false, allowMove: true),
+                operationsOutsideApp: .init(allowCopy: false)
+            ))
+            .onDragSessionUpdated { session in
+                if case .ended = session.phase { window.drag.end() }
+            }
+            .onDisappear { window.drag.end() }
+    }
+
+    private var isDraggedCardGone: Bool {
+        window.drag.card.map { model.tasks[$0] == nil } ?? false
+    }
+}
+
 final class ColumnCorner {
     var point = CGPoint.zero
 }
@@ -89,6 +162,7 @@ private struct ColumnCover: ViewModifier {
 
 extension View {
     func coversColumns() -> some View { modifier(ColumnCover()) }
+    func dragsCards() -> some View { modifier(CardDragSource()) }
 }
 
 struct LandingLine: View {

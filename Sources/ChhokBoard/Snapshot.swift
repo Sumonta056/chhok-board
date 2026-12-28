@@ -56,6 +56,18 @@ enum Snapshot {
                 try await Task.sleep(for: .milliseconds(500))
             }
             arrange(state.drag, for: name)
+            if name.hasPrefix("calendar") {
+                state.look = .calendar
+                try await Task.sleep(for: .milliseconds(500))
+            }
+            if name == "calendar-drag" {
+                state.drag.card = TaskKey(project: "chhok-board", id: "k7m2")
+                state.drag.calendarPlace = Day("2026-12-29").map { .day($0) }
+            }
+            if name == "calendar-add" {
+                if let day = Day("2026-12-16") { model.startQuickAdd(on: day, in: "chhok-board") }
+                model.quickAdd?.title = "Buy milk"
+            }
             state.showsNewProject = name == "new-project"
             let showsList = name.hasPrefix("problem-list")
             if name == "quick-add" {
@@ -90,7 +102,7 @@ enum Snapshot {
 
     private static func arrange(_ model: BoardModel, for scene: String) {
         switch scene {
-        case "task", "task-narrow", "day-picker", "time-picker", "reminders-off", "folder-gone", "folder-gone-edit":
+        case "task", "task-narrow", "day-picker", "time-picker", "calendar-task", "calendar-narrow", "reminders-off", "folder-gone", "folder-gone-edit":
             let shown = TaskKey(project: "chhok-board", id: "w3f6")
             if model.tasks[shown] != nil { model.openTask = shown }
         case "attachments-none", "attachments-one", "attachments-many", "preview", "preview-end", "preview-wide",
