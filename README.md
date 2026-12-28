@@ -152,13 +152,10 @@ After some seconds, the app saves the restored version as a new version. Nothing
 
 | Document | Content |
 |---|---|
-| [Plan](docs/PLAN.md) | Requirements, file format, waves and pipeline |
+| [Plan](docs/PLAN.md) | Requirements, constraints, file format and risks |
 | [Design](docs/DESIGN.md) | Colors, type, layout and behavior |
 | [Prototype](docs/prototype/index.html) | The approved design in one file. Open it in a browser |
 | [Glossary](GLOSSARY.md) | The words of the project and all decisions |
-| [Tickets](docs/tickets/) | The work, in 16 tickets |
-| [Progress](docs/PROGRESS.md) | The state of the work |
-| [Test cases](.claude/test-cases/) | The cases that need a proof |
 
 ## Development
 
