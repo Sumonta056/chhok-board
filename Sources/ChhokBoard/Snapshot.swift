@@ -21,6 +21,11 @@ enum Snapshot {
         folder.flatMap { _ in ProcessInfo.processInfo.environment["APP_WIDTH"].flatMap(Double.init) }
     }
 
+    static func opensPicker(of elements: NSDatePicker.ElementFlags) -> Bool {
+        guard folder != nil else { return false }
+        return ProcessInfo.processInfo.environment["APP_SCENE"] == (elements == .hourMinute ? "time-picker" : "day-picker")
+    }
+
     static func reminders(for model: BoardModel) -> ReminderService? {
         guard folder != nil, ProcessInfo.processInfo.environment["APP_SCENE"] == "reminders-off" else { return nil }
         return ReminderService(model: model, isTest: false, center: { BlockedReminderCenter() })
@@ -72,6 +77,7 @@ enum Snapshot {
                 if notice(for: name) != nil, model.notice == nil { throw Failure(description: "no notice") }
                 if state.showsNewProject || state.showsProjectSettings || state.comparedTask != nil, window.attachedSheet == nil { throw Failure(description: "no sheet") }
                 if state.showsIconPicker, popover(of: window) == nil { throw Failure(description: "no popover") }
+                if name.hasSuffix("-picker"), popover(of: window) == nil { throw Failure(description: "no picker") }
                 if showsList, popover(of: window) == nil { throw Failure(description: "no list") }
                 try data.write(to: folder.appending(path: "\(name)-\(appearance.rawValue).png"))
             }
@@ -84,7 +90,7 @@ enum Snapshot {
 
     private static func arrange(_ model: BoardModel, for scene: String) {
         switch scene {
-        case "task", "task-narrow", "reminders-off", "folder-gone", "folder-gone-edit":
+        case "task", "task-narrow", "day-picker", "time-picker", "reminders-off", "folder-gone", "folder-gone-edit":
             let shown = TaskKey(project: "chhok-board", id: "w3f6")
             if model.tasks[shown] != nil { model.openTask = shown }
         case "attachments-none", "attachments-one", "attachments-many", "preview", "preview-end", "preview-wide",
