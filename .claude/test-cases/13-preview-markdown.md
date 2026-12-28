@@ -23,7 +23,6 @@ Ticket: [13-preview-markdown](../../docs/tickets/13-preview-markdown.md)
 | T13-17 | snapshot | Example page in light and dark mode | Same as the prototype |
 | T13-18 | snapshot | Wide table and long code line | They scroll, and the panel keeps its width |
 | T13-19 | snapshot | Missing image | The text gives the path |
-| T13-20 | manual | Command-Shift-P | The mode changes, and the focus is correct |
 | T13-21 | manual | Select and copy text | The text is on the clipboard |
 | T13-22 | manual | Tick with the keyboard and with VoiceOver | It works and has a name |
 | T13-23 | manual | `https` image without a network | The page stays readable |
@@ -39,30 +38,39 @@ Ticket: [13-preview-markdown](../../docs/tickets/13-preview-markdown.md)
 | T13-33 | auto | Empty task item with a space at the end, `- [ ] ` | The same result as T13-31 |
 | T13-34 | auto | Image without an alt text inside a link | The source is the text of the link |
 | T13-35 | auto | Line at the left edge directly after a list item | The list ends, and a paragraph starts |
-| T13-36 | auto | Open a Task with a Description, and an empty Task | Preview, and Write |
-| T13-37 | auto | Change the mode with the buttons, forward and back | The text stays exact, and nothing writes the file |
-| T13-38 | auto | Preview without a Description | `No description` |
-| T13-39 | auto | Type the first letter or delete all text in Write, and an Agent changes or empties the text in Preview | The mode stays, and Preview shows the newest text |
-| T13-40 | auto | Open different Tasks one after the other | Each opens in its own start mode |
-| T13-41 | auto | Button `Preview` with an unfinished letter | The letter is on the page and in the file |
-| T13-42 | auto | Description in conflict while Preview is open | The boxes are off, the mode buttons stay on, the page stays, and the boxes work after the answer |
+| T13-36 | auto | Open a Task with a Description, and an empty Task | The live editor, without the buttons Write and Preview |
+| T13-37 | auto | Move the cursor through all parts of the text | The text stays exact, and nothing writes the file |
+| T13-39 | auto | Type the first letter or delete all text, and an Agent changes or empties the text | The focus stays, and the editor shows the newest text |
+| T13-41 | auto | The focus leaves with an unfinished letter | The letter is in the text and in the file |
+| T13-42 | auto | Description in conflict | The boxes are off and the text is locked, and the boxes work after the answer |
 | T13-43 | auto | Press an image of the page | It opens large |
 | T13-44 | auto | Conflict question with Markdown | Both versions are pages, and their boxes are off |
-| T13-45 | auto | Description with only spaces or empty lines | The Task opens in Write, and Preview shows `No description` |
 | T13-46 | auto | Image source `HTTPS://a.b/c.png`, and `https:` without a host | An image from the web, and not found |
 | T13-47 | auto | Two versions in conflict that look the same as pages, for example with a different link address | The question shows the exact text of both versions |
 | T13-48 | auto | Image without an alt text | Its accessibility name is the file name |
-| T13-49 | auto | Paste or drop an image in Write, and change to Preview before the image is stored | The link comes into the text at the place of the cursor, and Preview shows the image |
+| T13-49 | auto | Paste or drop an image, and leave the editor before the image is stored | The link comes into the text at the place of the cursor, and the page shows the image |
 | T13-50 | auto | Tick a box on an old page after an Agent ticked the same line | The tick of the Agent stays |
 | T13-51 | auto | `https` image that cannot load, for example a closed port | After a short time the page says that the image could not be loaded, with its address |
 | T13-52 | auto | `https` image that is still loading | The placeholder has an accessibility name |
-| T13-53 | auto | Edit in Write, change to Preview and back, then Undo and Redo | The undo history stays, and each step gives the exact text |
-| T13-54 | auto | Undo while Preview is open | The Description does not change |
+| T13-53 | auto | Edit, leave the editor and come back, then Undo and Redo | The undo history stays, and each step gives the exact text |
+| T13-54 | auto | Undo without the focus | The Description does not change |
 | T13-55 | auto | Press an `https` image that is loaded | It opens large |
-| T13-56 | auto | Command-Shift-P to a window with the focus in the title, and with an open sheet | The mode changes and the title stays, and the mode stays |
-| T13-57 | auto | Paste an image, change to Preview and back to Write before the image is stored | The link comes one time, at the old place of the cursor |
-| T13-58 | auto | Paste an image, change to Preview, and an Agent changes the Description before the image is stored | The text of the Agent stays, and the link comes at the moved place |
+| T13-58 | auto | Paste an image, leave the editor, and an Agent changes the Description before the image is stored | The text of the Agent stays, and the link comes at the moved place |
 | T13-59 | auto | Paste an image, and open a different Task before the image is stored | The first Task has the Attachment, and the other Task gets no link |
-| T13-60 | auto | Edit in Write, then a tick in Preview or a change by an Agent, then Write and Undo | Undo does not remove the tick or the text of the Agent |
+| T13-60 | auto | Edit, then a change by an Agent, then Undo and Redo | They do not remove the text of the Agent |
 | T13-61 | auto | `https` server that accepts the connection and never answers, and an answer with status 404 | The page says that the image could not be loaded, after 15 seconds at most |
 | T13-62 | auto | The address of a web image changes while the old image loads | Only the new image shows |
+| T13-63 | auto | Text without a cursor | All signs are hidden |
+| T13-64 | auto | Cursor in a styled part | Only this part shows its signs, also at its edges |
+| T13-65 | auto | Cursor on a heading | The heading shows its sign |
+| T13-66 | auto | Cursor in and after a list or quote sign | The sign shows only when the cursor is in it |
+| T13-67 | auto | Lists with levels, numbers and boxes | The correct level, number and tick |
+| T13-68 | auto | Table, image and rule | Finished blocks until the cursor enters them |
+| T13-69 | auto | Empty text, Windows line ends, open code and Bangla | The parts together are the exact text |
+| T13-70 | auto | Lists and tables inside code | They stay code |
+| T13-71 | auto | Command-click on `https`, `mailto` and `javascript` links | Only the first two have an address |
+| T13-72 | auto | Tick in a nested item | Only the sign of the box changes |
+| T13-73 | auto | 5,000 lines in the live editor | Less than 250 ms |
+| T13-74 | auto | Undo and Redo after a tick | The tick goes away and comes back, and the cursor stays |
+| T13-75 | auto | Image that loads late, and a new panel width | No block covers text or another block |
+| T13-76 | auto | Click on a table row | The cursor is in this row, and the table comes back when the cursor leaves |

@@ -16,7 +16,7 @@ enum LiveTextKind {
 
     var isField: Bool { self != .editor }
     var padding: Double { isField ? 2 : 5 }
-    var lineHeight: Double { isField ? 0 : 22 }
+    var lineHeight: Double { isField ? 0 : 24 }
     var lift: Double { isField ? 0 : 3 }
     var minHeight: Double { isField ? 0 : 216 }
 
@@ -59,13 +59,11 @@ struct LiveTextField: NSViewRepresentable {
     var item: UUID?
     var letterEnded: () -> Void = {}
     var handles: (Selector) -> Bool = { _ in false }
-    var kept: KeptEditor?
+    var page: LivePage?
 
     func makeNSView(context: Context) -> LiveTextView {
         guard kind == .editor else { return LiveTextView(value, name: name, kind: kind) }
-        let view = kept?.view ?? MarkdownTextView(value, name: name, kind: kind)
-        kept?.view = view
-        return view
+        return MarkdownTextView(value, name: name, kind: kind)
     }
 
     func updateNSView(_ view: LiveTextView, context: Context) {
@@ -83,6 +81,9 @@ struct LiveTextField: NSViewRepresentable {
         view.focusTaken = focusTaken
         view.wantsFocus = wantsFocus
         view.showNewest()
+        if let page, let view = view as? MarkdownTextView {
+            view.show(page, loader: context.environment.webImageLoader)
+        }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView view: LiveTextView, context: Context) -> CGSize? {

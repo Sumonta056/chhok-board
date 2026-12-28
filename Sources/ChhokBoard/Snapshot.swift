@@ -21,6 +21,11 @@ enum Snapshot {
         folder.flatMap { _ in ProcessInfo.processInfo.environment["APP_WIDTH"].flatMap(Double.init) }
     }
 
+    static func opensPicker(of elements: NSDatePicker.ElementFlags) -> Bool {
+        guard folder != nil else { return false }
+        return ProcessInfo.processInfo.environment["APP_SCENE"] == (elements == .hourMinute ? "time-picker" : "day-picker")
+    }
+
     static func reminders(for model: BoardModel) -> ReminderService? {
         guard folder != nil, ProcessInfo.processInfo.environment["APP_SCENE"] == "reminders-off" else { return nil }
         return ReminderService(model: model, isTest: false, center: { BlockedReminderCenter() })
@@ -51,6 +56,18 @@ enum Snapshot {
                 try await Task.sleep(for: .milliseconds(500))
             }
             arrange(state.drag, for: name)
+            if name.hasPrefix("calendar") {
+                state.look = .calendar
+                try await Task.sleep(for: .milliseconds(500))
+            }
+            if name == "calendar-drag" {
+                state.drag.card = TaskKey(project: "chhok-board", id: "k7m2")
+                state.drag.calendarPlace = Day("2026-12-29").map { .day($0) }
+            }
+            if name == "calendar-add" {
+                if let day = Day("2026-12-16") { model.startQuickAdd(on: day, in: "chhok-board") }
+                model.quickAdd?.title = "Buy milk"
+            }
             state.showsNewProject = name == "new-project"
             let showsList = name.hasPrefix("problem-list")
             if name == "quick-add" {
@@ -62,7 +79,7 @@ enum Snapshot {
             if name.hasPrefix("attachments") { try await scrollPanel(of: window) }
             if ["preview", "write"].contains(name) { try await scrollPanel(of: window, to: 275) }
             if name == "preview-end" { try await scrollPanel(of: window) }
-            if name == "write" { try pressModeKeys(in: window) }
+            if name == "write" { try putCursor(in: window) }
             if settingsTab != nil { try await openSettingsWindow(over: window) }
             for appearance in [Appearance.light, .dark] {
                 NSApp.appearance = appearance.value
@@ -72,6 +89,7 @@ enum Snapshot {
                 if notice(for: name) != nil, model.notice == nil { throw Failure(description: "no notice") }
                 if state.showsNewProject || state.showsProjectSettings || state.comparedTask != nil, window.attachedSheet == nil { throw Failure(description: "no sheet") }
                 if state.showsIconPicker, popover(of: window) == nil { throw Failure(description: "no popover") }
+                if name.hasSuffix("-picker"), popover(of: window) == nil { throw Failure(description: "no picker") }
                 if showsList, popover(of: window) == nil { throw Failure(description: "no list") }
                 try data.write(to: folder.appending(path: "\(name)-\(appearance.rawValue).png"))
             }
@@ -84,7 +102,7 @@ enum Snapshot {
 
     private static func arrange(_ model: BoardModel, for scene: String) {
         switch scene {
-        case "task", "task-narrow", "reminders-off", "folder-gone", "folder-gone-edit":
+        case "task", "task-narrow", "day-picker", "time-picker", "calendar-task", "calendar-narrow", "reminders-off", "folder-gone", "folder-gone-edit":
             let shown = TaskKey(project: "chhok-board", id: "w3f6")
             if model.tasks[shown] != nil { model.openTask = shown }
         case "attachments-none", "attachments-one", "attachments-many", "preview", "preview-end", "preview-wide",
@@ -135,12 +153,17 @@ enum Snapshot {
         }
     }
 
-    private static func pressModeKeys(in window: NSWindow) throws {
-        let press = NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [.command, .shift], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, characters: "p", charactersIgnoringModifiers: "P", isARepeat: false, keyCode: 35
-        )
-        guard let press, window.performKeyEquivalent(with: press) else { throw Failure(description: "Command-Shift-P does nothing") }
+    private static func putCursor(in window: NSWindow) throws {
+        var views = window.contentView.map { [$0] } ?? []
+        while let view = views.popLast() {
+            if let editor = view as? MarkdownTextView {
+                window.makeFirstResponder(editor)
+                let word = (editor.string as NSString).range(of: "top**")
+                return editor.setSelectedRange(NSRange(location: word.location, length: 0))
+            }
+            views += view.subviews
+        }
+        throw Failure(description: "no editor")
     }
 
     private static func scrollPanel(of window: NSWindow, to place: Double = .infinity) async throws {

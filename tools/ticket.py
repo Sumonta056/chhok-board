@@ -8,6 +8,10 @@ ROOT = Path(__file__).resolve().parent.parent
 TICKETS = ROOT / "docs/tickets"
 CASES = ROOT / ".claude/test-cases"
 STATES = ["todo", "in-progress", "review", "done"]
+SIZES = ["Normal", "Risky"]
+FIRST_WITH_SIZE = 17
+MOST_PLANNED = 15
+MOST_ADDED = 5
 
 
 def fail(message):
@@ -25,6 +29,9 @@ def load():
             fail(f"{path.name} needs a title, Blocked by and Status")
         if state[1] not in STATES:
             fail(f"{path.name} has the unknown state {state[1]}")
+        size = re.search(r"^\*\*Size:\*\* (.+)$", text, re.M)
+        if int(title[1]) >= FIRST_WITH_SIZE and not (size and size[1] in SIZES):
+            fail(f"{path.name} needs a Size line with one of these sizes: {', '.join(SIZES)}")
         tickets[title[1]] = {
             "path": path,
             "title": title[2],
@@ -53,14 +60,35 @@ def open_blockers(tickets, number):
     return [b for b in tickets[number]["blockers"] if tickets[b]["state"] != "done"]
 
 
-def rows(path):
+def table(text):
     found = {}
-    if path.exists():
-        for line in path.read_text().splitlines():
-            cells = [c.strip() for c in line.strip().strip("|").split("|")]
-            if re.fullmatch(r"T\d\d-\d{2,3}", cells[0]) and len(cells) >= 4:
-                found[cells[0]] = cells
+    for line in text.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if re.fullmatch(r"T\d\d-\d{2,3}", cells[0]) and len(cells) >= 4:
+            found[cells[0]] = cells
     return found
+
+
+def rows(path):
+    return table(path.read_text()) if path.exists() else {}
+
+
+def check_limits(tickets, number):
+    if int(number) < FIRST_WITH_SIZE:
+        print(f"ticket {number} is older than the limits")
+        return True
+    name = f".claude/test-cases/{tickets[number]['path'].name}"
+    shown = subprocess.run(["git", "show", f"main:{name}"], cwd=ROOT, capture_output=True, text=True)
+    planned = table(shown.stdout) if shown.returncode == 0 else {}
+    if not planned:
+        fail(f"main has no test cases in {name}. Commit the approved plan to main first")
+    added = [c for c in rows(ROOT / name) if c not in planned]
+    print(f"{len(planned)} planned test cases (at most {MOST_PLANNED}), {len(added)} added (at most {MOST_ADDED})")
+    if len(planned) > MOST_PLANNED:
+        print("too many planned test cases: split the ticket")
+    if len(added) > MOST_ADDED:
+        print("too many added test cases: move the others to docs/BACKLOG.md")
+    return len(planned) <= MOST_PLANNED and len(added) <= MOST_ADDED
 
 
 def tested_ids():
@@ -228,9 +256,9 @@ def main():
     arguments = sys.argv[1:]
     command = arguments[0] if arguments else ""
     tickets = load()
-    needs = {"ready": 1, "progress": 1, "code": 1, "cases": 2, "set": 3}
+    needs = {"ready": 1, "progress": 1, "code": 1, "cases": 2, "limits": 2, "set": 3}
     if needs.get(command) != len(arguments):
-        fail("use: ready | progress | code | cases <number> | set <number> <state>")
+        fail("use: ready | progress | code | cases <number> | limits <number> | set <number> <state>")
     if len(arguments) > 1 and arguments[1] not in tickets:
         fail(f"no ticket {arguments[1]}")
     if command == "ready":
@@ -246,6 +274,8 @@ def main():
         sys.exit(not check_code())
     elif command == "cases":
         sys.exit(not check_cases(tickets, arguments[1]))
+    elif command == "limits":
+        sys.exit(not check_limits(tickets, arguments[1]))
 
 
 main()

@@ -19,4 +19,6 @@ Write the results of `snapshot` and `manual` cases in `results/<number>.md`:
 
 - The results are `pass`, `fail` and `person`. `person` means that the person must do the check before the merge.
 - Never write `pass` for a check that you did not do.
-- When you find a new edge case, add a row at the end of the file. Do not change old IDs.
+- A ticket has at most 15 planned cases and 5 added ones. `tools/ticket.py limits 17` checks this against `main`.
+- Add a case only for lost data, a crash, or a wrong result in normal use. Add the row at the end of the file, and do not change old IDs. All other ideas go to `docs/BACKLOG.md`.
+- During the plan, put manual checks that cannot lose data in `open-manual-checks.md`, not in the file of the ticket. An open check in the ticket stops the merge.

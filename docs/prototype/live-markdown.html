@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live Markdown demo</title>
+<style>
+:root { color-scheme: light; --page:#f8f8f8; --card:#fff; --raised:#e4e4e6; --field:#f1f1f2; --line:rgba(23,23,23,.1); --text:#171717; --second:#525252; --muted:#6b6b6e; --accent:#c23848; --ink:#b32f3f; }
+:root[data-theme="dark"] { color-scheme: dark; --page:#141415; --card:#1d1d1f; --raised:#2a2a2d; --field:#232325; --line:rgba(237,237,237,.1); --text:#ededed; --second:#b0b0b5; --muted:#929298; --ink:#f08a95; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: var(--page); color: var(--text); font: 500 14px/20px "Avenir Next", "Kohinoor Bangla", -apple-system, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; border: 0; background: none; }
+button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px 24px; border-bottom: 1px solid var(--line); }
+.bar strong { font-weight: 600; margin-right: auto; }
+.bar span { font-size: 13px; color: var(--second); }
+.choice { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--field); }
+.choice button { height: 28px; padding: 0 12px; border-radius: 6px; font-size: 13px; color: var(--second); }
+.choice button[aria-pressed="true"] { background: var(--card); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
+.theme { height: 32px; padding: 0 12px; border-radius: 8px; background: var(--field); }
+main { display: grid; grid-template-columns: minmax(0, 704px) minmax(0, 1fr); gap: 32px; padding: 24px; max-width: 1320px; margin: auto; align-items: start; }
+.panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 24px; }
+h1 { margin: 0 0 24px; font-size: 20px; line-height: 28px; font-weight: 600; }
+h2 { margin: 0 0 8px; font-size: 14px; line-height: 20px; font-weight: 600; }
+#editor { min-height: 240px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; outline: none; font-size: 14px; line-height: 24px; white-space: pre-wrap; overflow-wrap: anywhere; caret-color: var(--ink); cursor: text; }
+#editor:focus { border-color: var(--ink); }
+.hint { margin: 8px 0 0; font-size: 12px; line-height: 16px; color: var(--muted); }
+.line { min-height: 24px; }
+.h1 { font-size: 20px; line-height: 28px; font-weight: 600; }
+.h2 { font-size: 16px; line-height: 24px; font-weight: 600; }
+.h3 { font-weight: 600; }
+.mark { color: var(--muted); font-weight: 500; }
+.item { position: relative; }
+.lead { display: inline-block; min-width: 24px; padding-right: 6px; text-align: right; user-select: none; }
+.raw { display: inline-block; min-width: 24px; color: var(--muted); }
+.box { background: var(--card); position: relative; display: inline-block; width: 16px; height: 16px; margin: 0 8px 0 0; vertical-align: -3px; border: 1px solid var(--muted); border-radius: 4px; user-select: none; cursor: default; }
+.box.on { background: var(--accent); border-color: var(--accent); }
+.box.on::after { content: ""; position: absolute; left: 4px; top: 1px; width: 6px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.quote { padding-left: 12px; border-left: 3px solid color-mix(in srgb, var(--muted) 40%, transparent); color: var(--second); }
+.code { background: var(--field); padding: 0 12px; }
+.code, code, .mono { font: 400 13px/20px "SF Mono", ui-monospace, Menlo, monospace; }
+.code { min-height: 20px; }
+.code.first { border-radius: 8px 8px 0 0; padding-top: 4px; min-height: 12px; }
+.code.last { border-radius: 0 0 8px 8px; padding-bottom: 4px; min-height: 12px; }
+code { color: var(--ink); }
+.link { color: var(--ink); }
+hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
+table { border-collapse: collapse; margin: 4px 0; white-space: normal; cursor: text; }
+td, th { border: 1px solid var(--line); padding: 8px 12px; line-height: 20px; text-align: left; }
+th { background: var(--field); font-weight: 600; }
+img { display: block; max-width: 100%; max-height: 320px; margin: 4px 0; border-radius: 8px; border: 1px solid var(--line); cursor: text; }
+#file { margin: 0; padding: 16px; min-height: 240px; border-radius: 12px; background: var(--field); font: 400 12px/20px "SF Mono", ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--second); }
+.try { margin: 24px 0 0; padding-left: 20px; color: var(--second); font-size: 13px; }
+.try li { margin-bottom: 4px; }
+@media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); padding: 16px; } }
+</style>
+</head>
+<body>
+<div class="bar">
+  <strong>Live Markdown demo</strong>
+  <span id="signs">Show signs</span>
+  <div class="choice" role="group" aria-labelledby="signs">
+    <button data-mode="near" aria-pressed="true">At the cursor</button>
+    <button data-mode="line" aria-pressed="false">On the whole line</button>
+  </div>
+  <button class="theme">Dark</button>
+</div>
+<main>
+  <section class="panel">
+    <h1>Pay the yearly costs</h1>
+    <h2>Description</h2>
+    <div id="editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Description" spellcheck="false"></div>
+    <p class="hint">Paste a screenshot to put it in the text</p>
+  </section>
+  <aside>
+    <h2>Text in the file</h2>
+    <pre id="file"></pre>
+    <ul class="try">
+      <li>Click a bold word, a heading or the table.</li>
+      <li>Tick a box.</li>
+      <li>Press Return at the end of a list item.</li>
+      <li>Type <b>- [ ] </b> on a new line.</li>
+      <li>Select a word and press ⌘B or ⌘I. Undo with ⌘Z.</li>
+      <li>Click outside the text to hide all signs.</li>
+    </ul>
+  </aside>
+</main>
+<script>
+const editor = document.getElementById('editor'), file = document.getElementById('file')
+const chart = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="560" height="200" viewBox="0 0 560 200"><rect width="560" height="200" fill="#f8f8f8"/><g font-family="Avenir Next,sans-serif" font-size="14" fill="#171717"><text x="24" y="66">YouTube Music</text><text x="24" y="126">Google Drive</text><rect x="150" y="46" width="340" height="30" rx="4" fill="#4a86d8"/><rect x="150" y="106" width="110" height="30" rx="4" fill="#3f9d68"/></g></svg>')
+const images = { 'attachments/yearly-cost.png': chart }
+let text = `## Yearly costs
+I have some costs that are **only yearly**. Pay them *before* the end of \`January\`.
+
+- YouTube Music
+- Google Drive, see [the plans](https://one.google.com)
+
+### To do
+- [x] Find the old invoices
+- [ ] Compare the ~~monthly~~ yearly prices
+- [ ] Pay
+
+| Service | Example price | Month |
+|---|---|---|
+| YouTube Music | **100** | January |
+| Google Drive | 30 | March |
+
+![Yearly cost](attachments/yearly-cost.png)
+
+> Ask for a family plan first.
+
+\`\`\`
+total = music + drive
+\`\`\`
+`
+let sel = [0, 0], focused = false, mode = 'near', dragging = false, composing = false
+let placed = null, undo = [], redo = [], lastEdit = { kind: '', time: 0 }
+
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+const span = (s, o, cls = '') => `<span data-o="${o}" data-n="${s.length}" class="${cls}">${esc(s) || '\u200b'}</span>`
+const touches = (a, b) => focused && sel[0] <= b && sel[1] >= a
+const patterns = [
+  [/(?<![`\\])(`+)(?!`)(.+?)(?<!`)(\1)(?!`)/, 'code'],
+  [/(?<!!)(\[)([^\]]+)(\]\([^)]*\))/, 'link'],
+  [/(\*\*)(?=\S)(.+?)(?<=\S)(\*\*)(?!\*)/, 'strong'],
+  [/(~~)(?=\S)(.+?)(?<=\S)(~~)/, 's'],
+  [/(?<!\*)(\*)(?=[^\s*])([^*]*)(?<=[^\s*])(\*)(?!\*)/, 'em'],
+]
+
+function inline(s, o, lineOn) {
+  let best = null
+  for (const [pattern, kind] of patterns) {
+    const m = pattern.exec(s)
+    if (m && (!best || m.index < best.m.index)) best = { m, kind }
+  }
+  if (!best) return s ? span(s, o) : ''
+  const { m, kind } = best, start = o + m.index, end = start + m[0].length
+  const on = lineOn || touches(start, end), inner = start + m[1].length
+  const content = kind === 'code' ? span(m[2], inner) : inline(m[2], inner, lineOn)
+  const [open, close] = kind === 'link' ? ['<span class="link">', '</span>'] : [`<${kind}>`, `</${kind}>`]
+  return (m.index ? span(s.slice(0, m.index), o) : '')
+    + (on ? span(m[1], start, 'mark') : '') + open + content + close + (on ? span(m[3], inner + m[2].length, 'mark') : '')
+    + inline(s.slice(m.index + m[0].length), end, lineOn)
+}
+
+function linesOf() {
+  let start = 0
+  return text.split('\n').map(s => { const line = { s, start, end: start + s.length }; start = line.end + 1; return line })
+}
+
+function tableView(rows) {
+  const cells = r => r.s.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim())
+  const plain = c => inline(c, 0, false).replace(/ data-[on]="\d+"/g, '')
+  const saved = focused
+  focused = false
+  const html = rows.filter((_, i) => i !== 1).map((r, i) =>
+    `<tr data-start="${r.start}">${cells(r).map(c => i ? `<td>${plain(c)}</td>` : `<th>${plain(c)}</th>`).join('')}</tr>`).join('')
+  focused = saved
+  return `<div class="widget" contenteditable="false" data-start="${rows[0].start}"><table>${html}</table></div>`
+}
+
+function lineView(line) {
+  const { s, start, end } = line, here = touches(start, end), all = here && mode === 'line'
+  const wrap = (cls, html) => `<div class="line ${cls}" data-start="${start}">${html}</div>`
+  let m
+  if (m = /^(#{1,6})[ \t]+/.exec(s)) {
+    return wrap('h' + Math.min(3, m[1].length), (here ? span(m[0], start, 'mark') : '') + (inline(s.slice(m[0].length), start + m[0].length, all) || (here ? '' : span('', end))))
+  }
+  if (m = /^!\[([^\]]*)\]\(([^)]*)\)\s*$/.exec(s)) {
+    if (!here) return images[m[2]]
+      ? `<div class="widget" contenteditable="false" data-start="${start}"><img alt="${esc(m[1])}" src="${images[m[2]]}"></div>`
+      : wrap('mark', span(`Image not found: ${m[2]}`, start))
+    return wrap('', span(s, start, 'link'))
+  }
+  if (/^ {0,3}(-{3,}|\*{3,})\s*$/.test(s)) return here ? wrap('', span(s, start, 'mark')) : `<div class="widget" contenteditable="false" data-start="${start}"><hr></div>`
+  if (m = /^>[ \t]?/.exec(s)) {
+    const on = here && (all || sel[0] < start + m[0].length)
+    return wrap('quote', (on ? span(m[0], start, 'mark') : '') + (inline(s.slice(m[0].length), start + m[0].length, all) || span('', end)))
+  }
+  if (m = /^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(\[([ xX])\][ \t]+)?/.exec(s)) {
+    const at = start + m[0].length, on = here && (all || sel[0] < at)
+    const depth = m[1].replace(/\t/g, '    ').length * 10
+    const sign = m[4] !== undefined
+      ? `<span class="box ${m[4] === ' ' ? '' : 'on'}" contenteditable="false" role="checkbox" aria-checked="${m[4] !== ' '}" data-box="${start + m[0].indexOf('[') + 1}"></span>`
+      : `<span class="lead" contenteditable="false">${/\d/.test(m[2]) ? m[2] : '•'}</span>`
+    const rest = inline(s.slice(m[0].length), at, all) || span('', at)
+    return `<div class="line item" data-start="${start}" style="padding-left:${on ? 0 : depth}px">${on ? span(m[0], start, 'raw') : sign}${rest}</div>`
+  }
+  return wrap('', inline(s, start, all) || span('', start))
+}
+
+function render() {
+  const lines = linesOf(), out = []
+  for (let i = 0; i < lines.length; i++) {
+    const s = lines[i].s
+    if (/^\s*```/.test(s)) {
+      let j = i + 1
+      while (j < lines.length && !/^\s*```\s*$/.test(lines[j].s)) j++
+      const last = Math.min(j, lines.length - 1), on = touches(lines[i].start, lines[last].end)
+      for (let k = i; k <= last; k++) {
+        const fence = k === i || k === j
+        const cls = `line code ${k === i ? 'first' : ''} ${k === last ? 'last' : ''}`
+        out.push(`<div class="${cls}" data-start="${lines[k].start}">${fence && !on ? '' : span(lines[k].s, lines[k].start, fence ? 'mark' : '')}</div>`)
+      }
+      i = last
+    } else if (s.includes('|') && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$/.test(lines[i + 1]?.s ?? '')) {
+      let j = i + 2
+      while (j < lines.length && lines[j].s.includes('|')) j++
+      const rows = lines.slice(i, j)
+      if (touches(rows[0].start, rows.at(-1).end)) rows.forEach(r => out.push(`<div class="line mono" data-start="${r.start}">${span(r.s, r.start)}</div>`))
+      else out.push(tableView(rows))
+      i = j - 1
+    } else out.push(lineView(lines[i]))
+  }
+  editor.innerHTML = out.join('')
+  file.textContent = text
+  if (focused) place()
+}
+
+function toDom(offset) {
+  let best = null, distance = Infinity
+  for (const el of editor.querySelectorAll('[data-o]')) {
+    const o = +el.dataset.o, n = +el.dataset.n, d = Math.max(o - offset, offset - o - n, 0)
+    if (d < distance) { distance = d; best = [el.firstChild, Math.min(Math.max(offset - o, 0), n)] }
+  }
+  return best ?? [editor, 0]
+}
+
+function toSource(node, offset) {
+  if (node.nodeType === 3) {
+    const el = node.parentElement.closest('[data-o]')
+    if (el) return +el.dataset.o + Math.min(offset, +el.dataset.n)
+  } else {
+    if (node === editor) {
+      const child = editor.children[offset]
+      return child ? +child.dataset.start : text.length
+    }
+    if (node.dataset?.o) return +node.dataset.o + (offset ? +node.dataset.n : 0)
+    for (let i = offset; i < node.childNodes.length; i++) {
+      const child = node.childNodes[i], el = child.matches?.('[data-o]') ? child : child.querySelector?.('[data-o]')
+      if (el) return +el.dataset.o
+    }
+    const all = node.querySelectorAll?.('[data-o]')
+    if (all?.length) return +all[all.length - 1].dataset.o + +all[all.length - 1].dataset.n
+  }
+  const line = (node.nodeType === 3 ? node.parentElement : node).closest('[data-start]')
+  return line ? +line.dataset.start : 0
+}
+
+function place() {
+  const a = toDom(sel[0]), b = toDom(sel[1])
+  getSelection().setBaseAndExtent(a[0], a[1], b[0], b[1])
+  placed = [...a, ...b]
+}
+
+function sync(force) {
+  const s = getSelection()
+  if (composing || !focused || !s.rangeCount || !editor.contains(s.anchorNode) || !editor.contains(s.focusNode)) return
+  const now = [s.anchorNode, s.anchorOffset, s.focusNode, s.focusOffset]
+  if (!force && placed && now.every((v, i) => v === placed[i])) return
+  const range = s.getRangeAt(0)
+  sel = [toSource(range.startContainer, range.startOffset), toSource(range.endContainer, range.endOffset)]
+  if (s.isCollapsed || force) render()
+  else placed = now
+}
+
+function change(from, to, insert, next = [from + insert.length, from + insert.length], kind = 'edit') {
+  const now = Date.now()
+  if (!(kind === 'type' && lastEdit.kind === 'type' && now - lastEdit.time < 700)) undo.push([text, sel])
+  lastEdit = { kind, time: now }
+  redo = []
+  text = text.slice(0, from) + insert + text.slice(to)
+  sel = next
+  render()
+}
+
+function step(from, to) {
+  if (!from.length) return
+  to.push([text, sel])
+  ;[text, sel] = from.pop()
+  lastEdit.kind = ''
+  render()
+}
+
+function newLine() {
+  const start = text.lastIndexOf('\n', sel[0] - 1) + 1, stop = text.indexOf('\n', sel[0])
+  const line = text.slice(start, stop < 0 ? text.length : stop)
+  const isCode = (text.slice(0, start).match(/^\s*```/gm) ?? []).length % 2
+  const m = !isCode && /^([ \t]*)(?:([-*+])|(\d{1,9})([.)]))([ \t]+)(\[[ xX]\][ \t]+)?/.exec(line)
+  if (!m || sel[0] < start + m[0].length) return change(...sel, '\n')
+  if (sel[0] === sel[1] && m[0] === line) return change(start, start + line.length, '')
+  change(...sel, '\n' + m[1] + (m[2] ?? +m[3] + 1 + m[4]) + m[5] + (m[6] ? '[ ] ' : ''))
+}
+
+function wrapWith(sign) {
+  const [a, b] = sel, n = sign.length
+  if (text.slice(a - n, a) === sign && text.slice(b, b + n) === sign) return change(a - n, b + n, text.slice(a, b), [a - n, b - n])
+  change(a, b, sign + text.slice(a, b) + sign, [a + n, b + n])
+}
+
+const letters = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+const before = p => p ? p - [...letters.segment(text.slice(Math.max(0, p - 40), p))].at(-1).segment.length : 0
+const after = p => p < text.length ? p + [...letters.segment(text.slice(p, p + 40))][0].segment.length : p
+
+editor.addEventListener('beforeinput', e => {
+  if (composing || e.inputType === 'insertCompositionText') return
+  e.preventDefault()
+  sync()
+  const s = getSelection()
+  if (s.rangeCount && !s.isCollapsed) sel = [toSource(s.getRangeAt(0).startContainer, s.getRangeAt(0).startOffset), toSource(s.getRangeAt(0).endContainer, s.getRangeAt(0).endOffset)]
+  const [a, b] = sel
+  if (e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') return newLine()
+  if (e.inputType === 'insertText') return change(a, b, e.data ?? '', undefined, 'type')
+  if (!e.inputType.startsWith('delete')) return
+  if (a !== b) return change(a, b, '')
+  if (e.inputType === 'deleteContentBackward') return a && change(before(a), a, '')
+  if (e.inputType === 'deleteContentForward') return change(a, after(a), '')
+  const range = e.getTargetRanges()[0]
+  if (range) change(Math.min(a, toSource(range.startContainer, range.startOffset)), Math.max(a, toSource(range.endContainer, range.endOffset)), '')
+})
+
+editor.addEventListener('compositionstart', () => { sync(); composing = true })
+editor.addEventListener('compositionend', e => { composing = false; change(...sel, e.data) })
+
+editor.addEventListener('keydown', e => {
+  if (composing) return
+  const key = e.key.toLowerCase(), command = e.metaKey || e.ctrlKey
+  if (command && !e.altKey && ['b', 'i', 'z'].includes(key)) {
+    e.preventDefault()
+    readRange()
+    if (key === 'z') e.shiftKey ? step(redo, undo) : step(undo, redo)
+    else wrapWith(key === 'b' ? '**' : '*')
+    return
+  }
+  if (command || e.altKey || e.shiftKey || sel[0] !== sel[1] || !getSelection().isCollapsed) return
+  if (key === 'arrowleft' || key === 'arrowright') {
+    e.preventDefault()
+    const p = key === 'arrowleft' ? before(sel[0]) : after(sel[0])
+    sel = [p, p]
+    render()
+  }
+  if (key === 'arrowup' || key === 'arrowdown') {
+    const line = toDom(sel[0])[0].parentElement?.closest('.line')
+    const near = key === 'arrowup' ? line?.previousElementSibling : line?.nextElementSibling
+    if (!near?.matches('.widget')) return
+    e.preventDefault()
+    const p = key === 'arrowdown' ? +near.dataset.start : +line.dataset.start - 1
+    sel = [p, p]
+    render()
+  }
+})
+
+function readRange() {
+  const s = getSelection()
+  if (!s.rangeCount || s.isCollapsed) return
+  const r = s.getRangeAt(0)
+  sel = [toSource(r.startContainer, r.startOffset), toSource(r.endContainer, r.endOffset)]
+}
+
+editor.addEventListener('mousedown', e => {
+  const box = e.target.closest('[data-box]')
+  if (box) {
+    e.preventDefault()
+    const at = +box.dataset.box
+    return change(at, at + 1, text[at] === ' ' ? 'x' : ' ', sel)
+  }
+  if (e.target.closest('.widget')) {
+    e.preventDefault()
+    const start = +e.target.closest('[data-start]').dataset.start, stop = text.indexOf('\n', start)
+    focused = true
+    sel = Array(2).fill(stop < 0 ? text.length : stop)
+    editor.focus()
+    return render()
+  }
+  dragging = true
+})
+document.addEventListener('mouseup', () => { if (dragging) { dragging = false; sync(true) } })
+document.addEventListener('selectionchange', () => { if (!dragging) sync() })
+editor.addEventListener('focus', () => { focused = true; if (!dragging) render() })
+editor.addEventListener('blur', () => { focused = false; placed = null; render() })
+editor.addEventListener('paste', e => {
+  e.preventDefault()
+  readRange()
+  const picture = [...e.clipboardData.files].find(f => f.type.startsWith('image/'))
+  if (!picture) return change(...sel, e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n'))
+  const name = `attachments/screenshot-${Object.keys(images).length}.png`
+  images[name] = URL.createObjectURL(picture)
+  change(...sel, `${sel[0] && text[sel[0] - 1] !== '\n' ? '\n' : ''}![Screenshot](${name})\n`)
+})
+for (const kind of ['copy', 'cut']) editor.addEventListener(kind, e => {
+  e.preventDefault()
+  readRange()
+  if (sel[0] === sel[1]) return
+  e.clipboardData.setData('text/plain', text.slice(...sel))
+  if (kind === 'cut') change(...sel, '')
+})
+editor.addEventListener('drop', e => e.preventDefault())
+editor.addEventListener('dragstart', e => e.preventDefault())
+for (const button of document.querySelectorAll('[data-mode]')) {
+  button.addEventListener('mousedown', e => e.preventDefault())
+  button.addEventListener('click', () => {
+    mode = button.dataset.mode
+    document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b === button))
+    render()
+  })
+}
+document.querySelector('.theme').addEventListener('click', e => {
+  const dark = document.documentElement.dataset.theme !== 'dark'
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+  e.target.textContent = dark ? 'Light' : 'Dark'
+})
+render()
+</script>
+</body>
+</html>

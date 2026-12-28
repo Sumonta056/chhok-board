@@ -2,8 +2,13 @@ import AppKit
 import ChhokBoardKit
 import Observation
 
+enum BoardLook: CaseIterable {
+    case board, calendar
+}
+
 @Observable
 final class WindowState {
+    var look = BoardLook.board
     var showsNewProject = false
     var showsProjectSettings = false
     var showsIconPicker = false

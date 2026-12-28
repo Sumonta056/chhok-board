@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Due date and calendar demo</title>
+<style>
+:root { color-scheme: light; --page:#f8f8f8; --card:#fff; --raised:#e4e4e6; --field:#f1f1f2; --line:rgba(23,23,23,.1); --text:#171717; --second:#525252; --muted:#6b6b6e; --accent:#c23848; --ink:#b32f3f; --late:#a34a07; --float:0 8px 24px rgba(0,0,0,.12); --blue:#4a86d8; --amber:#d99a1c; --green:#3f9d68; }
+:root[data-theme="dark"] { color-scheme: dark; --page:#141415; --card:#1d1d1f; --raised:#2a2a2d; --field:#232325; --line:rgba(237,237,237,.1); --text:#ededed; --second:#b0b0b5; --muted:#929298; --ink:#f08a95; --late:#e5a45c; --float:0 8px 24px rgba(0,0,0,.4); }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; background: var(--page); color: var(--text); font: 500 14px/20px "Avenir Next", "Kohinoor Bangla", -apple-system, system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow: hidden; }
+button, input, select { font: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; text-align: inherit; cursor: default; }
+h1, h2, h3, p { margin: 0; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+#main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.bar { display: flex; align-items: center; gap: 8px; padding: 12px 24px; border-bottom: 1px solid var(--line); }
+.bar h1 { font-size: 16px; font-weight: 600; margin-right: auto; }
+.choice { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--field); }
+.choice button { height: 28px; padding: 0 12px; border-radius: 6px; font-size: 13px; color: var(--second); }
+.choice button[aria-pressed="true"] { background: var(--card); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
+.square, .soft { height: 32px; border-radius: 8px; background: var(--field); display: inline-flex; align-items: center; justify-content: center; transition: background .14s; }
+.square { width: 32px; flex: none; }
+.soft { padding: 0 12px; }
+.square:hover, .soft:hover { background: var(--raised); }
+.clear { background: none; }
+.board { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(200px, 336px)); gap: 16px; padding: 20px 24px; overflow: auto; }
+.column { --c: var(--blue); border-radius: 12px; padding: 12px; background: color-mix(in srgb, var(--c) 9%, var(--page)); display: flex; flex-direction: column; gap: 8px; }
+.column h2 { display: flex; align-items: center; gap: 8px; padding: 0 4px 4px; font-size: 14px; font-weight: 600; color: color-mix(in srgb, var(--c) 62%, var(--text)); }
+.column h2 span { font-size: 12px; font-weight: 500; color: var(--muted); }
+.card { background: var(--card); border-radius: 12px; padding: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+.card strong { display: block; font-weight: 600; }
+.card.on { box-shadow: 0 0 0 2px var(--ink); }
+.meta { display: flex; align-items: center; gap: 4px; margin-top: 8px; font-size: 12px; line-height: 16px; color: var(--muted); }
+.meta svg { width: 14px; height: 14px; }
+.isLate { color: var(--late); }
+.glyph { width: 14px; height: 14px; color: var(--c); }
+.month { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 16px 24px 24px; gap: 12px; }
+.monthbar { display: flex; align-items: center; gap: 8px; }
+.monthbar h2 { font-size: 16px; font-weight: 600; margin-right: auto; }
+.tray { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 7px 12px; border-radius: 8px; background: var(--field); border: 1px solid transparent; overflow: hidden; }
+.tray > span { font-size: 13px; color: var(--second); flex: none; }
+.tray .chip { width: auto; max-width: 220px; flex: 0 1 auto; }
+.weeknames { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); font-size: 12px; line-height: 16px; color: var(--muted); padding: 0 1px; }
+.weeknames span { padding: 0 8px; }
+.days { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.day { background: var(--card); padding: 4px; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
+.day.out { background: var(--page); }
+.day.out .num { color: var(--muted); }
+.day.over, .tray.over { background: color-mix(in srgb, var(--blue) 16%, var(--card)); }
+.dayhead { display: flex; align-items: center; justify-content: space-between; height: 24px; flex: none; }
+.num { min-width: 24px; height: 24px; padding: 0 4px; border-radius: 6px; display: grid; place-items: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+.num.today { background: var(--accent); color: #fff; font-weight: 600; }
+.plus { width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; opacity: 0; color: var(--second); }
+.plus svg { width: 14px; height: 14px; }
+.day:hover .plus, .plus:focus-visible { opacity: 1; }
+.plus:hover { background: var(--raised); }
+.plus:focus-visible, .chip:focus-visible, .more:focus-visible { outline-offset: -2px; }
+.chip { --c: var(--blue); display: flex; align-items: center; gap: 6px; width: 100%; height: 24px; flex: none; padding: 0 6px; border-radius: 6px; font-size: 12px; background: color-mix(in srgb, var(--c) 14%, var(--card)); }
+.chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip:hover { background: color-mix(in srgb, var(--c) 24%, var(--card)); }
+.chip.on { box-shadow: inset 0 0 0 2px var(--ink); }
+.chip.closed span { color: var(--muted); }
+.more { height: 20px; padding: 0 6px; border-radius: 6px; font-size: 12px; color: var(--second); flex: none; }
+.more:hover { background: var(--field); }
+.quick { width: 100%; height: 26px; flex: none; border: 1px solid var(--ink); border-radius: 6px; background: var(--card); padding: 0 6px; font-size: 12px; outline: none; }
+#panel { width: 480px; flex: none; background: var(--card); border-left: 1px solid var(--line); padding: 16px 24px; overflow: visible; }
+.top { display: flex; align-items: center; justify-content: space-between; font: 400 12px/16px "SF Mono", ui-monospace, Menlo, monospace; color: var(--muted); margin-bottom: 12px; }
+.top button { color: var(--text); }
+#panel h2 { font-size: 20px; line-height: 28px; font-weight: 600; margin-bottom: 20px; }
+.row { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: center; margin-bottom: 8px; }
+.row > label, .row > .label { font-size: 13px; color: var(--second); }
+.value { width: 100%; min-height: 32px; padding: 6px 8px; border: 0; border-radius: 8px; background: var(--field); display: flex; align-items: center; gap: 8px; }
+.value svg { color: var(--muted); }
+.value.empty { color: var(--muted); }
+.value[aria-expanded="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
+.time { position: relative; }
+.time > button { display: flex; border-radius: 4px; }
+.timehead { display: flex; align-items: center; justify-content: space-between; min-height: 32px; padding-left: 8px; }
+.timehead strong { font-size: 13px; font-weight: 600; }
+.timehead .choice button { height: 24px; }
+.cells { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; margin-bottom: 8px; }
+.cells button { height: 32px; border-radius: 8px; display: grid; place-items: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+.cells button:hover { background: var(--field); }
+.cells [aria-pressed="true"], .cells [aria-pressed="true"]:hover { background: var(--accent); color: #fff; font-weight: 600; }
+.time .pop p { padding: 0 8px; font-size: 12px; line-height: 16px; color: var(--muted); }
+.time input { flex: 1; min-width: 0; height: 20px; padding: 0; border: 0; background: none; outline: none; accent-color: var(--accent); }
+.time input::-webkit-datetime-edit-hour-field:focus, .time input::-webkit-datetime-edit-minute-field:focus, .time input::-webkit-datetime-edit-ampm-field:focus { background: var(--accent); color: #fff; border-radius: 4px; }
+.time input::-webkit-datetime-edit, .time input::-webkit-datetime-edit-fields-wrapper { padding: 0; }
+.time input::-webkit-calendar-picker-indicator { display: none; }
+.time:has(> input:focus) { outline: 2px solid var(--ink); outline-offset: 2px; }
+.pair { display: flex; gap: 8px; position: relative; }
+.pop { position: absolute; z-index: 5; top: 40px; left: 0; width: 278px; padding: 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--float); }
+.fast { display: grid; gap: 2px; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
+.fast button { display: flex; justify-content: space-between; height: 32px; align-items: center; padding: 0 8px; border-radius: 8px; }
+.fast button:hover { background: var(--field); }
+.fast span { font-size: 12px; color: var(--muted); }
+.pophead { display: flex; align-items: center; gap: 4px; padding-left: 8px; margin-bottom: 4px; }
+.pophead strong { font-weight: 600; margin-right: auto; }
+.mini { display: grid; grid-template-columns: repeat(7, 36px); }
+.mini span { height: 24px; display: grid; place-items: center; font-size: 12px; color: var(--muted); }
+.mini button { position: relative; width: 34px; height: 34px; margin: 1px; border-radius: 8px; display: grid; place-items: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+.mini button:hover { background: var(--field); }
+.mini .out { color: var(--muted); }
+.mini .now { color: var(--ink); font-weight: 600; }
+.mini .busy::after { content: ""; position: absolute; bottom: 4px; width: 4px; height: 4px; border-radius: 2px; background: var(--muted); }
+.mini [aria-selected="true"], .mini [aria-selected="true"]:hover { background: var(--accent); color: #fff; font-weight: 600; }
+.mini [aria-selected="true"].busy::after { background: #fff; }
+.mini :focus-visible { outline-offset: 0; z-index: 1; }
+.list { position: fixed; top: auto; left: auto; width: 240px; display: grid; gap: 4px; }
+.list strong { font-weight: 600; padding: 0 4px 4px; }
+@media (max-width: 1179px) { #panel { position: fixed; right: 0; top: 0; bottom: 0; box-shadow: var(--float); } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div id="main"></div>
+<aside id="panel" aria-label="Task" hidden></aside>
+<script>
+const DAY = 864e5;
+const now = new Date();
+const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+const statuses = [["To Do", "blue"], ["In Progress", "amber"], ["Done", "green"]];
+const firstDay = new Intl.Locale(navigator.language);
+const weekStart = ((firstDay.getWeekInfo?.() ?? firstDay.weekInfo)?.firstDay ?? 7) % 7;
+const format = (t, o) => new Intl.DateTimeFormat(navigator.language, { timeZone: "UTC", ...o }).format(t);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const monthOf = t => { const d = new Date(t); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); };
+const addMonths = (t, n) => {
+  const d = new Date(t);
+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n + 1, 0)).getUTCDate();
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, Math.min(d.getUTCDate(), last));
+};
+const weekday = t => (new Date(t).getUTCDay() - weekStart + 7) % 7;
+const icons = {
+  calendar: '<rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5 1.5v3M11 1.5v3"/>',
+  clock: '<circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/>',
+  left: '<path d="M10 3 5 8l5 5"/>', right: '<path d="m6 3 5 5-5 5"/>',
+  close: '<path d="m3.5 3.5 9 9m0-9-9 9"/>', plus: '<path d="M8 3v10M3 8h10"/>',
+  theme: '<circle cx="8" cy="8" r="6"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/>'
+};
+const icon = n => `<svg viewBox="0 0 16 16" aria-hidden="true">${icons[n]}</svg>`;
+const glyph = s => `<svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/>${["", '<path d="M8 5a3 3 0 0 1 0 6z" fill="currentColor" stroke="none"/>', '<path d="m5.5 8 2 2 3.5-4"/>'][s]}</svg>`;
+let serial = 0;
+const make = (title, status, offset) => ({ id: `t${++serial}`, title, status, due: offset == null ? null : today + offset * DAY, remind: "09:00" });
+const tasks = [
+  make("Add Calendar and Date Picker", 0, null), make("Choose the export format", 0, null),
+  make("Markdown preview look change", 1, 0), make("Claude Code skills with ID tag", 1, 2),
+  make("Write the release notes", 0, 2), make("Test the build on a second Mac", 0, 2),
+  make("Update the website images", 0, 2), make("Record the demo video", 0, 2), make("Fix the sidebar order", 0, -2),
+  make("Read a task without a scroll bar", 2, -3), make("Plan version 1.1", 0, 8)
+];
+const state = { view: "board", open: "t1", month: monthOf(today), picker: null, adding: null, list: null };
+const find = id => tasks.find(t => t.id === id);
+const late = t => t.due != null && t.due < today && t.status !== 2;
+const dayText = t => t === today ? "Today" : t === today + DAY ? "Tomorrow" : format(t, { weekday: "short", day: "numeric", month: "short", ...(new Date(t).getUTCFullYear() !== new Date(today).getUTCFullYear() && { year: "numeric" }) });
+const dueText = t => (late(t) ? "Late, " : "") + dayText(t.due);
+const names = short => Array.from({ length: 7 }, (_, i) => `<span>${format(Date.UTC(2023, 0, 1 + weekStart + i), { weekday: short ? "narrow" : "short" })}</span>`).join("");
+const monthName = m => format(m, { month: "long", year: "numeric" });
+const gridStart = m => m - weekday(m) * DAY;
+const weeks = m => Math.ceil((weekday(m) + (addMonths(m, 1) - m) / DAY) / 7);
+const chip = t => `<button class="chip${t.id === state.open ? " on" : ""}${t.status === 2 ? " closed" : ""}" style="--c:var(--${statuses[t.status][1]})" draggable="true" data-act="open" data-id="${t.id}" data-key="chip-${t.id}" aria-label="${esc(t.title)}, ${statuses[t.status][0]}${late(t) ? ", late" : ""}">${glyph(t.status)}<span class="${late(t) ? "isLate" : ""}">${esc(t.title)}</span></button>`;
+
+function board() {
+  return `<div class="board">${statuses.map(([name, color], s) => {
+    const own = tasks.filter(t => t.status === s);
+    return `<section class="column" style="--c:var(--${color})"><h2>${glyph(s)}${name}<span>${own.length}</span></h2>${own.map(t => `<button class="card${t.id === state.open ? " on" : ""}" data-act="open" data-id="${t.id}" data-key="card-${t.id}"><strong>${esc(t.title)}</strong>${t.due == null ? "" : `<span class="meta${late(t) ? " isLate" : ""}">${icon("calendar")}${dueText(t)}</span>`}</button>`).join("")}</section>`;
+  }).join("")}</div>`;
+}
+
+function calendar() {
+  const start = gridStart(state.month), count = weeks(state.month), free = tasks.filter(t => t.due == null);
+  const room = Math.max(1, Math.floor(((innerHeight - 233) / count - 54) / 26));
+  const cells = Array.from({ length: count * 7 }, (_, i) => {
+    const d = start + i * DAY, own = tasks.filter(t => t.due === d);
+    const shown = own.length > room + 1 ? own.slice(0, room) : own;
+    return `<div class="day${monthOf(d) === state.month ? "" : " out"}" data-day="${d}"><div class="dayhead"><span class="num${d === today ? " today" : ""}">${new Date(d).getUTCDate()}</span><button class="plus" data-act="add" data-day="${d}" data-key="add-${d}" aria-label="Add a task for ${dayText(d)}">${icon("plus")}</button></div>${state.adding === d ? '<input class="quick" data-key="quick" aria-label="Task title" placeholder="Task title">' : ""}${shown.map(chip).join("")}${own.length > shown.length ? `<button class="more" data-act="more" data-day="${d}" data-key="more-${d}">${own.length - shown.length} more</button>` : ""}</div>`;
+  }).join("");
+  return `<div class="month"><div class="monthbar"><h2>${monthName(state.month)}</h2><button class="soft" data-act="now" data-key="now">Today</button><button class="square" data-act="turn" data-n="-1" data-key="prev" aria-label="Previous month">${icon("left")}</button><button class="square" data-act="turn" data-n="1" data-key="next" aria-label="Next month">${icon("right")}</button></div><div class="tray" data-day="none"><span>No due date</span>${free.map(chip).join("")}</div><div class="weeknames">${names(false)}</div><div class="days">${cells}</div></div>`;
+}
+
+function picker(t) {
+  const at = state.picker, month = monthOf(at), start = gridStart(month);
+  const fast = [["Today", today], ["Tomorrow", today + DAY], ["In 1 week", today + 7 * DAY]];
+  return `<div class="pop" role="dialog" aria-label="Choose a due date"><div class="fast">${fast.map(([n, d]) => `<button data-act="pick" data-day="${d}" data-key="fast-${n}">${n}<span>${format(d, { weekday: "short", day: "numeric", month: "short" })}</span></button>`).join("")}</div><div class="pophead"><strong>${monthName(month)}</strong><button class="square clear" data-act="flip" data-n="-1" data-key="flip-prev" aria-label="Previous month">${icon("left")}</button><button class="square clear" data-act="flip" data-n="1" data-key="flip-next" aria-label="Next month">${icon("right")}</button></div><div class="mini" role="grid">${names(true)}${Array.from({ length: 42 }, (_, i) => {
+    const d = start + i * DAY;
+    const busy = tasks.filter(x => x.due === d && x.status !== 2 && x !== t).length;
+    return `<button role="gridcell" data-act="pick" data-day="${d}" data-key="${d === at ? "cursor" : `mini-${d}`}" tabindex="${d === at ? 0 : -1}" aria-selected="${d === t.due}" aria-label="${format(d, { dateStyle: "full" })}${busy ? `, open tasks: ${busy}` : ""}" class="${monthOf(d) === month ? "" : "out "}${d === today ? "now " : ""}${busy ? "busy" : ""}">${new Date(d).getUTCDate()}</button>`;
+  }).join("")}</div></div>`;
+}
+
+const pad = n => String(n).padStart(2, "0");
+const is24 = false;
+const timeText = v => format(Date.UTC(2023, 0, 1, +v.slice(0, 2), +v.slice(3)), { hour: "numeric", minute: "2-digit", hour12: true }).toUpperCase();
+const setTime = v => { find(state.open).remind = v; document.querySelector("#remind").value = v; };
+
+function clock(t) {
+  const hour = +t.remind.slice(0, 2), minute = +t.remind.slice(3), half = hour < 12 ? 0 : 12;
+  const fast = [["Morning", "09:00"], ["Afternoon", "14:00"], ["Evening", "18:00"]];
+  const cell = (act, n, text, on, label) => `<button data-act="${act}" data-n="${n}" data-key="${act}-${act === "hour" && !is24 ? n % 12 : n}" aria-pressed="${on}" aria-label="${label}">${text}</button>`;
+  const hours = Array.from({ length: is24 ? 24 : 12 }, (_, i) => { const n = is24 ? i : i + half; return cell("hour", n, is24 ? pad(i) : i || 12, n === hour, `Hour ${is24 ? i : i || 12}`); });
+  return `<div class="pop" role="dialog" aria-label="Choose a reminder time"><div class="fast">${fast.map(([n, v]) => `<button data-act="time" data-time="${v}" data-key="fast-${n}">${n}<span>${timeText(v)}</span></button>`).join("")}</div><div class="timehead"><strong>Hour</strong>${is24 ? "" : `<div class="choice" role="group" aria-label="Half of the day">${[["AM", 0], ["PM", 12]].map(([n, v]) => `<button data-act="half" data-n="${v}" data-key="half-${v}" aria-pressed="${v === half}">${n}</button>`).join("")}</div>`}</div><div class="cells">${hours.join("")}</div><div class="timehead"><strong>Minute</strong></div><div class="cells">${Array.from({ length: 12 }, (_, i) => cell("minute", i * 5, pad(i * 5), i * 5 === minute, `Minute ${i * 5}`)).join("")}</div><p>Type in the field for an exact minute</p></div>`;
+}
+
+function showClock(focus) {
+  const box = document.querySelector(".time");
+  box.querySelector(".pop")?.remove();
+  box.insertAdjacentHTML("beforeend", clock(find(state.open)));
+  box.querySelector("[data-key='clock']").setAttribute("aria-expanded", "true");
+  state.clock = true;
+  if (focus) box.querySelector(`[data-key="${focus}"]`)?.focus();
+}
+
+function hideClock() {
+  state.clock = false;
+  document.querySelector(".time .pop")?.remove();
+  document.querySelector("[data-key='clock']")?.setAttribute("aria-expanded", "false");
+}
+
+function panel(t) {
+  return `<div class="top"><span>chhok-board/${t.id}.md</span><button class="square clear" data-act="close" data-key="close" aria-label="Close">${icon("close")}</button></div><h2>${esc(t.title)}</h2>
+  <div class="row"><label for="status">Status</label><select id="status" class="value" data-key="status">${statuses.map(([n], i) => `<option value="${i}"${i === t.status ? " selected" : ""}>${n}</option>`).join("")}</select></div>
+  <div class="row"><span class="label">Due date</span><div class="pair"><button class="value${t.due == null ? " empty" : ""}${late(t) ? " isLate" : ""}" data-act="picker" data-key="due" aria-haspopup="dialog" aria-expanded="${state.picker != null}" aria-label="Due date, ${t.due == null ? "none" : dueText(t)}">${icon("calendar")}${t.due == null ? "Add a due date" : dueText(t)}</button>${t.due == null ? "" : `<button class="square" data-act="clear" data-key="clear" aria-label="Remove the due date" title="Remove the due date">${icon("close")}</button>`}${state.picker == null ? "" : picker(t)}</div></div>
+  ${t.due == null ? "" : `<div class="row"><label for="remind">Reminder</label><div class="value time" data-act="clockOpen"><button data-act="clock" data-key="clock" aria-haspopup="dialog" aria-expanded="false" aria-label="Choose a time">${icon("clock")}</button><input id="remind" type="time" value="${t.remind}" data-key="remind"></div></div>`}`;
+}
+
+function draw(focus) {
+  const key = focus ?? document.activeElement?.dataset?.key;
+  state.clock = false;
+  const main = document.querySelector("#main"), side = document.querySelector("#panel"), t = find(state.open);
+  main.innerHTML = `<header class="bar"><h1>Chhok Board</h1><div class="choice" role="group" aria-label="View">${["board", "calendar"].map(v => `<button data-act="view" data-view="${v}" data-key="view-${v}" aria-pressed="${state.view === v}">${v === "board" ? "Board" : "Calendar"}</button>`).join("")}</div><button class="square" data-act="theme" data-key="theme" aria-label="Change appearance">${icon("theme")}</button></header>${state.view === "board" ? board() : calendar()}`;
+  side.hidden = !t;
+  side.innerHTML = t ? panel(t) : "";
+  if (state.list) {
+    const { day, x, y } = state.list, own = tasks.filter(t => t.due === day);
+    main.insertAdjacentHTML("beforeend", `<div class="pop list" style="left:${Math.max(8, Math.min(x, innerWidth - 248))}px;top:${Math.max(8, Math.min(y, innerHeight - own.length * 28 - 60))}px"><strong>${dayText(day)}</strong>${own.map(chip).join("")}</div>`);
+  }
+  if (key) document.querySelector(`[data-key="${key}"]`)?.focus();
+}
+
+const actions = {
+  view: d => { state.view = d.view; state.picker = state.list = state.adding = null; draw(); },
+  theme: () => { const r = document.documentElement; r.dataset.theme = r.dataset.theme === "dark" ? "light" : "dark"; },
+  open: d => { state.open = d.id; state.picker = state.list = null; draw(); },
+  close: () => { const id = state.open; state.open = state.picker = null; draw(`${state.view === "board" ? "card" : "chip"}-${id}`); },
+  picker: () => { state.picker = state.picker == null ? find(state.open).due ?? today : null; draw(state.picker == null ? "due" : "cursor"); },
+  pick: d => { find(state.open).due = +d.day; state.picker = null; draw("due"); },
+  clear: () => { find(state.open).due = null; state.picker = null; draw("due"); },
+  clock: () => { if (state.clock) hideClock(); else { showClock(); document.querySelector('.time .pop [aria-pressed="true"]')?.focus(); } },
+  clockOpen: () => { if (!state.clock) showClock(); },
+  time: d => { setTime(d.time); hideClock(); document.querySelector("#remind").focus(); },
+  hour: d => { setTime(`${pad(d.n)}:${find(state.open).remind.slice(3)}`); showClock(`hour-${d.n % (is24 ? 24 : 12)}`); },
+  minute: d => { setTime(`${find(state.open).remind.slice(0, 2)}:${pad(d.n)}`); showClock(`minute-${d.n}`); },
+  half: d => { setTime(`${pad(+find(state.open).remind.slice(0, 2) % 12 + +d.n)}:${find(state.open).remind.slice(3)}`); showClock(`half-${d.n}`); },
+  flip: d => { state.picker = addMonths(state.picker, +d.n); draw(); },
+  turn: d => { state.month = addMonths(state.month, +d.n); state.list = state.adding = null; draw(); },
+  now: () => { state.month = monthOf(today); draw(); },
+  add: d => { state.adding = +d.day; state.list = null; draw("quick"); },
+  more: (d, el) => { const r = el.closest(".day").getBoundingClientRect(); state.list = { day: +d.day, x: r.left, y: r.top }; draw(); }
+};
+
+document.addEventListener("click", e => {
+  const el = e.target.closest("[data-act]");
+  if (state.clock && !e.target.closest(".time")) hideClock();
+  if (state.picker != null && e.target.closest(".time")) { state.picker = null; document.querySelector(".pair .pop")?.remove(); document.querySelector('[data-key="due"]').setAttribute("aria-expanded", "false"); }
+  if (el) return actions[el.dataset.act](el.dataset, el);
+  if ((state.picker != null || state.list) && !e.target.closest(".pop")) { state.picker = state.list = null; draw(); }
+});
+document.addEventListener("change", e => {
+  if (e.target.id === "status") { find(state.open).status = +e.target.value; draw("status"); }
+});
+document.addEventListener("input", e => {
+  if (e.target.id !== "remind" || !e.target.value) return;
+  find(state.open).remind = e.target.value;
+  if (state.clock) showClock();
+});
+document.addEventListener("keydown", e => {
+  if (e.target.dataset?.key === "quick" && e.key === "Enter" && !e.isComposing) {
+    const title = e.target.value.trim(), day = state.adding;
+    state.adding = null;
+    if (title) { const t = make(title, 0, null); t.due = day; tasks.push(t); }
+    return draw(`add-${day}`);
+  }
+  if (state.clock && (e.key === "Escape" || (e.key === "Enter" && e.target.id === "remind"))) { hideClock(); return document.querySelector("#remind").focus(); }
+  const cells = e.target.closest?.(".cells");
+  const move = cells && { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -6, ArrowDown: 6 }[e.key];
+  if (move) { e.preventDefault(); return cells.children[[...cells.children].indexOf(e.target) + move]?.focus(); }
+  if (e.key === "Escape") {
+    if (state.adding != null) { const day = state.adding; state.adding = null; return draw(`add-${day}`); }
+    if (state.picker != null) { state.picker = null; return draw("due"); }
+    if (state.list) { const day = state.list.day; state.list = null; return draw(`more-${day}`); }
+    if (state.open) return actions.close();
+  }
+  if (e.target.getAttribute?.("role") !== "gridcell") return;
+  const at = +e.target.dataset.day, step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+  const next = step ? at + step * DAY : e.key === "PageUp" ? addMonths(at, -1) : e.key === "PageDown" ? addMonths(at, 1) : null;
+  if (next == null) return;
+  e.preventDefault();
+  state.picker = next;
+  draw("cursor");
+});
+let dragged = null;
+const target = e => e.target.closest?.(".day, .tray");
+const unmark = () => document.querySelectorAll(".over").forEach(x => x.classList.remove("over"));
+document.addEventListener("dragstart", e => {
+  dragged = e.target.dataset?.id;
+  if (dragged) { e.dataTransfer.setData("text/plain", dragged); e.dataTransfer.effectAllowed = "move"; }
+});
+document.addEventListener("dragover", e => { const cell = target(e); if (!dragged) return; unmark(); if (cell) { e.preventDefault(); cell.classList.add("over"); } });
+document.addEventListener("drop", e => {
+  const cell = target(e);
+  if (!cell || !dragged) return;
+  e.preventDefault();
+  find(dragged).due = cell.dataset.day === "none" ? null : +cell.dataset.day;
+  state.list = null;
+  draw();
+});
+document.addEventListener("dragend", () => { dragged = null; unmark(); });
+addEventListener("resize", () => draw());
+if (matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
+draw();
+</script>
+</body>
+</html>

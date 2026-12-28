@@ -33,7 +33,7 @@ struct BoardToolbar: View {
     private var content: some View {
         @Bindable var window = window
         return ToolbarLayout(form: form, gap: Space.sm) {
-            ToolbarTitle(showsIconPicker: $window.showsIconPicker)
+            ToolbarTitle(showsIconPicker: $window.showsIconPicker, namesLooks: namesLooks)
                 .accessibilitySortPriority(4)
             search
                 .accessibilitySortPriority(3)
@@ -46,14 +46,21 @@ struct BoardToolbar: View {
         let space = width - 2 * Space.xxl
         let wideTitle = space - ToolbarForm.wide.searchWidth - wideControlsWidth - 2 * Space.sm
         let compactSpace = space - ToolbarForm.compact.searchWidth - compactControlsWidth - Space.sm
-        if width >= 800, wideTitle >= min(titleWidth, 176) { return .wide }
-        if width >= 600, compactSpace - Space.sm >= min(titleWidth, 140) { return .compact }
+        if width >= 800, wideTitle >= min(titleWidth, 176 + switchWidth) { return .wide }
+        if width >= 600, compactSpace - Space.sm >= min(titleWidth, 140 + switchWidth) { return .compact }
         return compactSpace >= 0 ? .titleRow : .threeRows
+    }
+
+    private var namesLooks: Bool { form == .wide && width >= 1180 }
+
+    private var switchWidth: Double {
+        if case .project = model.page { return 80 }
+        return 0
     }
 
     private var measures: some View {
         ZStack {
-            ToolbarTitle(showsIconPicker: .constant(false))
+            ToolbarTitle(showsIconPicker: .constant(false), namesLooks: false)
                 .fixedSize()
                 .onGeometryChange(for: Double.self) { $0.size.width } action: { titleWidth = $0 }
             controls(in: .wide)
@@ -180,11 +187,20 @@ private struct ToolbarLayout: Layout {
 
 private struct ToolbarTitle: View {
     @Binding var showsIconPicker: Bool
+    let namesLooks: Bool
 
     @Environment(BoardModel.self) private var model
     @Environment(WindowState.self) private var window
 
     var body: some View {
+        HStack(spacing: Space.md) {
+            title
+            if project != nil { LookSwitch(namesLooks: namesLooks).fixedSize() }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var title: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Space.sm) {
                 if let project {
@@ -210,7 +226,6 @@ private struct ToolbarTitle: View {
         }
         .lineLimit(1)
         .truncationMode(.tail)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var project: BoardProject? {
@@ -223,6 +238,28 @@ private struct ToolbarTitle: View {
     private var detail: String {
         guard let project else { return "Open tasks, most urgent first" }
         return project.repository.map { "Linked to \($0)" } ?? "No linked repository"
+    }
+}
+
+private struct LookSwitch: View {
+    let namesLooks: Bool
+
+    @Environment(WindowState.self) private var window
+
+    var body: some View {
+        @Bindable var window = window
+        PillSwitch(name: "View", options: BoardLook.allCases, selection: $window.look) { look in
+            let name = look == .board ? "Board" : "Calendar"
+            Group {
+                if namesLooks {
+                    Text(name)
+                } else {
+                    ToolbarSymbol(look == .board ? "rectangle.split.3x1" : "calendar")
+                }
+            }
+            .help(name)
+            .accessibilityLabel(name)
+        }
     }
 }
 

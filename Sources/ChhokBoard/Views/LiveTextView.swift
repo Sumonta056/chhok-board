@@ -34,10 +34,11 @@ class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegate {
         didSet { if wantsFocus, !oldValue { takeFocus() } }
     }
 
-    private var isFocused = false {
+    private(set) var isFocused = false {
         didSet {
             updateDragTypeRegistration()
             focusChanged(isFocused)
+            focusMoved()
         }
     }
 
@@ -122,7 +123,11 @@ class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegate {
 
     func textLayoutManager(_ manager: NSTextLayoutManager, textLayoutFragmentFor location: NSTextLocation, in element: NSTextElement) -> NSTextLayoutFragment {
         let fragment = LiftedTextFragment(textElement: element, range: element.elementRange)
-        fragment.lift = kind.lift
+        let paragraph = (element as? NSTextParagraph)?.attributedString
+        if let paragraph, paragraph.length > 0 {
+            fragment.look = paragraph.attribute(.lineLook, at: 0, effectiveRange: nil) as? LineLook
+        }
+        fragment.lift = fragment.look?.lift ?? kind.lift
         return fragment
     }
 
@@ -131,7 +136,7 @@ class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegate {
         guard let new = typed.show(newest() ?? typed.text, over: shown, isUnfinished: hasMarkedText()) else { return }
         first = new
         let selected = selectedRange()
-        let place = isFocused || window == nil ? TextPlace.moved(selected.location..<NSMaxRange(selected), from: shown, to: new) : 0..<0
+        let place = isFocused || !kind.isField || window == nil ? TextPlace.moved(selected.location..<NSMaxRange(selected), from: shown, to: new) : 0..<0
         write(new)
         setSelectedRange(NSRange(location: place.lowerBound, length: place.count))
         if cursorToShow != nil { showCursor(at: place.upperBound) }
@@ -142,6 +147,7 @@ class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegate {
         if let measured, measured.width == width { return measured.height }
         guard let container = textContainer, let layout = textLayoutManager else { return 0 }
         if container.size.width != width { container.size.width = width }
+        fitBlocks(to: width - kind.padding * 2)
         defer { if bounds.width > 0, width != bounds.width { container.size.width = bounds.width } }
         layout.ensureLayout(for: layout.documentRange)
         let height = max(layout.usageBoundsForTextContainer.maxY.rounded(.up), kind.minHeight)
@@ -155,6 +161,10 @@ class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegate {
     }
 
     func style() {}
+
+    func focusMoved() {}
+
+    func fitBlocks(to width: Double) {}
 
     func finishLetter() {
         guard hasMarkedText() else { return }
@@ -344,17 +354,5 @@ class LiveTextView: NSTextView, @preconcurrency NSTextLayoutManagerDelegate {
         style()
         invalidateIntrinsicContentSize()
         needsDisplay = true
-    }
-}
-
-nonisolated private final class LiftedTextFragment: NSTextLayoutFragment {
-    var lift = 0.0
-
-    override var renderingSurfaceBounds: CGRect {
-        super.renderingSurfaceBounds.offsetBy(dx: 0, dy: -lift)
-    }
-
-    override func draw(at point: CGPoint, in context: CGContext) {
-        super.draw(at: CGPoint(x: point.x, y: point.y - lift), in: context)
     }
 }

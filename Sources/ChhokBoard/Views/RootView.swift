@@ -74,8 +74,10 @@ struct RootView: View {
 
     @ViewBuilder private var content: some View {
         if case .project(let id) = model.page, let project = model.project(id) {
-            BoardView(project: project)
-                .id(id)
+            switch window.look {
+            case .board: BoardView(project: project).id(id)
+            case .calendar: CalendarView(project: project).id(id)
+            }
         } else if !model.projects.isEmpty {
             AllProjectsView()
         } else if let reason = model.loadError {

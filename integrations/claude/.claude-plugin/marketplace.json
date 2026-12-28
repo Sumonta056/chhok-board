@@ -1,0 +1,12 @@
+{
+  "name": "chhok-board",
+  "description": "The Claude Code plugin of Chhok Board",
+  "owner": { "name": "Chhok Board" },
+  "plugins": [
+    {
+      "name": "chhok",
+      "source": "./chhok",
+      "description": "Connects each Claude Code session to the Chhok Board project of its folder"
+    }
+  ]
+}

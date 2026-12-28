@@ -15,6 +15,12 @@ public struct Day: Equatable, Comparable, Hashable, Sendable {
         self.day = day
     }
 
+    init(year: Int, month: Int, day: Int) {
+        self.year = year
+        self.month = month
+        self.day = day
+    }
+
     public init(_ date: Date, calendar: Calendar) {
         var gregorian = Calendar(identifier: .gregorian)
         gregorian.timeZone = calendar.timeZone
@@ -29,7 +35,7 @@ public struct Day: Equatable, Comparable, Hashable, Sendable {
         (first.year, first.month, first.day) < (second.year, second.month, second.day)
     }
 
-    private static func length(ofMonth month: Int, in year: Int) -> Int {
+    static func length(ofMonth month: Int, in year: Int) -> Int {
         switch month {
         case 2: year.isMultiple(of: 4) && (!year.isMultiple(of: 100) || year.isMultiple(of: 400)) ? 29 : 28
         case 4, 6, 9, 11: 30
@@ -41,9 +47,10 @@ public struct Day: Equatable, Comparable, Hashable, Sendable {
 public struct ClockTime: Equatable, Sendable {
     public let hour: Int, minute: Int
 
-    public static let morning = ClockTime(hour: 9, minute: 0)
+    public static let morning = ClockTime(hour: 9, minute: 0)!
 
-    private init(hour: Int, minute: Int) {
+    public init?(hour: Int, minute: Int) {
+        guard 0..<24 ~= hour, 0..<60 ~= minute else { return nil }
         self.hour = hour
         self.minute = minute
     }

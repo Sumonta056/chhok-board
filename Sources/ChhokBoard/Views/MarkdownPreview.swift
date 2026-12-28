@@ -31,6 +31,37 @@ struct MarkdownPreview: View {
     }
 }
 
+struct PageBlock: View {
+    private let block: MarkdownBlock
+    private let page: Page
+    private let zoom: (LargePicture) -> Void
+
+    init(_ block: MarkdownBlock, attachments: [Attachment], zoom: @escaping (LargePicture) -> Void) {
+        self.block = block
+        page = Page(attachments: attachments, onToggle: nil)
+        self.zoom = zoom
+    }
+
+    var body: some View {
+        PageBlocks(blocks: [block], page: page, zoom: zoom)
+            .foregroundStyle(Color.ink)
+            .tint(.accentInk)
+    }
+}
+
+struct PageBox: View {
+    let name: String
+    let done: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Toggle(name, isOn: Binding { done } set: { _ in action() })
+            .toggleStyle(.checkbox)
+            .labelsHidden()
+            .tint(.accent)
+    }
+}
+
 private struct Page {
     let attachments: [Attachment]
     let onToggle: ((Int, String, Bool) -> Void)?

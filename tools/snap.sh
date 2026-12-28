@@ -89,6 +89,16 @@ view() {
   shoot "$scene" "$root" false "$width"
 }
 
+calendar() {
+  local scene="$1" width="${2:-1472}" root="$work/$1" number
+  cp -R Tests/Fixtures/board "$root"
+  for ((number = 1; number <= 7; number++)); do
+    printf -- '---\ntitle: Task number %s with a long title\nstatus: To Do\ndue: 2026-12-29\n---\n' "$number" > "$root/chhok-board/c${number}d1.md"
+  done
+  printf -- '---\ntitle: Publish version 1\nstatus: Done\ndue: 2026-12-18\n---\n' > "$root/chhok-board/e1f1.md"
+  shoot "$scene" "$root" false "$width"
+}
+
 long() {
   local scene="$1" width="$2" root="$work/$1"
   mkdir -p "$root/long-name"
@@ -245,7 +255,9 @@ scene() {
     problem-list-collapsed) problems problem-list-collapsed false 3 ;;
     unknown-status) unknown unknown-status ;;
     all|filter|no-result|task|all-broken|folder-gone|folder-gone-edit|drag|drag-end|drag-search) view "$1" ;;
-    icon-picker|add-status) view "$1" ;;
+    icon-picker|add-status|day-picker|time-picker) view "$1" ;;
+    calendar|calendar-task|calendar-drag|calendar-add) calendar "$1" ;;
+    calendar-narrow) calendar "$1" 900 ;;
     project-settings)
       settings project-settings
       settings project-settings-missing "~/Projects/a-folder-that-does-not-exist"
@@ -281,5 +293,5 @@ scene() {
   esac
 }
 
-[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed problem problem-collapsed problems problems-collapsed problem-list problem-list-collapsed unknown-status all-broken folder-gone folder-gone-edit all filter no-result narrow narrow-tag task task-narrow task-long icon-picker add-status project-settings drag drag-end drag-empty drag-search trash trash-failed trash-narrow reminders-off attachments-none attachments-one attachments-many preview preview-end preview-wide preview-narrow preview-conflict write settings-agents settings-agents-note settings-agents-different settings-general conflict conflict-fields conflict-panel conflict-long conflict-narrow
+[ $# -gt 0 ] || set -- board edge empty error new-project quick-add sidebar projects projects-collapsed problem problem-collapsed problems problems-collapsed problem-list problem-list-collapsed unknown-status all-broken folder-gone folder-gone-edit all filter no-result narrow narrow-tag task task-narrow task-long icon-picker add-status day-picker time-picker calendar calendar-task calendar-drag calendar-add calendar-narrow project-settings drag drag-end drag-empty drag-search trash trash-failed trash-narrow reminders-off attachments-none attachments-one attachments-many preview preview-end preview-wide preview-narrow preview-conflict write settings-agents settings-agents-note settings-agents-different settings-general conflict conflict-fields conflict-panel conflict-long conflict-narrow
 for name in "$@"; do scene "$name"; done

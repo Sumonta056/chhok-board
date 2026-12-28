@@ -1,10 +1,10 @@
 extension BoardModel {
-    public func addTask(titled title: String, status: String, in project: String) async {
+    public func addTask(titled title: String, status: String, in project: String, due: Day? = nil) async {
         guard !title.singleLine.isEmpty else { return }
         let startPage = page
         do {
             let order = firstOrder(in: status, of: project)
-            let task = try await disk.createTask(titled: title, status: status, order: order, in: project)
+            let task = try await disk.createTask(titled: title, status: status, order: order, due: due, in: project)
             saveCount += 1
             let key = TaskKey(project: project, id: task.id)
             tasks[key] = task
@@ -12,6 +12,7 @@ extension BoardModel {
             if isShown || page == startPage { openTask = key }
             if isShown, !filter.matches(task) { filter = BoardFilter() }
             actionError = nil
+            await numberTasks()
         } catch {
             actionError = error.localizedDescription
         }

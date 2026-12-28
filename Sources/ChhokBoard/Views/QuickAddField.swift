@@ -3,6 +3,7 @@ import SwiftUI
 
 struct QuickAddField: View {
     let draft: QuickAdd
+    var isSmall = false
 
     @Environment(BoardModel.self) private var model
     @FocusState private var isFocused: Bool
@@ -14,11 +15,11 @@ struct QuickAddField: View {
             )
                 .onSubmit { Task { await submit() } }
                 .onExitCommand { model.closeQuickAdd() }
-                .padding(.horizontal, Space.md + 1)
-                .frame(height: 40)
-                .background(Color.card, in: .rect(cornerRadius: 12))
-                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.accentInk) }
-            if let error = draft.error { ErrorNote(title: "The task was not created", message: error) }
+                .padding(.horizontal, isSmall ? 6 : Space.md + 1)
+                .frame(height: isSmall ? 26 : 40)
+                .background(Color.card, in: .rect(cornerRadius: isSmall ? 6 : 12))
+                .overlay { RoundedRectangle(cornerRadius: isSmall ? 6 : 12).strokeBorder(Color.accentInk) }
+            if !isSmall, let error = draft.error { ErrorNote(title: "The task was not created", message: error) }
         }
     }
 

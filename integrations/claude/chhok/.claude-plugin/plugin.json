@@ -1,0 +1,5 @@
+{
+  "name": "chhok",
+  "version": "1.1.0",
+  "description": "Connects each Claude Code session to the Chhok Board project of its folder. Reads, adds and works on tasks."
+}

@@ -34,6 +34,7 @@ public struct BoardTask: Equatable, Identifiable, Sendable {
     public var tags: [String] = []
     public var due: Due?
     public var order: Double?
+    public internal(set) var number: Int?
     public var checklist: [ChecklistItem] = []
     public var description = ""
 
@@ -42,6 +43,8 @@ public struct BoardTask: Equatable, Identifiable, Sendable {
         self.title = title
         self.status = status
     }
+
+    public var name: String { "Task : \(number.map { $0 < 10 ? "0\($0)" : "\($0)" } ?? id)" }
 
     public func isLate(today: Day, closed: Bool) -> Bool {
         guard let due else { return false }

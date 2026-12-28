@@ -81,13 +81,13 @@ Add a new line for each new decision. When a decision changes, keep the old line
 | D3 | Plain Markdown files are the only store, not SwiftData or SQLite. Each Task is one file with a YAML header, and each Project is one folder | Agents use normal file tools, the data stays readable without the app, and git can keep the history |
 | D4 | An index in memory is a cache only | No second copy can become different from the files |
 | D5 | All files are in one Central Folder, `~/ChhokBoard`, not in the code repositories | Private Tasks stay out of shared git history, and the app watches one place |
-| D6 | Agents use the files and a guide. No command-line tool and no MCP server in version 1 | No extra program to maintain |
+| D6 | Replaced by D27. Agents use the files and a guide. No command-line tool and no MCP server in version 1 | No extra program to maintain |
 | D7 | Agents can create Tasks, edit them and move them to In Progress. They do not delete or close Tasks | The person checks finished work |
 | D8 | Agents find the board with a global note, and with an optional note in one repository | Works for all Projects, and can be direct for one Project |
 | D9 | The app merges changes to different fields, and asks when both sides changed the same field | No lost work and few questions |
 | D10 | Deleted Tasks go to the macOS Trash, and the app makes local git commits | The person can restore a wrong delete and a bad edit |
 | D11 | A new Project has To Do, In Progress and Done. Each Project can change its Statuses | A simple start |
-| D12 | The Description has a Write mode with styled Markdown and a Preview mode | The file text stays exact, and the page is easy to read |
+| D12 | Replaced by D26. The Description has a Write mode with styled Markdown and a Preview mode | The file text stays exact, and the page is easy to read |
 | D13 | Version 1 has a Due Date and Reminders | The person asked for them |
 | D14 | The look is the approved prototype: narrow sidebar, wide panel, light mode, Avenir Next | The person approved it |
 | D15 | The checklist is in the header of the Task file | The text below the header is exactly the Description |
@@ -98,6 +98,9 @@ Add a new line for each new decision. When a decision changes, keep the old line
 | D20 | Version 1 cannot delete a Project. The person deletes the folder in Finder | The brief did not ask for it |
 | D21 | The app changes a file for Agent instructions only after the person sees the text and clicks | These files belong to the person |
 | D22 | No third-party packages | No licence and security risk |
-| D23 | Different subagents write the tests, the code and the review, in one git worktree for each ticket | Independent checks and parallel work |
+| D23 | Each ticket has one git worktree, and the reviewer never wrote the code. A Risky ticket also has a separate tester. Small work has no ticket and no reviewer. Changed on 2026-12-27 | The full process for each change made version 1 slow |
 | D24 | Only the person runs the merge into `main` | The branch is protected, and a script must not hide a merge |
 | D25 | The public repository does not contain `logo.png` | Its licence is not known |
+| D26 | The Description is one live Markdown editor. Signs show only at the cursor. It replaces the Write and Preview modes | The person reads and writes in one place, and the file text stays exact |
+| D27 | Agents use the files and a guide. A Claude Code plugin in `integrations/claude` shows the open Tasks of the Linked Repository at the start of a session, and has one skill to read, add and start Tasks. No MCP server | Claude connects by itself, and no program must stay open |
+| D28 | Each Task has a number in its Project, and shows as `Task : 01`. The app writes it in the header as `number`. The file name stays the Task ID | A number is easy to read and to tell an Agent |

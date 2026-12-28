@@ -72,7 +72,7 @@ public actor BoardDisk {
     }
 
     public func createTask(
-        titled title: String, status: String, order: Double?, in project: String
+        titled title: String, status: String, order: Double?, due: Day? = nil, in project: String
     ) throws -> BoardTask {
         let title = title.singleLine
         guard !title.isEmpty else { throw DiskError.emptyTaskTitle }
@@ -85,6 +85,7 @@ public actor BoardDisk {
         while true {
             var task = BoardTask(id: newID(used), title: title, status: status.name)
             task.order = order
+            task.due = due.map { Due(day: $0, remind: .morning) }
             let text = try TaskFile.encode(task, over: nil)
             do {
                 try writeNewFile(text, to: folder.appending(component: "\(task.id).md"))

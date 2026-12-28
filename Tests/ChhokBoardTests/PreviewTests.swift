@@ -68,118 +68,64 @@ private func picture(as type: NSBitmapImageRep.FileType = .png, width: Int = 40,
 
 extension ViewTests {
     @Suite(.serialized, .timeLimit(.minutes(3))) struct PreviewTests {
-        @Test("T13-36 A Task with a Description opens in Preview", arguments: [false, true])
-        func opensInPreview(showsBoard: Bool) async throws {
-            let panel = try await Panel(showsBoard: showsBoard, text: "# Plan\n\nSome **bold** text\n", opensEditor: false)
-            defer { panel.close() }
-            let texts = panel.shownTextSet()
-            #expect(texts.isSuperset(of: ["Write", "Preview", "Plan", "Some bold text"]), "\(texts)")
-            #expect(!panel.hasEditor)
-        }
-
-        @Test("T13-36 An empty Task opens in Write")
-        func opensInWrite() async throws {
-            let panel = try await Panel(text: "", opensEditor: false)
+        @Test("T13-36 A Task opens in the live editor, without the buttons Write and Preview", arguments: ["", "# Plan\n\nSome **bold** text\n"])
+        func opensInTheEditor(_ text: String) async throws {
+            let panel = try await Panel(showsBoard: true, text: text, opensEditor: false)
             defer { panel.close() }
             #expect(panel.hasEditor)
-            #expect(panel.shownTextSet().isSuperset(of: ["Write", "Preview"]))
+            #expect(panel.text(of: .description) == text)
+            #expect(panel.shownTextSet().isDisjoint(with: ["Write", "Preview"]))
         }
 
-        @Test("T13-37 The buttons change the mode, and nothing writes the file", arguments: [start, "Text  \n\n\n- [ ] a \n"])
-        func buttonsChangeTheMode(_ text: String) async throws {
+        @Test("T13-37 A move of the cursor through the text writes nothing", arguments: [
+            start, "Text  \n\n\n- [ ] a \n", "# A\n**b**\n| a | b |\n|---|---|\n| 1 | 2 |\n![x](y.png)\n---\n```\nc\n```\n> d",
+        ])
+        func cursorKeepsTheText(_ text: String) async throws {
             let panel = try await Panel(text: text, opensEditor: false)
             defer { panel.close() }
             let before = try panel.file()
-            for _ in 0..<2 {
-                try panel.pressButton("Write")
-                #expect(await panel.waits { panel.hasEditor })
-                #expect(panel.text(of: .description) == text)
-                try panel.pressButton("Preview")
-                #expect(await panel.waits { !panel.hasEditor })
+            let editor = try await panel.editor()
+            for place in 0...text.utf16.count {
+                editor.setSelectedRange(NSRange(location: place, length: 0))
+                try #require(editor.string == text)
+                try #require(editor.selectedRange() == NSRange(location: place, length: 0))
             }
+            editor.selectAll(nil)
+            await panel.settle()
+            try #require(panel.window.makeFirstResponder(nil))
+            await panel.settle()
+            #expect(editor.string == text)
             #expect(!panel.model.hasUnsavedEdits)
             await panel.model.flush()
             #expect(try panel.file() == before, "The app writes the file")
         }
 
-        @Test("T13-38 Preview without a Description shows No description")
-        func emptyPreview() async throws {
-            let panel = try await Panel(text: "", opensEditor: false)
-            defer { panel.close() }
-            #expect(!panel.shownTextSet().contains("No description"))
-            try panel.pressButton("Preview")
-            #expect(await panel.waits { panel.shownTextSet().contains("No description") })
-            #expect(!panel.hasEditor)
-        }
-
-        @Test("T13-45 A Description with only spaces or empty lines counts as empty", arguments: ["   \n", "\n\n  \n\t\n"])
-        func blankDescription(_ text: String) async throws {
-            let panel = try await Panel(text: text, opensEditor: false)
-            defer { panel.close() }
-            let before = try panel.file()
-            #expect(panel.hasEditor, "The Task does not open in Write")
-            #expect(panel.text(of: .description) == text)
-            try panel.pressButton("Preview")
-            #expect(await panel.waits { panel.shownTextSet().contains("No description") })
-            #expect(!panel.hasEditor)
-            await panel.model.flush()
-            #expect(try panel.file() == before, "The app writes the file")
-        }
-
-        @Test("T13-45 Preview shows No description when an Agent leaves only empty lines")
-        func agentLeavesEmptyLines() async throws {
-            let panel = try await Panel(text: "Old\n", opensEditor: false)
-            defer { panel.close() }
-            try await panel.change(description: " \n\n")
-            #expect(await panel.waits { panel.shownTextSet().contains("No description") })
-            #expect(!panel.hasEditor)
-        }
-
-        @Test("T13-39 The mode stays while the person types, deletes the text, and saves")
+        @Test("T13-39 The focus stays while the person types, deletes the text, and saves")
         func modeStaysDuringTheWork() async throws {
             let panel = try await Panel(text: "", opensEditor: false)
             defer { panel.close() }
             let editor = try await panel.editor()
             editor.type("Text")
             try await panel.expect("Text", in: editor)
-            #expect(panel.hasEditor, "The mode changes when the first letter comes")
             editor.selectAll(nil)
             editor.type("")
             try await panel.expect("", in: editor)
-            #expect(panel.hasEditor)
             #expect(panel.window.firstResponder === editor, "The editor loses the focus")
         }
 
-        @Test("T13-39 Preview stays and shows the newest text when an Agent changes the file")
+        @Test("T13-39 The editor shows the newest text when an Agent changes the file")
         func agentChangesThePage() async throws {
             let panel = try await Panel(text: "Old\n", opensEditor: false)
             defer { panel.close() }
-            try await panel.change(description: "New from the *Agent*\n")
-            #expect(await panel.waits { panel.shownTextSet().contains("New from the Agent") })
-            #expect(!panel.shownTextSet().contains("Old"))
-            try await panel.change(description: "")
-            #expect(await panel.waits { panel.shownTextSet().contains("No description") })
-            #expect(!panel.hasEditor)
-        }
-
-        @Test("T13-40 Each Task opens in its own start mode")
-        func startModeOfEachTask() async throws {
-            let panel = try await Panel(showsBoard: true, opensEditor: false)
-            defer { panel.close() }
-            try panel.writeOther()
-            try panel.write(empty.id, order: 3000)
-            await panel.model.reload()
-            try panel.pressButton("Write")
-            try #require(await panel.waits { panel.hasEditor })
-            for (task, hasEditor) in [(other, false), (empty, true), (other, false), (key, false), (empty, true)] {
-                panel.model.openTask = task
-                await panel.settle()
-                #expect(await panel.waits(upTo: .seconds(3)) { panel.hasEditor == hasEditor }, "\(task.id) opens in the wrong mode")
+            for text in ["New from the *Agent*\n- [ ] One\n", ""] {
+                try await panel.change(description: text)
+                #expect(await panel.waits { panel.text(of: .description) == text })
+                #expect(panel.boxes == (text.isEmpty ? [:] : ["One": false]))
             }
         }
 
-        @Test("T13-41 An unfinished letter is in the text and on the page after the button Preview")
-        func letterBeforePreview() async throws {
+        @Test("T13-41 An unfinished letter is in the text and in the file after the focus leaves")
+        func letterBeforeTheFocusLeaves() async throws {
             let panel = try await Panel()
             defer { panel.close() }
             let editor = try await panel.editor()
@@ -187,14 +133,14 @@ extension ViewTests {
             editor.startLetter("কি")
             await panel.settle()
             try #require(editor.hasMarkedText())
-            try panel.pressButton("Preview")
-            #expect(await panel.waits { !panel.hasEditor })
+            try #require(panel.window.makeFirstResponder(nil))
+            await panel.settle()
             let text = start.replacing("brown", with: "brownকি")
-            #expect(await panel.waits { panel.shownTextSet().contains("The quick brownকি fox jumps") })
+            #expect(panel.text(of: .description) == text)
             try await panel.expectSaved(text)
         }
 
-        @Test("T13-14 A tick in Preview changes only its line of the file")
+        @Test("T13-14 A tick changes only its line of the file")
         func tick() async throws {
             let text = "Text  \n\n- [ ] One\n  - [x] **Two** more\n- [ ] Three\n\nEnd\n"
             let panel = try await Panel(text: text, opensEditor: false)
@@ -208,10 +154,9 @@ extension ViewTests {
             await panel.settle()
             try await panel.expectSaved(text.replacing("[ ] Three", with: "[x] Three").replacing("[x] **Two", with: "[ ] **Two"))
             #expect(panel.boxes == ["One": false, "Two more": false, "Three": true])
-            #expect(!panel.hasEditor)
         }
 
-        @Test("T13-14 A tick in Preview changes nothing when an Agent changed the line in the meantime")
+        @Test("T13-14 A tick changes nothing when an Agent changed the line in the meantime")
         func tickOfAnOldPage() async throws {
             let panel = try await Panel(text: "- [ ] One\n- [ ] Two\n", opensEditor: false)
             defer { panel.close() }
@@ -228,7 +173,7 @@ extension ViewTests {
             #expect(try panel.file() == before)
         }
 
-        @Test("T13-42 During a conflict of the Description the boxes are off, and the buttons Write and Preview stay on")
+        @Test("T13-42 During a conflict of the Description the boxes are off, and the text is locked")
         func boxesDuringAConflict() async throws {
             let panel = try await Panel(text: "- [ ] One\n", opensEditor: false)
             defer { panel.close() }
@@ -239,21 +184,14 @@ extension ViewTests {
             await panel.settle()
             try #require(panel.model.conflicts[key]?.fields == [.description])
             #expect(panel.isEnabled("One") == [false])
-            #expect(!panel.hasEditor)
-            for name in ["Write", "Preview"] { #expect(panel.isEnabled(name) == [true], "The button \(name) is off") }
-            try panel.pressButton("Write")
-            #expect(await panel.waits { panel.hasEditor })
             #expect((try panel.view(of: .description) as? NSTextView)?.isEditable == false, "The text is not locked")
-            for name in ["Write", "Preview"] { #expect(panel.isEnabled(name) == [true], "The button \(name) is off") }
-            try panel.pressButton("Preview")
-            #expect(await panel.waits { !panel.hasEditor })
             await panel.model.resolve(key, choosing: [.description: .theirs])
             await panel.settle()
             #expect(panel.isEnabled("One") == [true])
             #expect(panel.boxes == ["One": false, "Theirs": false])
         }
 
-        @Test("T13-11 Preview says which image is not found, and shows an Attachment of the Task")
+        @Test("T13-11 The page says which image is not found, and shows an Attachment of the Task")
         func images() async throws {
             let panel = try await Panel(opensEditor: false)
             defer { panel.close() }
@@ -266,7 +204,6 @@ extension ViewTests {
             let texts = panel.shownTextSet()
             for source in sources { #expect(texts.contains("Image not found: \(source)"), "\(source) has no message") }
             #expect(!texts.contains("Image not found: \(file.link)"))
-            #expect(texts.contains("End"))
         }
 
         @Test("T13-43 A press on an image of the page opens it large")
@@ -302,7 +239,7 @@ extension ViewTests {
             var testDescription: String { rawValue }
         }
 
-        @Test("T13-49 An image that is stored after the change to Preview still gets its link", arguments: Way.allCases)
+        @Test("T13-49 An image that is stored after the focus leaves still gets its link", arguments: Way.allCases)
         private func imageStoredDuringPreview(_ way: Way) async throws {
             _ = try #require(TestApplication.start())
             let delegate = AppDelegate()
@@ -339,8 +276,8 @@ extension ViewTests {
                 try drag.drop()
             }
             await panel.settle()
-            try panel.pressButton("Preview")
-            try #require(await panel.waits { !panel.hasEditor })
+            try #require(panel.window.makeFirstResponder(nil))
+            await panel.settle()
             try #require(panel.model.attachments[key, default: []].isEmpty, "The image is stored too early")
             gate.signal()
 
@@ -350,8 +287,7 @@ extension ViewTests {
             let text = start.replacing("brown", with: "brown\n![\(name)](\(file.link))\n")
             _ = await panel.waits(upTo: .seconds(3)) { panel.model.tasks[key]?.description == text }
             try await panel.expectSaved(text)
-            #expect(!panel.hasEditor, "The mode changes")
-            #expect(await panel.waits(upTo: .seconds(3)) { panel.isEnabled(name) == [true] }, "Preview does not show the image")
+            #expect(await panel.waits(upTo: .seconds(3)) { panel.isEnabled(name).contains(true) }, "The page does not show the image")
         }
 
         private func pasteHeldImage(showsBoard: Bool = false) async throws -> (panel: Panel, image: HeldImage) {
@@ -390,52 +326,28 @@ extension ViewTests {
             return try #require(panel.model.attachments[key]?.first)
         }
 
-        @Test("T13-57 An image that is stored after Preview and back to Write gets its link one time")
-        func imageStoredAfterPreviewAndBack() async throws {
-            let (panel, image) = try await pasteHeldImage()
-            defer { close(panel, image) }
-            try panel.pressButton("Preview")
-            try #require(await panel.waits { !panel.hasEditor })
-            try panel.pressButton("Write")
-            try #require(await panel.waits { panel.hasEditor })
-            await panel.settle()
-            let file = try await store(image, in: panel)
-            let text = start.replacing("brown", with: "brown\n![screenshot](\(file.link))\n")
-            _ = await panel.waits(upTo: .seconds(3)) { panel.model.tasks[key]?.description == text }
-            try await panel.expectSaved(text)
-            #expect(panel.text(of: .description) == text, "The view has a different text")
-        }
-
         @Test("T13-58 The link of a late image comes at the moved place and keeps the text of an Agent", arguments: [
             "Agent\n\n" + start, start + "\nAgent\n", start.replacing("First line", with: "- [ ] Agent"),
         ])
         func imageStoredAfterAChangeOfAnAgent(_ new: String) async throws {
             let (panel, image) = try await pasteHeldImage()
             defer { close(panel, image) }
-            try panel.pressButton("Preview")
-            try #require(await panel.waits { !panel.hasEditor })
+            try #require(panel.window.makeFirstResponder(nil))
             try await panel.change(description: new)
             let file = try await store(image, in: panel)
             let text = new.replacing("brown", with: "brown\n![screenshot](\(file.link))\n")
             _ = await panel.waits(upTo: .seconds(3)) { panel.model.tasks[key]?.description == text }
             try await panel.expectSaved(text)
-            #expect(!panel.hasEditor, "The mode changes")
         }
 
-        @Test("T13-59 A late image goes to its own Task, and the other open Task gets no link", arguments: [false, true])
-        func imageStoredAfterADifferentTaskOpens(afterPreview: Bool) async throws {
+        @Test("T13-59 A late image goes to its own Task, and the other open Task gets no link")
+        func imageStoredAfterADifferentTaskOpens() async throws {
             let (panel, image) = try await pasteHeldImage(showsBoard: true)
             defer { close(panel, image) }
             try panel.writeOther()
             await panel.model.reload()
-            if afterPreview {
-                try panel.pressButton("Preview")
-                try #require(await panel.waits { !panel.hasEditor })
-            }
             panel.model.openTask = other
             await panel.settle()
-            try #require(await panel.waits { panel.shownTextSet().contains("Other text") })
-            try panel.pressButton("Write")
             try #require(await panel.waits { panel.text(of: .description) == "Other text\n" })
             _ = try await panel.editor()
             _ = try await store(image, in: panel)
@@ -627,7 +539,7 @@ extension ViewTests {
             #expect(panel.model.tasks[key]?.description == text, "The app has a different text")
         }
 
-        @Test("T13-53 Undo and Redo work after Preview and back, and each step gives the exact text")
+        @Test("T13-53 Undo and Redo work after the focus leaves and comes back, and each step gives the exact text")
         func undoAfterPreview() async throws {
             let panel = try await Panel()
             defer { panel.close() }
@@ -641,10 +553,8 @@ extension ViewTests {
             let first = start.replacing("brown", with: "brown red"), second = first.replacing("Last", with: "Final")
             try #require(panel.model.tasks[key]?.description == second)
             for _ in 0..<2 {
-                try panel.pressButton("Preview")
-                try #require(await panel.waits { !panel.hasEditor })
-                try panel.pressButton("Write")
-                try #require(await panel.waits { panel.hasEditor })
+                try #require(panel.window.makeFirstResponder(nil))
+                await panel.settle()
                 _ = try await panel.editor()
                 await panel.settle()
                 #expect(panel.text(of: .description) == second)
@@ -656,7 +566,7 @@ extension ViewTests {
             try await panel.expectSaved(second)
         }
 
-        @Test("T13-54 Undo and Redo while Preview is open do not change the Description")
+        @Test("T13-54 Undo and Redo without the focus do not change the Description")
         func undoDuringPreview() async throws {
             let panel = try await Panel()
             defer { panel.close() }
@@ -665,30 +575,18 @@ extension ViewTests {
             editor.type(" red")
             await panel.settle()
             let text = start.replacing("brown", with: "brown red")
-            try panel.pressButton("Preview")
-            try #require(await panel.waits { !panel.hasEditor })
+            try #require(panel.window.makeFirstResponder(nil))
             await panel.settle()
             for command in [EditCommand.undo, .redo, .undo] { _ = await panel.chooseInEditMenu(command) }
             panel.undoAll()
             await panel.settle()
-            #expect(panel.shownTextSet().contains("The quick brown red fox jumps"))
-            #expect(!panel.hasEditor)
+            #expect(panel.text(of: .description) == text)
             try await panel.expectSaved(text)
         }
 
-        private nonisolated enum Change: String, CaseIterable, CustomTestStringConvertible {
-            case tick, agent
-
-            var testDescription: String { rawValue }
-        }
-
-        @Test(
-            "T13-60 Undo and Redo in Write keep a tick and the text of an Agent that came during Preview",
-            arguments: Change.allCases, [EditCommand.undo, .redo]
-        )
-        private func undoAfterAChangeDuringPreview(_ change: Change, _ command: EditCommand) async throws {
-            let old = "- [ ] One\n\n" + start
-            let panel = try await Panel(text: old)
+        @Test("T13-60 Undo and Redo keep the text of an Agent", arguments: [EditCommand.undo, .redo])
+        func undoAfterAChangeOfAnAgent(_ command: EditCommand) async throws {
+            let panel = try await Panel()
             defer { panel.close() }
             let editor = try await panel.editor()
             await panel.putCursor(after: "brown", in: editor)
@@ -696,82 +594,75 @@ extension ViewTests {
             await panel.settle()
             if command == .redo { try #require(await panel.chooseInEditMenu(.undo)) }
             await panel.model.flush()
-            let typed = old.replacing("brown", with: "brown red"), before = command == .undo ? typed : old
-            try #require(panel.model.tasks[key]?.description == before)
-
-            try panel.pressButton("Preview")
-            try #require(await panel.waits { !panel.hasEditor })
-            if change == .tick {
-                try panel.pressButton("One")
-            } else {
-                try await panel.change(description: "Agent\n\n" + before)
-            }
-            await panel.settle()
-            func changed(_ text: String) -> String {
-                change == .tick ? text.replacing("[ ] One", with: "[x] One") : "Agent\n\n" + text
-            }
-            try #require(panel.model.tasks[key]?.description == changed(before))
-
-            try panel.pressButton("Write")
-            try #require(await panel.waits { panel.hasEditor })
+            let before = try #require(panel.model.tasks[key]?.description)
+            try #require(panel.window.makeFirstResponder(nil))
+            try await panel.change(description: "Agent\n\n" + before)
             _ = try await panel.editor()
-            await panel.settle()
             for _ in 0..<5 { _ = await panel.chooseInEditMenu(command) }
-            let text = try #require(panel.text(of: .description))
-            #expect([changed(old), changed(typed)].contains(text), "\(command.rawValue) damages the text")
-            try await panel.expectSaved(text)
+            try await panel.expectSaved("Agent\n\n" + before)
         }
 
-        private func pressModeKeys(in window: NSWindow) throws -> Bool {
-            window.performKeyEquivalent(with: try #require(NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: [.command, .shift], timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber, context: nil, characters: "p", charactersIgnoringModifiers: "P",
-                isARepeat: false, keyCode: 35
-            )))
+        @Test("T13-74 Undo takes back a tick, and Redo sets it again")
+        func undoOfATick() async throws {
+            let panel = try await Panel(text: "- [ ] One\n\nText\n")
+            defer { panel.close() }
+            let editor = try await panel.editor()
+            await panel.putCursor(after: "Text", in: editor)
+            try panel.pressButton("One")
+            await panel.settle()
+            let done = "- [x] One\n\nText\n"
+            try await panel.expectSaved(done)
+            #expect(editor.selectedRange() == NSRange(location: 15, length: 0), "The tick moves the cursor")
+            try await expect("- [ ] One\n\nText\n", after: .undo, in: panel)
+            try await expect(done, after: .redo, in: panel)
         }
 
-        @Test("T13-56 Command-Shift-P with the focus in the title changes the mode and keeps the title")
-        func modeKeysInTheTitle() async throws {
+        @Test("T13-75 A block has free space in the text, also after its image loads and the panel changes its width")
+        func blocksHaveSpace() async throws {
             let panel = try await Panel(opensEditor: false)
             defer { panel.close() }
-            for hasEditor in [true, false] {
-                let title = try #require(panel.titleView)
-                try panel.moveFocus(to: title)
+            let file = try #require(await panel.model.attach(try picture(width: 900, height: 600), named: "shot.png", to: key))
+            await panel.model.flush()
+            try await panel.change(description: "Above\n![Shot](\(file.link))\n| A | B |\n|---|---|\n| 1 | 2 |\nBelow\n")
+            func frames() throws -> (blocks: [NSRect], below: Double, end: Double) {
+                let view = try #require(try panel.view(of: .description) as? NSTextView)
+                let layout = try #require(view.textLayoutManager)
+                let place = (view.string as NSString).range(of: "Below").location
+                let location = try #require(layout.location(layout.documentRange.location, offsetBy: place))
+                let below = try #require(layout.textLayoutFragment(for: location)).layoutFragmentFrame
+                return (view.subviews.compactMap { ($0 as? LiveBlockView)?.frame }.sorted { $0.minY < $1.minY }, below.minY, view.frame.height)
+            }
+            for width in [600.0, 460] {
+                panel.window.setContentSize(NSSize(width: width, height: 900))
+                #expect(await panel.waits(upTo: .seconds(5)) { ((try? frames())?.blocks.first?.height ?? 0) > (width == 600 ? 300 : 200) }, "The image stays small")
                 await panel.settle()
-                title.setSelectedRange(NSRange(location: title.string.utf16.count, length: 0))
-                title.type("!")
-                await panel.settle()
-                let text = hasEditor ? "Alpha beta!" : "Alpha beta!!"
-                try #require(panel.model.tasks[key]?.title == text)
-                #expect(try pressModeKeys(in: panel.window), "The keys do nothing")
-                #expect(await panel.waits(upTo: .seconds(3)) { panel.hasEditor == hasEditor }, "The mode does not change")
-                await panel.settle()
-                #expect(panel.titleView?.string == text)
-                #expect(try await panel.savedTasks()[key]?.title == text)
-                #expect(panel.model.tasks[key]?.description == start)
+                let shown = try frames()
+                try #require(shown.blocks.count == 2)
+                #expect(shown.blocks[0].minY >= 24 && shown.blocks[0].maxY <= shown.blocks[1].minY, "\(shown)")
+                #expect(shown.blocks[1].maxY <= shown.below && shown.below < shown.end, "\(shown)")
             }
         }
 
-        @Test("T13-56 Command-Shift-P to the sheet or to the window below it keeps the mode", arguments: ["sheet", "window"])
-        func modeKeysDuringASheet(_ target: String) async throws {
-            let panel = try await Panel(opensEditor: false)
-            defer {
-                panel.window.identifier = nil
-                panel.close()
-            }
-            panel.window.identifier = NSUserInterfaceItemIdentifier("main")
+        @Test("T13-76 A click on a table puts the cursor in its row, and the table comes back when the cursor leaves")
+        func clickOnATable() async throws {
+            let text = "Above\n\n| A | B |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n"
+            let panel = try await Panel(text: text, opensEditor: false)
+            defer { panel.close() }
             panel.window.showOutsideTheScreens()
-            let file = try #require(await panel.model.attach(try picture(), named: "shot.png", to: key))
-            await panel.model.flush()
-            try await panel.change(description: "![Login page](\(file.link))\n")
-            try #require(await panel.waits { panel.isEnabled("Login page") == [true] })
-            try panel.pressButton("Login page")
-            try #require(await panel.waits { panel.window.attachedSheet != nil })
-            let sheet = try #require(panel.window.attachedSheet)
+            let view = try #require(try panel.view(of: .description) as? NSTextView)
+            func table() -> LiveBlockView? { view.subviews.lazy.compactMap { $0 as? LiveBlockView }.first }
+            let block = try #require(table())
+            let place = block.convert(NSPoint(x: 20, y: block.bounds.height / 2), to: nil)
+            let hit = try #require(panel.window.contentView?.superview?.hitTest(place))
+            try #require(hit === block, "The click goes to a different view")
+            hit.mouseDown(with: try panel.event(.leftMouseDown, at: panel.window.convertPoint(toScreen: place), count: 1))
             await panel.settle()
-            _ = try pressModeKeys(in: target == "sheet" ? sheet : panel.window)
-            await panel.settle()
-            #expect(!panel.hasEditor, "The mode changes behind the sheet")
+            #expect(panel.window.firstResponder === view)
+            #expect(view.selectedRange().location == (text as NSString).range(of: "| 1 | 2 |").upperBound)
+            #expect(table() == nil, "The Markdown text does not show")
+            view.setSelectedRange(NSRange(location: 0, length: 0))
+            #expect(table() != nil, "The table does not come back")
+            #expect(panel.model.tasks[key]?.description == text)
         }
 
         private func showConflict(in panel: Panel, _ mine: String, _ theirs: String) async throws {

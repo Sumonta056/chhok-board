@@ -6,6 +6,9 @@ number="${1:?use: tools/check.sh <number>}"
 echo "== code rules"
 tools/ticket.py code
 
+echo "== limits"
+tools/ticket.py limits "$number"
+
 echo "== test ownership"
 bad=0
 while read -r commit subject; do

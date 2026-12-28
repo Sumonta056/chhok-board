@@ -36,7 +36,7 @@ struct Sidebar: View {
                         }
                     }
                 }
-                .padding(.top, isExpanded ? Space.sm : Space.lg)
+                .padding(.top, isExpanded ? Space.xs : Space.lg)
                 .padding(.bottom, Space.lg)
             }
             .scrollIndicators(.never)
@@ -70,18 +70,44 @@ struct Sidebar: View {
 
     @ViewBuilder private var divider: some View {
         if isExpanded {
-            Text("Projects")
-                .text(12, line: 16)
-                .foregroundStyle(Color.muted)
-                .padding(.horizontal, Space.sm)
-                .padding(.top, Space.xxl)
-                .accessibilityAddTraits(.isHeader)
+            HStack(spacing: 0) {
+                Text("Projects")
+                    .text(12, line: 16)
+                    .foregroundStyle(Color.muted)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                NewProjectButton()
+            }
+            .padding(.leading, Space.sm)
+            .padding(.trailing, 2)
+            .padding(.top, Space.xxl - Space.xs)
         } else {
             Color.hairline
                 .frame(height: 1)
                 .padding(.horizontal, Space.sm)
                 .padding(.top, Space.lg)
         }
+    }
+}
+
+private struct NewProjectButton: View {
+    @Environment(WindowState.self) private var window
+    @State private var isHovered = false
+
+    var body: some View {
+        Button { window.showsNewProject = true } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Color.second)
+                .frame(width: 24, height: 24)
+                .background(isHovered ? Color.field : .clear, in: .rect(cornerRadius: 8))
+        }
+        .buttonStyle(BareButtonStyle())
+        .focusRing(radius: 8)
+        .onHover { isHovered = $0 }
+        .quickMotion(isHovered)
+        .help("New project")
+        .accessibilityLabel("New project")
     }
 }
 

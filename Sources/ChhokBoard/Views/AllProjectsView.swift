@@ -78,6 +78,7 @@ private struct TaskRow: View {
         } label: {
             HStack(spacing: Space.md) {
                 priority.frame(width: isNarrow ? 72 : 88, alignment: .leading)
+                TaskNumber(task: task).frame(width: 64, alignment: .leading)
                 Text(task.title)
                     .text(14, line: 20, .semibold)
                     .foregroundStyle(Color.ink)
