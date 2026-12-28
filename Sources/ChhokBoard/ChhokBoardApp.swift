@@ -53,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         UserDefaults.standard.register(defaults: [
             "NSAutomaticQuoteSubstitutionEnabled": false, "NSAutomaticDashSubstitutionEnabled": false,
         ])
+        model.numbersTasks = true
         if AppPaths.isTest { NSWindow.forgetFrames() }
         if Snapshot.folder != nil { NSApp.setActivationPolicy(.accessory) }
         reminders.showWindow = { [window] in window.show() }

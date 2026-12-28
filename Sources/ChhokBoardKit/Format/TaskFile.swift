@@ -38,6 +38,7 @@ public enum TaskFile {
     private static func newFile(_ task: BoardTask) -> String {
         var header = FrontMatter()
         header.set("id", to: .scalar(task.id))
+        header.set("number", to: task.number.map { .scalar("\($0)") })
         header.set("title", to: .scalar(task.title))
         header.set("status", to: .scalar(task.status))
         header.set("priority", to: priority(task))
@@ -63,9 +64,23 @@ public enum TaskFile {
             task.due = Due(day: day, remind: try header.value("remind") { ClockTime($0) } ?? .morning)
         }
         task.order = try header.value("order", read: number)
+        task.number = taskNumber(header)
         task.checklist = try header.list("checklist") { [$0] }.map(checklistItem)
         task.description = header.body
         return task
+    }
+
+    static func numbered(_ text: String, _ number: Int, replacing old: Int?) throws(FormatError) -> (text: String?, number: Int?) {
+        var header = try FrontMatter(text: text)
+        let current = taskNumber(header)
+        guard current == old else { return (nil, current) }
+        header.set("number", to: .scalar("\(number)"))
+        return (header.text, number)
+    }
+
+    private static func taskNumber(_ header: FrontMatter) -> Int? {
+        guard case .scalar(let text) = header["number"], let number = Int(text), (1...999_999).contains(number) else { return nil }
+        return number
     }
 
     private static func number(_ text: String) -> Double? {

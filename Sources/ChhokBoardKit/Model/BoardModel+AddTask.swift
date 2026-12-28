@@ -12,6 +12,7 @@ extension BoardModel {
             if isShown || page == startPage { openTask = key }
             if isShown, !filter.matches(task) { filter = BoardFilter() }
             actionError = nil
+            await numberTasks()
         } catch {
             actionError = error.localizedDescription
         }

@@ -4,6 +4,7 @@ import SwiftUI
 struct CardView: View {
     private let key: TaskKey
     private let task: BoardTask
+    private let color: StatusColor
     private let selected: Bool
     private let focusedCard: FocusState<TaskKey?>.Binding
     private let actions: CardActions
@@ -15,11 +16,12 @@ struct CardView: View {
     @State private var showsFocus = false
 
     init(
-        key: TaskKey, task: BoardTask, selected: Bool, focusedCard: FocusState<TaskKey?>.Binding,
+        key: TaskKey, task: BoardTask, color: StatusColor, selected: Bool, focusedCard: FocusState<TaskKey?>.Binding,
         actions: CardActions
     ) {
         self.key = key
         self.task = task
+        self.color = color
         self.selected = selected
         self.focusedCard = focusedCard
         self.actions = actions
@@ -55,6 +57,7 @@ struct CardView: View {
         .onKeyPress(keys: Set(Self.directions.keys), phases: [.down, .repeat], action: press)
         .draggable(containerItemID: key)
         .opacity(window.drag.card == key ? 0.4 : 1)
+        .contextMenu { Button("Copy task number") { task.copyName(in: key.project) } }
         .onHover { isHovered = $0 }
         .quickMotion(isHovered)
         .accessibilityLabel(task.title)
@@ -87,13 +90,13 @@ struct CardView: View {
             if let image = attachments.first(where: \.isImage) {
                 CardImage(url: image.url)
             }
+            labels.padding(.bottom, Space.sm)
             Text(task.title)
                 .text(14, line: 20, .semibold)
                 .foregroundStyle(isClosed ? Color.second : .ink)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
-            if !task.tags.isEmpty { tags.padding(.top, Space.sm) }
-            if hasDetails { details.padding(.top, Space.md) }
+            if hasDetails { details.padding(.top, Space.sm) }
             if model.hasUnknownStatus(key) {
                 CardDetail("Unknown status: \(task.status)") { CardSymbol("questionmark.circle") }
                     .foregroundStyle(Color.accentInk)
@@ -111,21 +114,24 @@ struct CardView: View {
         model.conflicts[key].map { "Two versions of \($0.fieldNames)" }
     }
 
-    private var tags: some View {
+    private var labels: some View {
+        HStack(spacing: Space.xs) {
+            TaskLabel(back: color.tint, ink: color.ink) { TaskNumber(task: task) }
+            if task.priority != .none {
+                TaskLabel {
+                    CardDetail(task.priority.rawValue.capitalized) { PriorityBars(priority: task.priority) }
+                }
+            }
+        }
+    }
+
+    private var details: some View {
         FlowLayout {
             ForEach(Array(task.tags.enumerated()), id: \.offset) { _, tag in
                 CardDetail(tag) {
                     Circle().fill(Color.tag(tag)).frame(width: 8, height: 8)
                 }
-            }
-        }
-        .foregroundStyle(Color.second)
-    }
-
-    private var details: some View {
-        FlowLayout {
-            if task.priority != .none {
-                CardDetail(task.priority.rawValue.capitalized) { PriorityBars(priority: task.priority) }
+                .foregroundStyle(Color.second)
             }
             if let dueText {
                 CardDetail(dueText) { CardSymbol("calendar") }
@@ -147,7 +153,7 @@ struct CardView: View {
     private var doneCount: Int { task.checklist.count(where: \.done) }
 
     private var hasDetails: Bool {
-        task.priority != .none || task.due != nil || !task.checklist.isEmpty || !attachments.isEmpty
+        !task.tags.isEmpty || task.due != nil || !task.checklist.isEmpty || !attachments.isEmpty
     }
 
     private var dueText: String? {
@@ -161,6 +167,7 @@ struct CardView: View {
 
     private var spokenDetails: String {
         var parts = [model.hasUnknownStatus(key) ? "Unknown status: \(task.status)" : "Status \(task.status)"]
+        if let number = task.number { parts.append("Task \(number)") }
         if task.priority != .none { parts.append("Priority \(task.priority.rawValue)") }
         if let dueText { parts.append("Due date \(dueText)") }
         if !task.checklist.isEmpty {

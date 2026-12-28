@@ -2,6 +2,7 @@ public enum AgentGuide {
     public static let exampleTask = """
         ---
         id: k7m2
+        number: 7
         title: Restore a task from the Trash
         status: To Do
         priority: high
@@ -64,6 +65,8 @@ public enum AgentGuide {
         ### Keys of a Task
 
         - `id`: the file name without `.md`. If they are different, the file name counts.
+        - `number`: the number of the Task in its Project. The person says `Task 07` for `number: 7`. The app sets \
+        it. Leave it out of a new Task, and never change it.
         - `title`: one line of text. Required.
         - `status`: the name of a Status from `project.md`. Without it, the Task is in the first Status.
         - `priority`: `urgent`, `high`, `normal`, `low` or `none`. Without it, the value is `none`.

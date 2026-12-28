@@ -83,6 +83,7 @@ extension BoardModel {
                 leaveRemovedFiles(after: last)
                 openClickedReminder()
                 await updateGuide()
+                await numberTasks()
                 if watch != nil, isRootMoved { needsReload = true }
             }
         }

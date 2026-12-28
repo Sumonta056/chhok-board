@@ -50,6 +50,8 @@ struct TaskPanel: View {
 
     private var top: some View {
         HStack(spacing: Space.xs) {
+            CopyNumberButton(key: key, task: task)
+                .padding(.trailing, Space.xs)
             Button {
                 NSWorkspace.shared.activateFileViewerSelecting([AppPaths.root.appending(path: path)])
             } label: {

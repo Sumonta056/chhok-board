@@ -39,6 +39,10 @@ public final class BoardModel {
 
     public internal(set) var conflicts: [TaskKey: TaskConflict] = [:]
 
+    @ObservationIgnored public var numbersTasks = false
+    @ObservationIgnored var knownNumbers: [TaskKey: Int] = [:]
+    @ObservationIgnored var highestNumbers: [String: Int] = [:]
+
     let disk: BoardDisk
     let saveDelay: Duration
     var projectChanges = 0
@@ -150,7 +154,11 @@ public final class BoardModel {
             projects = snapshot.projects
             if !hasOpenedPage, !projects.isEmpty { page = firstPage }
             saveRepairedTasks(in: snapshot)
-            let shown = snapshot.tasks.merging(drafts.mapValues(\.mine)) { _, mine in mine }
+            let shown = snapshot.tasks.merging(drafts.mapValues(\.mine)) { theirs, mine in
+                var mine = mine
+                mine.number = theirs.number
+                return mine
+            }
             rememberBrokenTasks(missingFrom: shown)
             tasks = shown
             attachments = snapshot.attachments

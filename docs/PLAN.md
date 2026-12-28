@@ -103,6 +103,7 @@ statuses:
 ```markdown
 ---
 id: k7m2
+number: 7
 title: Restore a task from the Trash
 status: To Do
 priority: high
@@ -121,6 +122,7 @@ Put the file back in its **Project** folder.
 ```
 
 - The file name without `.md` is the Task ID. When the header `id` differs, the file name wins.
+- The app sets `number`, and each Project counts from 1. When two Tasks have the same number, the newer one gets the next free number.
 - Attachments are the files in `attachments/<id>/`. The header does not list them.
 - Only `title` is required. The defaults are: first Status, priority `none`, no Tags, no Due Date, `remind` 09:00, last position.
 

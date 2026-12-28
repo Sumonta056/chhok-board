@@ -103,3 +103,4 @@ Add a new line for each new decision. When a decision changes, keep the old line
 | D25 | The public repository does not contain `logo.png` | Its licence is not known |
 | D26 | The Description is one live Markdown editor. Signs show only at the cursor. It replaces the Write and Preview modes | The person reads and writes in one place, and the file text stays exact |
 | D27 | Agents use the files and a guide. A Claude Code plugin in `integrations/claude` shows the open Tasks of the Linked Repository at the start of a session, and has one skill to read, add and start Tasks. No MCP server | Claude connects by itself, and no program must stay open |
+| D28 | Each Task has a number in its Project, and shows as `Task : 01`. The app writes it in the header as `number`. The file name stays the Task ID | A number is easy to read and to tell an Agent |

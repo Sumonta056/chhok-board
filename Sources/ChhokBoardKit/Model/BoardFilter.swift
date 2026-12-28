@@ -29,6 +29,6 @@ public struct BoardFilter: Equatable, Sendable {
     private func matchesSearch(_ task: BoardTask) -> Bool {
         let text = search.trimmingCharacters(in: .whitespaces.union(.newlines))
         return text.isEmpty
-            || ([task.title, task.description] + task.tags).contains { $0.localizedStandardContains(text) }
+            || ([task.number == nil ? "" : task.name, task.title, task.description] + task.tags).contains { $0.localizedStandardContains(text) }
     }
 }

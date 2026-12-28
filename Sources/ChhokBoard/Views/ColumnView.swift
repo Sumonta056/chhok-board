@@ -64,7 +64,7 @@ struct ColumnView: View {
             ForEach(column.tasks) { task in
                 let key = TaskKey(project: project.id, id: task.id)
                 CardView(
-                    key: key, task: task, selected: model.openTask == key, focusedCard: focusedCard, actions: actions
+                    key: key, task: task, color: column.status.color, selected: model.openTask == key, focusedCard: focusedCard, actions: actions
                 )
                     .overlay(alignment: .top) {
                         if isTarget, next == task.id {

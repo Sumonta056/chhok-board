@@ -54,6 +54,7 @@ Avenir Next for the interface and SF Mono for code. Bangla text uses Kohinoor Ba
 
 - **Sidebar button:** below the window buttons when collapsed, and at the right of them when expanded.
 - **Status sign:** an empty circle for the first open Status, a half circle for other open Statuses, and a circle with a check for a closed Status.
+- **Card:** `Task : 01` in the Status color and the Priority are labels at the top, 24 high with a radius of 6. The title comes next, and then one group with Tags, Due Date, Checklist and Attachments.
 - **Drag:** a 3-point line in the Status color shows the landing place, and the column color gets stronger.
 - **Description:** one live Markdown editor with a 1-point `hairline` border and no background. The [demo](prototype/live-markdown.html) shows the behavior.
 - **Notice:** at the bottom for 6 seconds, with Undo when an undo is possible. While VoiceOver is on, a notice with Undo stays and has a Close button.
