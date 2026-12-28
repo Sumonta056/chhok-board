@@ -126,7 +126,7 @@ Put the file back in its **Project** folder.
 
 ## Waves
 
-A ticket can start when all tickets that block it are done. `tools/ticket.py ready` shows these tickets. Run at most four tickets at the same time.
+A ticket can start when all tickets that block it are done. `tools/ticket.py ready` shows these tickets. Run at most two tickets at the same time, only when they change different files. The table shows how version 1 was planned.
 
 | Wave | Tickets at the same time | Result |
 |---|---|---|
@@ -143,20 +143,26 @@ The longest chain is 01, 03, 04, 07, 11, 12, 13, 16. More Agents cannot make the
 
 ## Pipeline
 
+`CLAUDE.md` says how to select the size. Small work does not use this pipeline.
+
 ```text
-person: /wave  or  /ticket 04
-  1 approve   the coordinator asks one time for local commits on ticket branches
-  2 start     tools/worktree.sh start 04   -> .worktrees/04, branch ticket/04
-  3 stage     tester writes failing tests  -> builder makes them pass   (each stage)
-  4 gate      tools/check.sh 04            -> comments, build, tests, test cases
-  5 review    reviewer attacks the branch  -> builder fixes, at most 3 rounds
-  6 show      the coordinator shows the result and the open manual checks
-  7 merge     the person runs tools/worktree.sh merge 04   -> gate, main, progress update
+person: /ticket <idea>  or  /ticket 17  or  /wave
+  1 plan      one page, all questions, at most 15 test cases   -> the person commits it to main
+  2 trial     only Risky: 1 hour of throwaway code for the most difficult part
+  3 start     tools/worktree.sh start 17    -> limits, .worktrees/17, branch ticket/17
+  4 build     Normal: the builder writes tests and code
+              Risky: the tester writes failing tests, then the builder makes them pass
+  5 review    one new reviewer examines the full branch
+  6 fix       one round, then a new reviewer examines only the fix
+  7 merge     the person runs tools/worktree.sh merge 17   -> gate, main, progress update
+  8 use       the person uses the app for 5 minutes        -> docs/BACKLOG.md
 ```
 
-- The tester, the builder and the reviewer are three different subagents. The builder cannot change a test, and the reviewer does not see the opinion of the builder.
-- Tickets run at the same time. The stages in one ticket run one after the other.
-- Merges run one after the other. After each merge, the other open branches take in `main` and run the gate again.
+- A serious defect is lost data, a crash, or a wrong result in normal use. All other findings go to `docs/BACKLOG.md`.
+- A new serious defect after the fix stops the work. The coordinator shows the cause and 2 design options.
+- Only the merge command runs the full gate. Agents run the related tests.
+- Each ticket merges on the day when it is ready. The other open branch then takes in `main`.
+- `tools/ticket.py limits` and `tools/worktree.sh start` enforce the size line, the test case limits and the limit of 2 open tickets.
 
 ## Risks
 

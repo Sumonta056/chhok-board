@@ -98,7 +98,7 @@ Add a new line for each new decision. When a decision changes, keep the old line
 | D20 | Version 1 cannot delete a Project. The person deletes the folder in Finder | The brief did not ask for it |
 | D21 | The app changes a file for Agent instructions only after the person sees the text and clicks | These files belong to the person |
 | D22 | No third-party packages | No licence and security risk |
-| D23 | Different subagents write the tests, the code and the review, in one git worktree for each ticket | Independent checks and parallel work |
+| D23 | Each ticket has one git worktree, and the reviewer never wrote the code. A Risky ticket also has a separate tester. Small work has no ticket and no reviewer. Changed on 2026-12-27 | The full process for each change made version 1 slow |
 | D24 | Only the person runs the merge into `main` | The branch is protected, and a script must not hide a merge |
 | D25 | The public repository does not contain `logo.png` | Its licence is not known |
 | D26 | The Description is one live Markdown editor. Signs show only at the cursor. It replaces the Write and Preview modes | The person reads and writes in one place, and the file text stays exact |
