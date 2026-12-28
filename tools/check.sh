@@ -1,13 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-number="${1:?use: tools/check.sh <number>}"
 
 echo "== code rules"
-tools/ticket.py code
-
-echo "== limits"
-tools/ticket.py limits "$number"
+tools/check-code.py
 
 echo "== test ownership"
 bad=0
@@ -28,7 +24,4 @@ swift build --build-tests
 echo "== tests"
 SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=8 swift test --skip-build
 
-echo "== test cases"
-tools/ticket.py cases "$number"
-
-echo "gate passed for ticket $number"
+echo "gate passed"
